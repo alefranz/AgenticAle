@@ -41,6 +41,7 @@ For integrated changes and release readiness, run the full sequence in this orde
 
 ```sh
 node scripts/validate.mjs
+node scripts/test-opencode-loop.mjs
 node scripts/test-models.mjs
 node scripts/test-session-stats.mjs
 node scripts/test-installer.mjs
@@ -74,6 +75,10 @@ git diff --check
   absence of
   any routing artifact in build output, and the installer's ownership
   semantics for generated profiles.
+- `test-opencode-loop.mjs` covers the autonomous skill's OpenCode milestone-loop
+  runner: argument parsing, overnight schedule windows, checkpoint/steering
+  parsing, `provider.quota` error classification, fail-closed stop decisions,
+  lockfile contention, and mocked `opencode run --format json` runs.
 - `test-session-stats.mjs` covers the work skill's session usage stats
   helper: the paginated session tree walk with the cycle guard, normalization
   of null and missing fields, totals (reasoning excluded from total), the

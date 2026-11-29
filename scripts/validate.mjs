@@ -76,6 +76,7 @@ const requiredPaths = [
   "skills/autonomous/references/escalation.md",
   "skills/autonomous/references/persistence.md",
   "skills/autonomous/references/recovery.md",
+  "skills/autonomous/scripts/opencode-loop.mjs",
   "skills/pull-request-description/SKILL.md",
   "skills/source-code-lookup/SKILL.md",
   "skills/configure/SKILL.md",
@@ -270,6 +271,9 @@ function validateSkillAutonomous() {
   }
   if (!body.includes("Asking the user (anti-ask gate)")) {
     fail(path, "body must keep the anti-ask gate section", "restore the Asking the user (anti-ask gate) heading");
+  }
+  if (!body.includes("--milestone") || !body.includes("STOP_REASON")) {
+    fail(path, "body must document --milestone and STOP_REASON handoff contract", "restore --milestone and STOP_REASON documentation");
   }
 }
 
@@ -840,6 +844,7 @@ function validateBundleSurface() {
     // it is rendered into the agent profiles at build/install time).
     for (const extra of [
       "skills/work/scripts/session-stats.mjs",
+      "skills/autonomous/scripts/opencode-loop.mjs",
       "skills/configure/references/preferences.example.md",
     ]) {
       if (!existsSync(join(repositoryRoot, packageRoot, extra))) {
