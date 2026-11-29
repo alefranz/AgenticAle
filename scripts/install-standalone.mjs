@@ -789,6 +789,7 @@ async function removeEmptyPackageDirectories(target) {
     "review/agents",
     "review",
     "autonomous/agents",
+    "autonomous/scripts",
     "autonomous",
     "pull-request-description",
     "source-code-lookup",

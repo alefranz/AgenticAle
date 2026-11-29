@@ -354,6 +354,49 @@ allowed, with the count preserved across sessions and reset only after material
 progress. A supported host wait can keep the session waiting; otherwise the
 snapshot is ready for a later activation, without a promised automatic wakeup.
 
+## Milestone handoffs and unattended overnight runs (OpenCode)
+
+Long multi-task runs (> 4 tasks) group work in `BACKLOG.md` into coherent,
+independently verifiable **milestones** (`M1`, `M2`, …) sized to roughly **4–8
+tasks** (~20–40 worker rounds); smaller goals (≤ 4 tasks) stay a single
+milestone. Passing `--milestone` before `--` / goal text tells Autonomous to
+stop cleanly at a milestone boundary once the current session has consumed at
+least **15 worker rounds**: it finishes the milestone's progressive acceptance
+review, receipt collapse, and state-only commit/push, records
+`STOP_REASON: milestone-handoff` in `.agenticale/active.md` while keeping
+`.agenticale/active.md` intact, and exits so the next milestone can start in a
+fresh coordinator session instead of accumulating hundreds of thousands of
+cached tokens. If a small milestone finishes in fewer than 15 worker rounds in
+the current session, Autonomous keeps the warm session and continues into the
+next milestone instead of paying fresh-session reload overhead prematurely.
+Every incomplete stop also writes a machine-readable `STOP_REASON:` marker
+(`quota-wait` with `RETRY_AFTER:`, `paused`, `needs-user`, `blocked`,
+`budget-exhausted`, or `persistence-blocked`), while final run close deletes
+`.agenticale/active.md`.
+
+On OpenCode, the bundled `skills/autonomous/scripts/opencode-loop.mjs` helper
+automates fresh-session milestone rotation and overnight schedules without an
+infinite loop:
+
+```sh
+node <installed-autonomous-dir>/scripts/opencode-loop.mjs \
+  --start 02:00 --no-new-after 06:30 --hard-stop 08:00 \
+  -- "Implement the export pipeline"
+```
+
+- Omit the goal text to resume existing `BACKLOG.md` / `.agenticale/active.md`
+  state, or pass `--dry-run` to preview the resolved schedule and command.
+- `--start`, `--no-new-after`, and `--hard-stop` use local 24-hour `HH:MM`
+  times (no new milestone starts after `--no-new-after`, and `--hard-stop`
+  terminates any still-running session cleanly at the deadline).
+- The loop only launches a follow-up session on `STOP_REASON: milestone-handoff`
+  (with verified git/backlog/checkpoint progress and within `--max-sessions`)
+  or after a quota cooldown (`STOP_REASON: quota-wait` or coordinator
+  `provider.quota` exit); completion (`.agenticale/active.md` deleted),
+  `.agenticale/steering.md` pauses, blockers, no-progress runs, and user asks
+  all fail closed. `--auto` is passed to `opencode run` by default for
+  unattended permission approval; pass `--no-auto` to opt out.
+
 The coordinator may ask you to settle a meaningful behavior choice, provide
 missing information, or clarify an ambiguous pull request destination. If a
 round cannot proceed because of a permission or capability limit, it reports

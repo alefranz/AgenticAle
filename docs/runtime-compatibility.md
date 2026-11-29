@@ -109,6 +109,7 @@ flat config, and changed no personal profile. Every other row remains
 | Google Antigravity (App and CLI) | Preference-file interpretation and direct child dispatch of role assignments | **not tested** (live); deterministic model-config validation is covered by `scripts/test-models.mjs` |
 | All surfaces | Install/update/uninstall preservation of user-owned preference files | **not tested** live; deterministic evidence in `scripts/test-installer.mjs` |
 | All surfaces | `--profile NAME` selection of `preferences.NAME.md`, including the missing-file error | **not tested** live; the workflow interprets the file itself, with no deterministic coverage |
+| OpenCode V2 | Autonomous `--milestone` fresh-session loop and overnight schedule runner (`skills/autonomous/scripts/opencode-loop.mjs`) | **not tested** live; deterministic coverage in `scripts/test-opencode-loop.mjs` against OpenCode v2.3.0 `run --format json` / `provider.quota` shapes |
 
 Live interpretation and dispatch
 checks follow the same per-capability recording rules as the matrix above:

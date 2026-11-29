@@ -122,11 +122,16 @@ and never write preference files themselves.
 
 `skills/autonomous/SKILL.md` adds durable backlog (`BACKLOG.md`), compact
 checkpoint (`.agenticale/active.md`), optional human-owned steering
-(`.agenticale/steering.md`), and three on-demand cold-path references
-(`persistence.md`, `escalation.md`, `recovery.md`), composing round prompts
-directly from `rounds.md` and `tasks/<role>.md`. Durable state stays bounded via
-single-source-of-truth ownership and transition pruning — 1-line completed
-receipts in `BACKLOG.md`, live open state overwritten in place in
+(`.agenticale/steering.md`), three on-demand cold-path references
+(`persistence.md`, `escalation.md`, `recovery.md`), and the dependency-free
+OpenCode milestone-loop runner (`scripts/opencode-loop.mjs`), composing round
+prompts directly from `rounds.md` and `tasks/<role>.md`. Multi-task goals
+group into right-sized milestones (`M1`, `M2`, …), `--milestone` closes one
+milestone cleanly with `STOP_REASON: milestone-handoff` for fresh-session
+rotation, and incomplete stops record machine-readable `STOP_REASON:` markers
+(while final close deletes `.agenticale/active.md`). Durable state stays
+bounded via single-source-of-truth ownership and transition pruning — 1-line
+completed receipts in `BACKLOG.md`, live open state overwritten in place in
 `.agenticale/active.md`, Git history as the audit trail, and byte-based soft
 targets.
 
@@ -173,12 +178,13 @@ The authored source-of-truth layout is what `scripts/validate.mjs` asserts
 exists: the three workflow skills plus their `agents/openai.yaml`, the shared
 `rounds.md`, `pr-delivery.md`, `decomposition.md`, and `outcome-evaluation.md`
 references, the three on-demand autonomous references (`persistence.md`,
-`escalation.md`, `recovery.md`), the shared `session-stats.mjs` helper, the six
+`escalation.md`, `recovery.md`), the shared `session-stats.mjs` and
+`opencode-loop.mjs` helpers, the six
 runtime bindings, the six task contracts, the `adapters/opencode/` metadata, the
 `adapters/qwen-code/` metadata, the plugin preference fragment
 (`adapters/plugin/model-configuration.md`), the three supporting skills
 (including `configure` with its `agents/openai.yaml` and six discovery
-references), and `examples/preferences.example.md`, for 50 source-of-truth
+references), and `examples/preferences.example.md`, for 51 source-of-truth
 files. The retired layout (`commands/`, `agents/autonomous/`,
 `skills/work-mode`, `skills/autonomous-mode`) and the retired routing paths
 (`ROUTING.md`, `routing.json`, `preferences.example.md`, and
@@ -347,8 +353,8 @@ adapters and writes four output roots beneath `--output` (default `dist`):
 | --- | --- |
 | `<output>/plugin/agenticale` | Agent Plugins 1.0 package (45 files: `plugin.json` + the six skills and their resources, with the preference fragment appended to the workflow skills) |
 | `<output>/standalone/.agents/skills` | the six standalone skills (44 files), no plugin dependency, with the preference fragment appended to the workflow skills |
-| `<output>/opencode` | the seven base worker profiles (plus the optional `implement-easy`/`consult-hard` and `coordinator` profiles when configured — all ten with the packaged default), the same skills, and the four command entries (51 files with the packaged default) |
-| `<output>/qwen-code` | the flat `agents/agenticale-<role>.md` worker profiles (the same seven base roles, plus the optional roles and the flat coordinator when configured — all ten with the packaged default), the same six skills (47 files with the packaged default); codex-routed model values render a pinned codex executor block instead of a model line |
+| `<output>/opencode` | the seven base worker profiles (plus the optional `implement-easy`/`consult-hard` and `coordinator` profiles when configured — all ten with the packaged default), the same skills, and the four command entries (52 files with the packaged default) |
+| `<output>/qwen-code` | the flat `agents/agenticale-<role>.md` worker profiles (the same seven base roles, plus the optional roles and the flat coordinator when configured — all ten with the packaged default), the same six skills (48 files with the packaged default); codex-routed model values render a pinned codex executor block instead of a model line |
 
 The build writes `.agenticale-build.json` (schemaVersion 3) describing the
 package, the model config source, the no-model flag, the rendered profiles,
@@ -368,7 +374,7 @@ reported; replacements are backed up.
 | `scripts/install-copilot.mjs` | the modern shared plugin, via `copilot plugin install` | managed by the Copilot plugin store |
 | `codex plugin marketplace add` + `codex plugin add` | the shared plugin from `.agents/plugins/marketplace.json` | managed by the Codex plugin store |
 | `scripts/install-standalone.mjs` | the six standalone skills to project scope (`<cwd>/.agents/skills`, default) or user scope (`~/.agents/skills`) | `.agenticale-standalone-install.json` (schema 1) |
-| `scripts/install.mjs` | the generated OpenCode output (skills + seven base worker profiles + optional profiles + four command entries) | `.autonomous-mode-install.json` (schema 7, a 48-file inventory under `--no-model` and a 51-file inventory with the packaged default) |
+| `scripts/install.mjs` | the generated OpenCode output (skills + seven base worker profiles + optional profiles + four command entries) | `.autonomous-mode-install.json` (schema 7, a 49-file inventory under `--no-model` and a 52-file inventory with the packaged default) |
 | `scripts/install.mjs qwen-install` | the generated Qwen Code output (skills + flat `agenticale-*` agent profiles) | `.autonomous-mode-install.json` (schema 1, package `qwen-code-autonomous-mode`, 54 files with all roles and the coordinator) |
 
 The OpenCode installer is copy-only. It builds to a temporary root and copies the

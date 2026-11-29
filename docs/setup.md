@@ -279,7 +279,7 @@ offers a link mode. On install it migrates older copy installs (state schema
 1-4), older link installs (schema 1-4), and older generated installs
 (schema 5-6, including the pre-rename `deep-review` profile) to the current
 generated copy layout (state `.autonomous-mode-install.json`, schema 7, a
-48-file inventory under `--no-model` and a 51-file inventory with the
+49-file inventory under `--no-model` and a 52-file inventory with the
 packaged default, which lists all nine worker roles and the coordinator). A pre-configure schema-7 state (five skills, three command
 entries) validates and gains the configure skill and command entry on the
 next install. The manifest is also the workflow's read-only evidence

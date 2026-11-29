@@ -33,6 +33,9 @@ jobs:
       - name: Test session usage stats
         run: node scripts/test-session-stats.mjs
 
+      - name: Test autonomous OpenCode loop runner
+        run: node scripts/test-opencode-loop.mjs
+
       - name: Test installers (OpenCode + standalone)
         run: node scripts/test-installer.mjs
 

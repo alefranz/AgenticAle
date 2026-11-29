@@ -1,0 +1,521 @@
+#!/usr/bin/env node
+// Deterministic unit and end-to-end tests for the autonomous skill's OpenCode
+// loop runner (skills/autonomous/scripts/opencode-loop.mjs): argument parsing,
+// overnight schedule resolution, checkpoint/steering parsing, provider quota
+// classification, pure next-action decisions, lockfile contention/recovery,
+// and end-to-end mocked `opencode run --format json` execution.
+
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { chmod, mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import {
+  DEFAULT_AGENT,
+  DEFAULT_MAX_QUOTA_RETRIES,
+  DEFAULT_MAX_SESSIONS,
+  DEFAULT_QUOTA_COOLDOWN_MINUTES,
+  LoopError,
+  UsageError,
+  acquireLock,
+  buildAutonomousPrompt,
+  buildOpencodeArgs,
+  classifyQuotaError,
+  decideNextAction,
+  extractPromptTokens,
+  isSteeringPaused,
+  lockPathFor,
+  parseActiveCheckpoint,
+  parseArgs,
+  parseJsonLine,
+  parseTimeOfDay,
+  resolveSchedule,
+  runLoop,
+  snapshotProgress,
+} from "../skills/autonomous/scripts/opencode-loop.mjs";
+
+const repository = resolve(import.meta.dirname, "..");
+const modulePath = join(repository, "skills", "autonomous", "scripts", "opencode-loop.mjs");
+let assertions = 0;
+
+function check(condition, label) {
+  assert.ok(condition, label);
+  assertions += 1;
+}
+
+function checkUsageError(fn, label, needle) {
+  let thrown = null;
+  try {
+    fn();
+  } catch (error) {
+    thrown = error;
+  }
+  check(thrown instanceof UsageError, `${label} throws UsageError`);
+  if (thrown instanceof UsageError && needle) {
+    check(thrown.message.includes(needle), `${label} error mentions '${needle}'`);
+  }
+}
+
+function localMs(year, month, day, hour, minute) {
+  return new Date(year, month - 1, day, hour, minute, 0, 0).getTime();
+}
+
+// --- 1. Argument parsing ----------------------------------------------------
+
+{
+  const defaults = parseArgs([]);
+  check(defaults.agent === DEFAULT_AGENT, "parseArgs: default agent");
+  check(defaults.noAgent === false, "parseArgs: default noAgent false");
+  check(defaults.maxSessions === DEFAULT_MAX_SESSIONS, "parseArgs: default maxSessions");
+  check(defaults.quotaCooldownMinutes === DEFAULT_QUOTA_COOLDOWN_MINUTES, "parseArgs: default cooldown");
+  check(defaults.maxQuotaRetries === DEFAULT_MAX_QUOTA_RETRIES, "parseArgs: default maxQuotaRetries");
+  check(defaults.auto === true, "parseArgs: --auto is enabled by default");
+  check(defaults.goal === "", "parseArgs: empty goal defaults to empty string");
+
+  const parsed = parseArgs([
+    "--start", "02:00",
+    "--no-new-after=06:30",
+    "--hard-stop", "08:00",
+    "--max-sessions", "5",
+    "--quota-cooldown-minutes", "15",
+    "--max-quota-retries", "0",
+    "--agent", "custom/coord",
+    "--model", "openai/gpt-6.2-sol#high",
+    "--auto",
+    "--budget", "120",
+    "--quiet",
+    "--dry-run",
+    "--",
+    "Build", "CSV", "export",
+  ]);
+  check(parsed.start.hours === 2 && parsed.start.minutes === 0, "parseArgs: --start 02:00");
+  check(parsed.noNewAfter.hours === 6 && parsed.noNewAfter.minutes === 30, "parseArgs: --no-new-after=06:30");
+  check(parsed.hardStop.hours === 8 && parsed.hardStop.minutes === 0, "parseArgs: --hard-stop 08:00");
+  check(parsed.maxSessions === 5, "parseArgs: --max-sessions");
+  check(parsed.quotaCooldownMinutes === 15, "parseArgs: --quota-cooldown-minutes");
+  check(parsed.maxQuotaRetries === 0, "parseArgs: --max-quota-retries allows 0");
+  check(parsed.agent === "custom/coord", "parseArgs: --agent");
+  check(parsed.model === "openai/gpt-6.2-sol#high", "parseArgs: --model");
+  check(parsed.auto === true, "parseArgs: --auto");
+  check(parsed.budget === 120, "parseArgs: --budget");
+  check(parsed.quiet === true, "parseArgs: --quiet");
+  check(parsed.dryRun === true, "parseArgs: --dry-run");
+  check(parsed.goal === "Build CSV export", "parseArgs: goal text after --");
+
+  const noAgent = parseArgs(["--no-agent", "--no-auto", "Resume"]);
+  check(noAgent.noAgent === true && noAgent.auto === false && noAgent.goal === "Resume", "parseArgs: --no-agent and --no-auto with positional goal");
+
+  checkUsageError(() => parseArgs(["--agent", "x", "--no-agent"]), "agent + no-agent", "cannot be used together");
+  checkUsageError(() => parseArgs(["--auto", "--no-auto"]), "auto + no-auto", "cannot be used together");
+  checkUsageError(() => parseArgs(["--unknown-flag"]), "unknown flag", "Unknown option");
+  checkUsageError(() => parseArgs(["--max-sessions", "0"]), "zero max-sessions", "positive integer");
+  checkUsageError(() => parseArgs(["--start", "25:00"]), "invalid hour", "valid 24-hour");
+  checkUsageError(() => parseArgs(["--hard-stop", "8:00"]), "single-digit hour", "HH:MM");
+}
+
+// --- 2. Overnight schedule resolution ---------------------------------------
+
+{
+  const s1 = resolveSchedule({
+    now: localMs(2026, 11, 29, 23, 30),
+    start: parseTimeOfDay("02:00"),
+    noNewAfter: parseTimeOfDay("06:30"),
+    hardStop: parseTimeOfDay("08:00"),
+  });
+  check(s1.startAt === localMs(2026, 11, 30, 2, 0), "schedule 23:30 -> tomorrow 02:00");
+  check(s1.noNewAfterAt === localMs(2026, 11, 30, 6, 30), "schedule 23:30 -> tomorrow 06:30 cutoff");
+  check(s1.hardStopAt === localMs(2026, 11, 30, 8, 0), "schedule 23:30 -> tomorrow 08:00 hard stop");
+
+  const s2 = resolveSchedule({
+    now: localMs(2026, 11, 30, 2, 15),
+    start: parseTimeOfDay("02:00"),
+    noNewAfter: parseTimeOfDay("06:30"),
+    hardStop: parseTimeOfDay("08:00"),
+  });
+  check(s2.startAt === localMs(2026, 11, 30, 2, 15), "schedule 02:15 -> inside window, starts immediately");
+  check(s2.noNewAfterAt === localMs(2026, 11, 30, 6, 30), "schedule 02:15 -> today 06:30 cutoff");
+  check(s2.hardStopAt === localMs(2026, 11, 30, 8, 0), "schedule 02:15 -> today 08:00 hard stop");
+
+  const s3 = resolveSchedule({
+    now: localMs(2026, 11, 30, 0, 30),
+    start: parseTimeOfDay("23:00"),
+    noNewAfter: parseTimeOfDay("05:00"),
+    hardStop: parseTimeOfDay("06:00"),
+  });
+  check(s3.startAt === localMs(2026, 11, 30, 0, 30), "schedule 00:30 in 23:00-05:00 -> starts immediately");
+  check(s3.noNewAfterAt === localMs(2026, 11, 30, 5, 0), "schedule 00:30 in 23:00-05:00 -> today 05:00 cutoff");
+  check(s3.hardStopAt === localMs(2026, 11, 30, 6, 0), "schedule 00:30 in 23:00-05:00 -> today 06:00 hard stop");
+
+  const s4 = resolveSchedule({
+    now: localMs(2026, 11, 30, 7, 0),
+    start: parseTimeOfDay("02:00"),
+    noNewAfter: parseTimeOfDay("06:30"),
+  });
+  check(s4.startAt === localMs(2026, 12, 1, 2, 0), "schedule 07:00 past 06:30 -> next day 02:00");
+  check(s4.noNewAfterAt === localMs(2026, 12, 1, 6, 30), "schedule 07:00 -> next day 06:30");
+
+  const s5 = resolveSchedule({
+    now: localMs(2026, 11, 29, 22, 0),
+    noNewAfter: parseTimeOfDay("03:00"),
+  });
+  check(s5.noNewAfterAt === localMs(2026, 11, 30, 3, 0), "schedule 22:00 without start -> tomorrow 03:00");
+
+  const s6 = resolveSchedule({
+    now: localMs(2026, 11, 30, 2, 0),
+    noNewAfter: parseTimeOfDay("06:30"),
+    hardStop: parseTimeOfDay("08:00"),
+  });
+  check(s6.noNewAfterAt === localMs(2026, 11, 30, 6, 30), "schedule 02:00 without start -> today 06:30");
+  check(s6.hardStopAt === localMs(2026, 11, 30, 8, 0), "schedule 02:00 without start -> today 08:00");
+}
+
+// --- 3. Prompt & OpenCode CLI argument builders -----------------------------
+
+{
+  const newPrompt = buildAutonomousPrompt({ budget: 100, goal: "Add CSV export", isResume: false });
+  check(newPrompt.includes("exact ID `autonomous`"), "prompt loads autonomous skill");
+  check(newPrompt.includes("arguments as: --milestone 100 -- Add CSV export"), "prompt includes --milestone, budget, and goal");
+
+  const resumePrompt = buildAutonomousPrompt({ budget: 100, goal: "Add CSV export", isResume: true });
+  check(resumePrompt.endsWith("arguments as: --milestone"), "resume prompt drops goal and budget, keeps --milestone");
+
+  const cliArgs = buildOpencodeArgs({
+    agent: DEFAULT_AGENT,
+    noAgent: false,
+    model: "prov/mod#high",
+    auto: true,
+    title: "autonomous M1",
+    prompt: resumePrompt,
+  });
+  check(JSON.stringify(cliArgs.slice(0, 10)) === JSON.stringify([
+    "run", "--format", "json", "--agent", DEFAULT_AGENT, "--model", "prov/mod#high", "--auto", "--title", "autonomous M1",
+  ]), "buildOpencodeArgs orders flags cleanly");
+
+  const defaultAutoArgs = buildOpencodeArgs({ prompt: resumePrompt });
+  check(defaultAutoArgs.includes("--auto"), "buildOpencodeArgs includes --auto by default");
+
+  const noAgentArgs = buildOpencodeArgs({ noAgent: true, auto: false, prompt: resumePrompt });
+  check(!noAgentArgs.includes("--agent") && !noAgentArgs.includes("--auto"), "buildOpencodeArgs omits --agent and --auto when disabled");
+}
+
+// --- 4. Checkpoint, steering, NDJSON & quota parsing ------------------------
+
+{
+  const handoff = parseActiveCheckpoint("## CURRENT STATE\nRun: 12/240\nSTOP_REASON: milestone-handoff\n## NEXT\nStart M2\n");
+  check(handoff.stopReason === "milestone-handoff" && handoff.retryAfterMs === null, "parses STOP_REASON: milestone-handoff");
+
+  const quota = parseActiveCheckpoint(
+    "## CURRENT STATE\nSTOP_REASON: `quota-wait`\n- RETRY_AFTER: 2026-11-30T04:15:00Z\n",
+  );
+  check(quota.stopReason === "quota-wait", "parses backticked STOP_REASON: quota-wait");
+  check(quota.retryAfterMs === Date.parse("2026-11-30T04:15:00Z"), "parses ISO-8601 RETRY_AFTER");
+
+  check(parseActiveCheckpoint("## CURRENT STATE\nrunning\n").stopReason === null, "missing STOP_REASON returns null");
+
+  check(isSteeringPaused("- mode: pause\n- priority: T2\n") === true, "steering pause detected");
+  check(isSteeringPaused("- mode: continue\n") === false, "steering continue not paused");
+
+  check(parseJsonLine('{"type":"step_finish","sessionID":"ses_1"}')?.type === "step_finish", "parseJsonLine valid");
+  check(parseJsonLine("not json") === null, "parseJsonLine non-JSON");
+  check(extractPromptTokens({ input: 1000, output: 200, reasoning: 50, cache: { read: 9000, write: 500 } }) === 10750, "extractPromptTokens sums prompt + output + cache + reasoning");
+
+  // Exact shape seen in OpenCode v2.3.0 Alibaba Cloud quota trace
+  check(
+    classifyQuotaError({
+      type: "provider.quota",
+      message: "Allocated quota exceeded, please increase your quota limit.",
+      status: 429,
+      response: { body: '{"error":{"type":"insufficient_quota","code":"insufficient_quota"}}' },
+    }) === true,
+    "classifyQuotaError matches provider.quota",
+  );
+  check(classifyQuotaError({ type: "provider.rate-limit", message: "Too many requests", status: 429 }) === true, "classifyQuotaError matches provider.rate-limit");
+  check(classifyQuotaError({ type: "unknown", message: "The usage limit has been reached" }) === true, "classifyQuotaError matches usage limit");
+  check(classifyQuotaError({ type: "provider.auth", message: "Invalid API key", status: 401 }) === false, "classifyQuotaError rejects 401 auth");
+  check(classifyQuotaError({ type: "invalid_request", message: "Bad request", status: 400 }) === false, "classifyQuotaError rejects 400");
+  check(classifyQuotaError(null, "Segmentation fault") === false, "classifyQuotaError rejects generic crash");
+}
+
+// --- 5. Pure decision matrix ------------------------------------------------
+
+{
+  const before = { head: "abc", status: "", backlogHash: "b1", activeHash: "a1", activeExists: true };
+  const afterProgressed = { head: "def", status: "", backlogHash: "b2", activeHash: "a2", activeExists: true };
+  const afterDone = { head: "def", status: "", backlogHash: "b2", activeHash: null, activeExists: false };
+  const okRun = { exitCode: 0, abortedByHardStop: false, abortedBySignal: false, lastError: null, stderr: "" };
+
+  check(
+    decideNextAction({ runResult: okRun, before, after: afterDone }).reason === "completed",
+    "decide: missing active.md stops completed",
+  );
+  check(
+    decideNextAction({
+      runResult: okRun,
+      before,
+      after: afterProgressed,
+      activeState: { stopReason: "milestone-handoff", retryAfterMs: null },
+      sessionsRun: 1,
+      maxSessions: 8,
+    }).action === "continue",
+    "decide: milestone-handoff with progress continues",
+  );
+  check(
+    decideNextAction({
+      runResult: okRun,
+      before,
+      after: before,
+      activeState: { stopReason: "milestone-handoff", retryAfterMs: null },
+    }).reason === "no-progress",
+    "decide: milestone-handoff without progress fails closed (no-progress)",
+  );
+  check(
+    decideNextAction({
+      runResult: okRun,
+      before,
+      after: afterProgressed,
+      activeState: { stopReason: "milestone-handoff", retryAfterMs: null },
+      sessionsRun: 8,
+      maxSessions: 8,
+    }).reason === "max-sessions",
+    "decide: milestone-handoff at maxSessions stops",
+  );
+  check(
+    decideNextAction({
+      runResult: okRun,
+      before,
+      after: afterProgressed,
+      activeState: { stopReason: "milestone-handoff", retryAfterMs: null },
+      nowMs: 1000,
+      noNewAfterMs: 999,
+    }).reason === "schedule-window-ended",
+    "decide: milestone-handoff past noNewAfter stops",
+  );
+  check(
+    decideNextAction({
+      runResult: okRun,
+      before,
+      after: afterProgressed,
+      steeringPaused: true,
+      activeState: { stopReason: "milestone-handoff", retryAfterMs: null },
+    }).reason === "paused",
+    "decide: steering pause stops",
+  );
+
+  for (const terminalReason of ["paused", "needs-user", "blocked", "budget-exhausted", "persistence-blocked", null]) {
+    const d = decideNextAction({
+      runResult: okRun,
+      before,
+      after: afterProgressed,
+      activeState: terminalReason ? { stopReason: terminalReason, retryAfterMs: null } : null,
+    });
+    check(d.action === "stop" && d.reason === (terminalReason ?? "unknown-stop"), `decide: fail-closed on ${terminalReason}`);
+  }
+
+  // Coordinator quota hit mid-session (exit 1, provider.quota)
+  const quotaRun = {
+    exitCode: 1,
+    abortedByHardStop: false,
+    abortedBySignal: false,
+    lastError: { type: "provider.quota", message: "Allocated quota exceeded", status: 429 },
+    stderr: "",
+  };
+  const dQuotaProgress = decideNextAction({
+    runResult: quotaRun,
+    before,
+    after: afterProgressed,
+    consecutiveQuotaRetries: 3,
+    quotaCooldownMs: 60_000,
+    nowMs: 1_000,
+    noNewAfterMs: 100_000,
+  });
+  check(
+    dQuotaProgress.action === "sleep-and-retry" && dQuotaProgress.nextQuotaRetries === 0 && dQuotaProgress.waitMs === 60_000,
+    "decide: coordinator quota with progress resets no-work retry count",
+  );
+
+  const dQuotaNoProgress = decideNextAction({
+    runResult: quotaRun,
+    before,
+    after: before,
+    consecutiveQuotaRetries: 8,
+    maxQuotaRetries: 8,
+  });
+  check(
+    dQuotaNoProgress.action === "stop" && dQuotaNoProgress.reason === "quota-retry-limit",
+    "decide: coordinator quota stops at maxQuotaRetries",
+  );
+
+  const dQuotaPastWindow = decideNextAction({
+    runResult: quotaRun,
+    before,
+    after: before,
+    quotaCooldownMs: 30 * 60_000,
+    nowMs: 1_000,
+    noNewAfterMs: 10 * 60_000,
+  });
+  check(
+    dQuotaPastWindow.action === "stop" && dQuotaPastWindow.reason === "schedule-window-ended",
+    "decide: coordinator quota stops instead of sleeping past noNewAfter",
+  );
+
+  const dRound0Quota = decideNextAction({
+    runResult: quotaRun,
+    before: { head: "abc", status: "", backlogHash: null, activeHash: null, activeExists: false },
+    after: { head: "abc", status: "", backlogHash: null, activeHash: null, activeExists: false },
+    hadInitialState: false,
+    quotaCooldownMs: 1_000,
+    nowMs: 1_000,
+  });
+  check(dRound0Quota.retryOriginalGoal === true, "decide: round-0 quota failure retries original goal");
+
+  // Child STOP_REASON: quota-wait with explicit RETRY_AFTER
+  const dChildQuota = decideNextAction({
+    runResult: okRun,
+    before,
+    after: afterProgressed,
+    activeState: { stopReason: "quota-wait", retryAfterMs: 50_000 },
+    nowMs: 10_000,
+    quotaCooldownMs: 30 * 60_000,
+  });
+  check(
+    dChildQuota.action === "sleep-and-retry" && dChildQuota.reason === "child-quota-wait" && dChildQuota.waitMs === 40_000,
+    "decide: child quota-wait uses exact RETRY_AFTER delta",
+  );
+
+  // Non-quota exit 1
+  const dCrash = decideNextAction({
+    runResult: { exitCode: 1, abortedByHardStop: false, abortedBySignal: false, lastError: { type: "unknown", message: "boom" }, stderr: "" },
+    before,
+    after: afterProgressed,
+  });
+  check(dCrash.action === "stop" && dCrash.reason === "opencode-error" && dCrash.exitCode === 1, "decide: non-quota error stops");
+}
+
+// --- 6. End-to-end mocked opencode runner & lockfile tests -----------------
+
+const scratch = await mkdtemp(join(tmpdir(), "agenticale-loop-test-"));
+
+try {
+  // Repo fixture with git history
+  const repoDir = join(scratch, "repo");
+  await mkdir(repoDir, { recursive: true });
+  execFileSync("git", ["init"], { cwd: repoDir, stdio: "ignore" });
+  execFileSync("git", ["config", "user.name", "Test User"], { cwd: repoDir, stdio: "ignore" });
+  execFileSync("git", ["config", "user.email", "test@example.com"], { cwd: repoDir, stdio: "ignore" });
+  await writeFile(join(repoDir, "README.md"), "# Test\n", "utf8");
+  execFileSync("git", ["add", "README.md"], { cwd: repoDir, stdio: "ignore" });
+  execFileSync("git", ["commit", "-m", "init"], { cwd: repoDir, stdio: "ignore" });
+
+  // Fake opencode shim using process.execPath explicitly (no PATH assumption)
+  const fakeScript = join(scratch, "fake-opencode.mjs");
+  const fakeLog = join(scratch, "calls.json");
+  const fakeShim = join(scratch, "fake-opencode");
+
+  await writeFile(
+    fakeScript,
+    `#!/usr/bin/env node
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+
+const logPath = ${JSON.stringify(fakeLog)};
+let calls = [];
+try { calls = JSON.parse(readFileSync(logPath, "utf8")); } catch {}
+calls.push(process.argv.slice(2));
+writeFileSync(logPath, JSON.stringify(calls, null, 2));
+
+const cwd = process.cwd();
+const n = calls.length;
+
+if (n === 1) {
+  mkdirSync(join(cwd, ".agenticale"), { recursive: true });
+  writeFileSync(join(cwd, "BACKLOG.md"), "- [x] M1 complete\\n- [ ] M2 task\\n");
+  writeFileSync(join(cwd, ".agenticale", "active.md"), "## CURRENT STATE\\nSTOP_REASON: milestone-handoff\\n## NEXT\\nM2\\n");
+  process.stdout.write(JSON.stringify({ type: "step_finish", sessionID: "ses_1", part: { type: "step-finish", cost: 0.12, tokens: { input: 2000, output: 100, reasoning: 0, cache: { read: 8000, write: 0 } } } }) + "\\n");
+  process.exit(0);
+}
+
+if (n === 2) {
+  process.stdout.write(JSON.stringify({ type: "step_finish", sessionID: "ses_2", part: { type: "step-finish", cost: 0.05, tokens: { input: 1000, output: 50, reasoning: 0, cache: { read: 5000, write: 0 } } } }) + "\\n");
+  process.stdout.write(JSON.stringify({ type: "error", sessionID: "ses_2", error: { type: "provider.quota", message: "Allocated quota exceeded", status: 429 } }) + "\\n");
+  process.exit(1);
+}
+
+writeFileSync(join(cwd, "BACKLOG.md"), "- [x] M1 complete\\n- [x] M2 complete\\n");
+rmSync(join(cwd, ".agenticale", "active.md"), { force: true });
+process.stdout.write(JSON.stringify({ type: "step_finish", sessionID: "ses_3", part: { type: "step-finish", cost: 0.18, tokens: { input: 3000, output: 150, reasoning: 0, cache: { read: 12000, write: 0 } } } }) + "\\n");
+process.exit(0);
+`,
+    "utf8",
+  );
+  await writeFile(fakeShim, `#!/bin/sh\nexec "${process.execPath}" "${fakeScript}" "$@"\n`, "utf8");
+  await chmod(fakeShim, 0o755);
+
+  // Use tiny cooldown via quotaCooldownMinutes? Wait: quotaCooldownMinutes is integer minutes,
+  // so test immediate child retry in-process or monkeypatch? No: let's pass quotaCooldownMinutes: 0.0001
+  // directly to runLoop (CLI parser enforces positive int, runLoop accepts numeric option)!
+  const result = await runLoop({
+    start: null,
+    noNewAfter: null,
+    hardStop: null,
+    maxSessions: 5,
+    quotaCooldownMinutes: 0.0001,
+    maxQuotaRetries: 3,
+    agent: DEFAULT_AGENT,
+    noAgent: false,
+    model: null,
+    auto: false,
+    budget: 80,
+    cwd: repoDir,
+    opencodeBin: fakeShim,
+    quiet: true,
+    dryRun: false,
+    goal: "Implement milestone test",
+  });
+
+  check(result.exitCode === 0 && result.stopReason === "completed", "e2e loop: completes with exitCode 0");
+  check(result.sessions.length === 3, "e2e loop: ran 3 sessions (M1, quota retry, M2)");
+  check(result.sessions[0].lastPromptTokens === 10_100, "e2e loop: captured step_finish prompt tokens");
+
+  const recordedCalls = JSON.parse(await readFile(fakeLog, "utf8"));
+  check(recordedCalls[0].at(-1).includes("--milestone 80 -- Implement milestone test"), "e2e loop: call 1 passes --milestone, budget, and goal");
+  check(recordedCalls[1].at(-1).endsWith("arguments as: --milestone"), "e2e loop: call 2 resumes with --milestone only");
+  check(recordedCalls[2].at(-1).endsWith("arguments as: --milestone"), "e2e loop: call 3 resumes after quota with --milestone only");
+
+  // Lockfile should be cleaned up and never inside repoDir
+  const lockExistsAfter = await stat(lockPathFor(repoDir)).then(() => true, () => false);
+  check(lockExistsAfter === false, "e2e loop: lockfile cleaned up after run");
+  const snap = await snapshotProgress(repoDir);
+  check(!snap.status.includes(".lock"), "e2e loop: no lockfile in git working tree");
+
+  // Lockfile contention & stale PID recovery
+  const release = await acquireLock(repoDir);
+  let blocked = false;
+  try {
+    await acquireLock(repoDir);
+  } catch (error) {
+    blocked = error instanceof LoopError && error.message.includes("already running");
+  } finally {
+    await release();
+  }
+  check(blocked, "lockfile: refuses concurrent instance for same cwd");
+
+  // Stale PID lockfile is recovered
+  const lockPath = lockPathFor(repoDir);
+  await writeFile(lockPath, JSON.stringify({ pid: 99999999, cwd: repoDir }) + "\n", "utf8");
+  const releaseStale = await acquireLock(repoDir);
+  await releaseStale();
+  check(true, "lockfile: recovers stale PID lock");
+
+  // CLI --dry-run and --help smoke
+  const dryRun = execFileSync(process.execPath, [modulePath, "--dry-run", "--cwd", repoDir, "--start", "02:00", "--no-new-after", "06:30", "--", "Nightly goal"], {
+    encoding: "utf8",
+  });
+  check(dryRun.includes("startAt:") && dryRun.includes("command:"), "CLI --dry-run prints schedule and command");
+
+  const helpOut = execFileSync(process.execPath, [modulePath, "--help"], { encoding: "utf8" });
+  check(helpOut.includes("--no-new-after") && helpOut.includes("--hard-stop"), "CLI --help documents schedule flags");
+} finally {
+  await rm(scratch, { recursive: true, force: true });
+}
+
+console.log(`opencode-loop tests passed: ${assertions} assertions`);
