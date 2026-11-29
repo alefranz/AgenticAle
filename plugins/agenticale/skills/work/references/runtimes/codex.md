@@ -7,7 +7,7 @@ Covers the Codex CLI and the official Codex VS Code extension (installed via sta
 Spawn fresh children with native per-spawn model and reasoning fields (confirm exact property names against the live spawn tool schema):
 
 - **Model & effort:** pass the role's assignment from the active preference file (when documented by an appended "Model configuration" section); otherwise omit model fields (session default). Supported effort set is documented as `low`, `medium`, `high`, `xhigh`, `max` (confirm accepted levels per version live).
-- **Optional routes:** unlisted `implement-easy`/`consult-hard` fall back to `implement`/`consult`; unhonorable listed choices are surfaced as limitations without silent substitution.
+- **Optional route:** unlisted `consult-hard` falls back to `consult`; unhonorable listed choices are surfaced as limitations without silent substitution.
 - **`inherit`:** omit the model/reasoning field so the child uses the session's current model and effort.
 - **Overrides:** explicit invocation choices stay in session and rewrite no preference file.
 

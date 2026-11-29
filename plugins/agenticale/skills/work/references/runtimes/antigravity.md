@@ -8,7 +8,7 @@ Invoke fresh child subagents via `invoke_subagent`, passing the bounded task pac
 
 - **Model field:** accepts **only** the fixed enum `inherit`, `flash_lite`, `flash`, or `pro` — never concrete model IDs or external provider strings.
 - **Reasoning effort:** unsupported (no per-call or per-agent effort field).
-- **Preference file:** when the appended "Model configuration (this installation)" section documents an active preference file, pass the role's enum value; if absent or unlisted, omit `Model` (session default). Unlisted `implement-easy`/`consult-hard` fall back to `implement`/`consult`. Any concrete non-enum model ID in a preference file or task override cannot be honored — report the limitation without silently substituting.
+- **Preference file:** when the appended "Model configuration (this installation)" section documents an active preference file, pass the role's enum value; if absent or unlisted, omit `Model` (session default). Unlisted `consult-hard` falls back to `consult`. Any concrete non-enum model ID in a preference file or task override cannot be honored — report the limitation without silently substituting.
 - **`inherit`:** pass `Model: "inherit"` explicitly to run on the active UI/CLI session model (useful for models outside the enum).
 - **Overrides:** explicit invocation choices stay in session and rewrite no preference file; flat model-config effort values have no effect here.
 

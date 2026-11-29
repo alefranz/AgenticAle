@@ -37,7 +37,6 @@ variant where the host supports effort):
 -->
 <!-- - explore: <provider/model#variant> -->
 <!-- - implement: <provider/model#variant> -->
-<!-- - fix: <provider/model#variant> -->
 
 <!--
 Strong reasoning for risk-visible implementation and fixes (high/xhigh
@@ -54,13 +53,11 @@ where supported):
 <!-- - consult: <provider/model#variant> -->
 
 <!--
-Optional routes — unlisted by default. When implement-easy or consult-hard
-is not listed, the shared routing policy dispatches the base route
-(implement or consult) with its existing assignment: a defined fallback,
-not an error. Uncomment one only to opt in. A listed route the host cannot
+Optional route — unlisted by default. When consult-hard is not listed, the
+shared routing policy dispatches `consult` with its existing assignment: a defined fallback,
+not an error. Uncomment it only to opt in. A listed route the host cannot
 honor surfaces a limitation — it is never silently substituted.
 -->
-<!-- - implement-easy: <provider/model#variant> -->
 <!-- - consult-hard: <provider/model#variant> -->
 
 ## Work

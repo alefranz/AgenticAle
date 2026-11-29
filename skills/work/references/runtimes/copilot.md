@@ -7,7 +7,7 @@ Covers Copilot CLI, Copilot Agent Host (VS Code), and the standalone GitHub Copi
 Invoke fresh general-purpose children with native per-call model and effort fields:
 
 - **Model & effort:** pass the role's assignment from the active preference file (when documented by an appended "Model configuration" section); otherwise omit model fields (session default). Effort levels `low`, `medium`, `high`, `xhigh`, `max` are documented (confirm per-client acceptance live).
-- **Optional routes:** unlisted `implement-easy`/`consult-hard` fall back to `implement`/`consult`; unhonorable listed choices are surfaced as limitations without silent substitution.
+- **Optional route:** unlisted `consult-hard` falls back to `consult`; unhonorable listed choices are surfaced as limitations without silent substitution.
 - **`inherit`:** omit model/effort fields so the child runs on the session's model and effort.
 - **Overrides:** explicit invocation choices stay in session and rewrite no preference file.
 

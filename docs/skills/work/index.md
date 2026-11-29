@@ -158,8 +158,8 @@ fresh-context acceptance review assessing merge readiness, stepped up one tier
 above the highest tier required during implementation (`Tier 0 → review`,
 `Tier 1 → review-deep`, `Tier 2 → review-deep` — already satisfied if an
 un-invalidated review at that tier already covers the full changeset). The
-coordinator assigns a focused fix when a review finds a defect, verifies the
-result, and delivers it according to your request.
+coordinator routes review findings through the shared implementation policy,
+verifies the result, and delivers it according to your request.
 
 ```mermaid
 flowchart TD
@@ -175,7 +175,7 @@ flowchart TD
     Level -->|Yes| DeepSlice[Deep review stands in for slice · Tier 2 review-deep]
     Level -->|No| Review[Independent review · Tier 1 review]
     DeterministicCheck -->|pass| RiskWarrants{Risk warrants a review?}
-    DeterministicCheck -->|fail| FixCheck[Focused fix · fix role]
+    DeterministicCheck -->|fail| FixCheck[Implement remediation · implement or implement-hard]
     FixCheck --> DeterministicCheck
     RiskWarrants -->|Yes| Level
     RiskWarrants -->|No| SliceAccepted[Slice accepted]
@@ -191,25 +191,11 @@ flowchart TD
     AcceptDeep -->|passed| Checks
 ```
 
-Focused fixes use the `fix` role; hard implementation and hard fixes use the
-`implement-hard` role. A blocking finding that needs concurrency,
-durability, state-machine, or ownership reasoning keeps the fix role and its
-fix counters, but is dispatched on the `implement-hard` role. The task role
-and the dispatched role are separate choices, and a requested role the
-binding cannot honour is reported rather than silently substituted.
-
-Work and Autonomous share one routing policy. `implement` is the default for
-a scoped, verifiable slice. Two opt-in routes exist only where your
-installation configures them: `implement-easy` for explicitly prescribed,
-bounded, mechanically verifiable work (a docs correction with a deterministic
-check, a reference-checked rename), and `consult-hard` for a focused decision
-with conflicting evidence, interacting constraints, or a costly reversal.
-Unconfigured, they fall back to `implement` and `consult` with their existing
-assignments. `implement-hard` is dispatched directly — no consultation first
-— when a slice's correctness risk is visible; risk is assessed per slice, so
-a docs or packaging change with real compatibility risk can be hard, while a
-label alone never qualifies. A `consult-hard` round consumes the same single
-consultation allowance as an ordinary consult.
+Work and Autonomous share one [routing policy](https://github.com/alefranz/AgenticAle/blob/main/skills/work/references/rounds.md#routing-policy).
+It routes mechanical, routine, straightforward work and remediation to
+`implement`, complex work to `implement-hard`, and unclear approaches through
+consultation before implementation. All implementation and remediation rounds
+consume the same worker budget.
 
 Every review uses the same findings gate:
 
@@ -217,14 +203,19 @@ Every review uses the same findings gate:
 flowchart TD
     Review[Review] --> Findings{Blocking findings?}
     Findings -->|No| AllClosed
-    Findings -->|Yes| Fix[Focused fix · fix role]
-    Fix -->|mechanical finding| Check[Deterministic check]
-    Check -->|pass| AllClosed{All blockers closed?}
+    Findings -->|Yes| Fix[Implement remediation · implement or implement-hard]
+    Fix -->|mechanical iterative finding| Check[Deterministic check]
+    Check -->|pass| AllClosed{All iterative blockers closed?}
     AllClosed -->|no| Fix
     AllClosed -->|yes| Accepted[Accept this review]
     Check -->|fail| Fix
     Fix -->|judgmental finding| Review
 ```
+
+After acceptance, any product edit (including a mechanical repair) sends the
+complete deliverable through a fresh independent acceptance review at the
+existing high-water tier. A deterministic check can close an iterative
+mechanical finding, but it cannot replace acceptance after a product change.
 
 When a review reports multiple blocking findings, every blocker must close
 before the review is accepted: a mechanical finding by its deterministic
@@ -240,22 +231,22 @@ internal method tests alone. Targeted checks bound each slice; full-suite and
 publishing checks belong to the integration boundary.
 
 Work gives each task a default allowance of **24 worker rounds** for
-exploration, implementation, and fixes across the task (overridable via an
+exploration and implementation, including remediation (overridable via an
 explicit invocation instruction or the `## Work` section of the preference file).
 It is available budget, not a work target: Work finishes as soon as your
 requested outcome is complete, and leftover allowance is not spent on extra
 rounds. Splitting or replanning never replenishes consumed counts.
 
-Productive fix loops continue unattended while worker budget remains: Work
-never stops a fix → verify → re-review loop merely because it reached a fixed
-round count. Instead, every 4 worker rounds on the same task or slice (and
+Productive remediation loops continue unattended while worker budget remains:
+Work never stops an implementation → verify → re-review loop merely because it
+reached a fixed round count. Instead, every 4 worker rounds on the same task or slice (and
 sooner on clear stall or oscillation), the coordinator reassesses:
 1. **Progress:** whether cycles are converging, or stalling, oscillating across
    fixes, or hitting **reviewer style drift** (all functional checks pass, yet
    reviews keep opening purely stylistic or wording blockers).
-2. **Complexity and routing:** whether to upgrade the route (`implement-easy` →
-   `implement` → `implement-hard`, or dispatch a hard fix on `implement-hard`)
-   or downgrade when only mechanical work remains.
+2. **Complexity and routing:** route remaining mechanical, routine, or
+   straightforward work to `implement`, and complex work to `implement-hard`;
+   use consultation when the approach is unclear or the design has failed.
 3. **Strategy and consultation:** whether repeated root-cause invariant
    failures need a strategy shift, re-slicing, or a bounded read-only `consult` /
    `consult-hard` instead of another local patch.
@@ -409,7 +400,7 @@ Agent                   Task                                 Model              
 build                   Add CSV export for the report table  local-llama/qwen3.8-27b (medium)  58,532  23,512  1,350,400        0       0  1,432,444  0.00
   agenticale/implement  Implement the CSV export slice       local-llama/qwen3.8-27b           61,811  20,146  1,242,498        0       0  1,324,455  0.00
   agenticale/review     Review the CSV export changes        openai/gpt-6.2-sol                23,749     775     65,536        0     220     90,060  0.00
-  agenticale/fix        Fix the review findings              local-llama/qwen3.8-27b           11,969   3,578     88,429        0       0    103,976  0.00
+  agenticale/implement  Implement the review findings              local-llama/qwen3.8-27b           11,969   3,578     88,429        0       0    103,976  0.00
   agenticale/review     Re-review the fix                    openai/gpt-6.2-sol                 5,610     968     40,320        0      15     46,898  0.00
 
 Totals (Total excludes Reasoning, which may already be counted in Output):

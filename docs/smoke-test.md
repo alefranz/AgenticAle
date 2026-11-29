@@ -1,8 +1,8 @@
 # OpenCode V2 smoke test
 
 Use this checklist before a release. It maps to the skills-first layout: the
-generated OpenCode binding is the seven base worker profiles (plus the
-optional `implement-easy`/`consult-hard` workers and the optional primary
+generated OpenCode binding is the six base worker profiles (plus the
+optional `consult-hard` worker and the optional primary
 `coordinator` profile when the model config lists them), the six skills, and
 the four command entries; the three public workflows and the `configure`
 setup skill are invoked explicitly.
@@ -101,13 +101,13 @@ rm -rf "$smoke_root"
   reading or replacing another profile;
 - `opencode debug paths` reports config, data, cache, and state paths beneath
   the generated smoke-test root;
-- `opencode debug agents` lists the seven generated base `agenticale/*` worker
-  profiles (`explore`, `implement`, `implement-hard`, `fix`, `review`,
+- `opencode debug agents` lists the six generated base `agenticale/*` worker
+  profiles (`explore`, `implement`, `implement-hard`, `review`,
   `review-deep`, `consult`) as subagents with their step limits and permission
-  denials. The optional `implement-easy` and `consult-hard` workers appear
-  only when the model config lists them, and the primary `coordinator`
+  denials. The optional `consult-hard` worker appears
+  only when the model config lists it, and the primary `coordinator`
   profile appears only when the config assigns the top-level `coordinator`
-  key; with `--no-model` none of the three is generated. With `--no-model`,
+  key; with `--no-model` neither optional profile is generated. With `--no-model`,
   each profile omits a `model:` line and inherits the session model;
 - the installed `work/SKILL.md`, `review/SKILL.md`, `autonomous/SKILL.md`, and
   `configure/SKILL.md`
@@ -140,7 +140,8 @@ throwaway repository beneath `workspaceRoot`/`workspace_root` and try:
   requested fix is reviewed and the unrelated edit and index state are preserved.
 - `/review` on a small committed range: confirm the clean-tree requirement,
   exactly one fresh reviewer dispatch, and a findings report returned to the
-  user without a fix round, re-review, or any commit, push, or branch change.
+  user without an implementation remediation round, re-review, or any commit,
+  push, or branch change.
 - `/autonomous` with a small goal: confirm durable handoff creation and resume
   from its next action, including persistence of read-only findings.
 
@@ -182,7 +183,7 @@ then inspect `opencode debug agents`: the `model` values for
 `agenticale/explore` and `agenticale/review` should match the edited
 mapping, and the rendered profiles' `model:` lines should carry the exact
 `#variant` suffixes. A role omitted from the JSON object inherits the current
-session model; the optional `implement-easy`/`consult-hard` workers and the
+session model; the optional `consult-hard` worker and the
 `coordinator` render only when the edited config lists them. The running
 server reloads the refreshed profiles automatically after a save (`/reload`
 forces a full reload); no app restart is needed, and the next fresh workflow

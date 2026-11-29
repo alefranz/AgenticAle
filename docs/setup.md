@@ -167,9 +167,9 @@ invocation details.
 
 ### OpenCode V2 (generated profiles)
 
-Installs the *generated* OpenCode binding: the six skills, the seven base
+Installs the *generated* OpenCode binding: the six skills, the six base
 worker profiles under `agents/agenticale/` (plus the optional
-`implement-easy`/`consult-hard` worker profiles and the optional primary
+`consult-hard` worker profile and the optional primary
 `coordinator` profile when your model config lists them), and the four
 command entries `commands/work.md`, `commands/review.md`,
 `commands/autonomous.md`, and `commands/configure.md` that expose `/work`,
@@ -279,8 +279,8 @@ offers a link mode. On install it migrates older copy installs (state schema
 1-4), older link installs (schema 1-4), and older generated installs
 (schema 5-6, including the pre-rename `deep-review` profile) to the current
 generated copy layout (state `.autonomous-mode-install.json`, schema 7, a
-49-file inventory under `--no-model` and a 52-file inventory with the
-packaged default, which lists all nine worker roles and the coordinator). A pre-configure schema-7 state (five skills, three command
+48-file inventory under `--no-model` and a 50-file inventory with the
+packaged default, which lists seven worker roles and the coordinator). A pre-configure schema-7 state (five skills, three command
 entries) validates and gains the configure skill and command entry on the
 next install. The manifest is also the workflow's read-only evidence
 for configured-route intent: its current inventory distinguishes an optional
@@ -297,8 +297,8 @@ two installs were meant to be a single one.
 ### Qwen Code (flat agent profiles)
 
 Installs the *generated* Qwen Code binding: the six skills, plus the flat
-`agents/agenticale-<role>.md` worker profiles — the seven base roles, the
-optional `implement-easy`/`consult-hard` roles, and a flat
+`agents/agenticale-<role>.md` worker profiles — the six base roles, the
+optional `consult-hard` role, and a flat
 `agents/agenticale-coordinator.md` agent file when your model config assigns
 a Qwen-direct `coordinator` value. Qwen Code exposes the installed skills as
 the slash commands `/work`, `/review`, `/autonomous`, and `/configure`
@@ -425,7 +425,7 @@ for the preference file locations and format.
 
 ### Choosing models: cheap by default, strong when it matters
 
-See [the nine worker roles](guides/model-routing.md#the-nine-worker-roles) for
+See [the seven worker roles](guides/model-routing.md#the-seven-worker-roles) for
 the per-role model intent.
 
 ### OpenCode permissions

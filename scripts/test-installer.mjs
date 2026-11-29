@@ -17,11 +17,13 @@ const LEGACY_GENERATED_SCHEMA = 5;
 const LEGACY_SCHEMA6 = 6;
 const PACKAGE = "opencode-autonomous-mode";
 
-// The seven base worker profiles the current (schema 7) build always emits.
-const PROFILES = ["consult", "explore", "fix", "implement", "implement-hard", "review", "review-deep"];
-// The three optional profiles the schema-7 build emits only when the model
-// config lists them (the coordinator is the session assignment, not a worker).
-const OPTIONAL_PROFILES = ["consult-hard", "coordinator", "implement-easy"];
+// The six base worker profiles the current (schema 7) build always emits.
+const PROFILES = ["consult", "explore", "implement", "implement-hard", "review", "review-deep"];
+// consult-hard and the coordinator render only when configured.
+const OPTIONAL_PROFILES = ["consult-hard", "coordinator"];
+// The pre-configure schema-7 inventory from 0.37 had seven base profiles,
+// including the now-retired `fix` profile.
+const HISTORICAL_SCHEMA7_PROFILES = [...PROFILES, "fix"];
 // The historical generated profile sets, both carrying the pre-rename
 // deep-review: schema 5 emitted six profiles (no implement-hard), schema 6
 // added the seventh implement-hard profile.
@@ -185,7 +187,7 @@ try {
   // ---------------------------------------------------------------------
   {
     // Flagless install: with no --models and no --no-model, the packaged
-    // default model config (adapters/opencode/models.json) applies — all nine
+    // default model config (adapters/opencode/models.json) applies — all seven
     // worker roles plus the coordinator render their baked model lines.
     const t = join(scratch, "a-default");
     const r = run("install.mjs", ["install", "--target", t]);
@@ -195,9 +197,9 @@ try {
     check(state.schema === STATE_VERSION, "install flagless: state schema 7");
     check(state.mode === "copy", "install flagless: state mode copy");
     check(state.package === PACKAGE, "install flagless: state package");
-    check(state.entries.length === 52, "install flagless: 52 entries (10 profiles + 4 commands + 38 skills)");
+    check(state.entries.length === 49, "install flagless: 49 entries (8 profiles + 4 commands + 37 skill files)");
     const profiles = state.entries.filter((e) => e.path.startsWith("agents/agenticale/")).map((e) => e.path.split("/").pop().replace(/\.md$/, ""));
-    check(JSON.stringify(profiles.sort()) === JSON.stringify([...PROFILES, ...OPTIONAL_PROFILES].sort()), "install flagless: all nine worker profiles plus the coordinator");
+    check(JSON.stringify(profiles.sort()) === JSON.stringify([...PROFILES, ...OPTIONAL_PROFILES].sort()), "install flagless: seven worker profiles plus the coordinator");
     const packaged = JSON.parse(await readFile(join(repo, "adapters", "opencode", "models.json"), "utf8"));
     for (const [role, value] of Object.entries(packaged)) {
       const text = await readFile(join(t, "agents", "agenticale", `${role}.md`), "utf8");
@@ -209,7 +211,7 @@ try {
     }
     check((await readFile(join(t, "agents", "agenticale", "coordinator.md"), "utf8")).includes("mode: primary"), "install flagless: the coordinator is a primary agent");
     const files = (await relFiles(t)).filter((f) => f !== STATE);
-    check(files.length === 52, "install flagless: 52 files on disk");
+    check(files.length === 49, "install flagless: 49 files on disk");
   }
   {
     // The retired --routing option is now an unknown argument.
@@ -228,16 +230,16 @@ try {
     check(state.schema === STATE_VERSION, "install fresh: state schema 7");
     check(state.mode === "copy", "install fresh: state mode copy");
     check(state.package === PACKAGE, "install fresh: state package");
-    check(state.entries.length === 49, "install fresh: 49 entries");
+    check(state.entries.length === 47, "install fresh: 47 entries (6 profiles + 4 commands + 37 skill files)");
     const profiles = state.entries.filter((e) => e.path.startsWith("agents/agenticale/"));
-    check(profiles.length === 7, "install fresh: 7 generated profiles");
+    check(profiles.length === 6, "install fresh: 6 generated profiles");
     check(state.entries.some((e) => e.path === "agents/agenticale/implement-hard.md"), "install fresh: implements implement-hard.md profile");
     check(state.entries.some((e) => e.path === "agents/agenticale/review-deep.md"), "install fresh: implements the renamed review-deep.md profile");
     check(!state.entries.some((e) => e.path === "agents/agenticale/deep-review.md"), "install fresh: no retired deep-review.md profile");
     check(!state.entries.some((e) => OPTIONAL_PROFILES.some((name) => e.path === `agents/agenticale/${name}.md`)), "install fresh: no optional profiles under --no-model");
     check(state.entries.some((e) => e.path === "commands/work.md") && state.entries.some((e) => e.path === "commands/review.md") && state.entries.some((e) => e.path === "commands/autonomous.md") && state.entries.some((e) => e.path === "commands/configure.md"), "install fresh: four command entries in state");
     const files = (await relFiles(t)).filter((f) => f !== STATE);
-    check(files.length === 49, "install fresh: 49 files on disk");
+    check(files.length === 47, "install fresh: 47 files on disk");
     const workCommand = await readFile(join(t, "commands", "work.md"), "utf8");
     check(workCommand.includes("`work`") && workCommand.includes("$ARGUMENTS"), "install fresh: work command loads the skill by exact ID");
     const reviewCommand = await readFile(join(t, "commands", "review.md"), "utf8");
@@ -264,8 +266,8 @@ try {
     const r = run("install.mjs", ["install", "--target", t, "--no-model"]);
     check(r.exit === 0, "install spaced target: exits 0");
     check(r.out.includes(`'${t}/agents/agenticale'`), "install spaced target: the agent profiles directory is single-quoted");
-    check(r.out.includes("worker roles (explore, implement, implement-hard, fix, review, review-deep, consult)"), "install spaced target: the verification prompt names the seven base worker roles");
-    check(r.out.includes("any installed optional profiles (implement-easy, consult-hard, coordinator)"), "install spaced target: the verification prompt names the optional profiles");
+    check(r.out.includes("worker roles (explore, implement, implement-hard, review, review-deep, consult)"), "install spaced target: the verification prompt names the six base worker roles");
+    check(r.out.includes("any installed optional profiles (consult-hard, coordinator)"), "install spaced target: the verification prompt names the optional profiles");
     check(r.out.includes("report its model line in provider/model#variant form"), "install spaced target: the verification prompt asks for the combined provider/model#variant model line");
     check(!r.out.includes("reasoningEffort"), "install spaced target: the verification prompt does not ask for a separate reasoningEffort");
     check(r.out.includes("role lines in a preference file (.agenticale/preferences.md, project or personal) do not apply to this OpenCode installation"), "install spaced target: the verification prompt states that role lines do not apply to this OpenCode installation");
@@ -437,7 +439,7 @@ try {
     check(r.out.includes("preserve-modified: commands/autonomous.md"), `migration copy schema ${schema}: modified command entry reported`);
     const state = await readState(t);
     check(state.schema === STATE_VERSION, `migration copy schema ${schema}: advanced to schema ${STATE_VERSION}`);
-    check(state.entries.length === 49, `migration copy schema ${schema}: 49 entries`);
+    check(state.entries.length === 47, `migration copy schema ${schema}: 47 entries (6 profiles + 4 commands + 37 skill files)`);
     check(r.out.includes("backup created:"), `migration copy schema ${schema}: replaced command entry backed up`);
     check((await readFile(modPath, "utf8")).includes("$ARGUMENTS"), `migration copy schema ${schema}: commands/autonomous.md now carries the generated entry`);
     check((await readFile(join(t, "commands", "work.md"), "utf8")).includes("$ARGUMENTS"), `migration copy schema ${schema}: commands/work.md now carries the generated entry`);
@@ -454,7 +456,7 @@ try {
     check(r.out.includes(`  migrating from schema ${LEGACY_GENERATED_SCHEMA} copy install`), "migration generated schema 5: migrating message");
     const state = await readState(t);
     check(state.schema === STATE_VERSION, "migration generated schema 5: advanced to schema 7");
-    check(state.entries.length === 49, "migration generated schema 5: 49 entries");
+    check(state.entries.length === 47, "migration generated schema 5: 47 entries (6 profiles + 4 commands + 37 skill files)");
     check(await exists(join(t, "agents", "agenticale", "implement-hard.md")), "migration generated schema 5: implement-hard profile now present");
     check(state.entries.some((e) => e.path === "agents/agenticale/implement-hard.md"), "migration generated schema 5: implement-hard in state");
     check(r.out.includes("migrate-remove: agents/agenticale/deep-review.md"), "migration generated schema 5: the owned deep-review profile is retired");
@@ -476,7 +478,7 @@ try {
     check(!r.out.includes("Already up to date"), "migration current-release schema 6: reconciles instead of reporting up-to-date");
     const state2 = await readState(t);
     check(state2.schema === STATE_VERSION, "migration current-release schema 6: advanced to schema 7");
-    check(state2.entries.length === 49, "migration current-release schema 6: 49 entries");
+    check(state2.entries.length === 47, "migration current-release schema 6: 47 entries (6 profiles + 4 commands + 37 skill files)");
     check(r.out.includes("migrate-remove: agents/agenticale/deep-review.md"), "migration current-release schema 6: deep-review retired");
     check(state2.entries.some((e) => e.path === "agents/agenticale/review-deep.md"), "migration current-release schema 6: review-deep added");
     check((await readFile(join(t, "commands", "autonomous.md"), "utf8")).includes("$ARGUMENTS"), "migration current-release schema 6: command entries added");
@@ -496,27 +498,28 @@ try {
     check(!r.out.includes("Already up to date"), "migration pre-review schema 6: reconciles instead of reporting up-to-date");
     const state2 = await readState(t);
     check(state2.schema === STATE_VERSION, "migration pre-review schema 6: advanced to schema 7");
-    check(state2.entries.length === 49, "migration pre-review schema 6: 49 entries");
+    check(state2.entries.length === 47, "migration pre-review schema 6: 47 entries (6 profiles + 4 commands + 37 skill files)");
     check(state2.entries.some((e) => e.path === "skills/review/SKILL.md"), "migration pre-review schema 6: the review skill is added");
     check((await readFile(join(t, "commands", "review.md"), "utf8")).includes("$ARGUMENTS"), "migration pre-review schema 6: the review command entry is added");
     check(r.out.includes("migrate-remove: agents/agenticale/deep-review.md"), "migration pre-review schema 6: deep-review retired");
     check(state2.entries.some((e) => e.path === "agents/agenticale/review-deep.md"), "migration pre-review schema 6: review-deep added");
   }
   {
-    // Pre-configure schema 7 (seven base profiles, five skills, three command
-    // entries — the inventory written before the configure skill joined the
+    // Pre-configure schema 7 (seven historical base profiles including fix,
+    // five skill entries, and three command entries — the inventory written
+    // before the configure skill joined the
     // walked build): a same-schema update adds the configure skill's files and
     // the configure command entry without --replace; the historical state must
     // validate, not be rejected as incomplete.
     const t = join(scratch, "b-gen7-preconfigure");
     await mkdir(t, { recursive: true });
-    await makeGeneratedFixture(t, STATE_VERSION, PROFILES, fiveSkills, "agenticale", ["commands/work.md", "commands/review.md", "commands/autonomous.md"]);
+    await makeGeneratedFixture(t, STATE_VERSION, HISTORICAL_SCHEMA7_PROFILES, fiveSkills, "agenticale", ["commands/work.md", "commands/review.md", "commands/autonomous.md"]);
     const r = run("install.mjs", ["install", "--target", t, "--no-model"]);
     check(r.exit === 0, "migration pre-configure schema 7: exits 0 without --replace");
     check(!r.out.includes("Already up to date"), "migration pre-configure schema 7: reconciles instead of reporting up-to-date");
     const state = await readState(t);
     check(state.schema === STATE_VERSION, "migration pre-configure schema 7: stays schema 7");
-    check(state.entries.length === 49, "migration pre-configure schema 7: 49 entries");
+    check(state.entries.length === 47, "migration pre-configure schema 7: 47 entries (6 profiles + 4 commands + 37 skill files)");
     check(state.entries.some((e) => e.path === "skills/configure/SKILL.md"), "migration pre-configure schema 7: the configure skill is added");
     check(state.entries.some((e) => e.path === "commands/configure.md"), "migration pre-configure schema 7: the configure command entry is added");
     const configureCommand = await readFile(join(t, "commands", "configure.md"), "utf8");
@@ -524,6 +527,33 @@ try {
     check(!/^agent:/m.test(configureCommand) && !/^subagent:/m.test(configureCommand), "migration pre-configure schema 7: the configure command stays a caller-session launcher");
     check(await exists(join(t, "skills", "configure", "references", "preferences.example.md")), "migration pre-configure schema 7: the packaged starter is added");
     check((await readFile(join(t, "skills", "configure", "SKILL.md"), "utf8")).includes("[preferences.example.md](references/preferences.example.md)"), "migration pre-configure schema 7: the configure skill links the packaged starter install-relative");
+  }
+  {
+    // Current schema-7 ownership manifests from 0.37 included `fix` and may
+    // include `implement-easy`. Reconcile both: retire unchanged files and
+    // preserve a user-edited retired file while dropping its manifest entry.
+    const t = join(scratch, "b-gen7-retired-roles");
+    const initial = run("install.mjs", ["install", "--target", t, "--models", "example"]);
+    check(initial.exit === 0, "schema 7 retired roles: setup example install exits 0");
+    const state = await readState(t);
+    const installedProfiles = state.entries.filter((e) => e.path.startsWith("agents/agenticale/")).map((e) => e.path.split("/").pop().replace(/\.md$/, ""));
+    check(JSON.stringify(installedProfiles.sort()) === JSON.stringify([...PROFILES, ...OPTIONAL_PROFILES].sort()), "schema 7 retired roles: setup inventory has six base workers, consult-hard, and coordinator");
+    for (const name of ["fix", "implement-easy"]) {
+      const path = `agents/agenticale/${name}.md`;
+      const content = `OLD ROLE ${name}\n`;
+      await writeFile(join(t, path), content, "utf8");
+      state.entries.push({ path, kind: "file", digest: digest(Buffer.from(content)) });
+    }
+    await writeFile(join(t, "agents/agenticale/implement-easy.md"), "USER-EDITED EASY\n", "utf8");
+    await writeFile(join(t, STATE), JSON.stringify(state, null, 2));
+    const r = run("install.mjs", ["install", "--target", t, "--models", "example"]);
+    check(r.exit === 0, "schema 7 retired roles: current 0.37 state refreshes successfully");
+    check(r.out.includes("migrate-remove: agents/agenticale/fix.md"), "schema 7 retired roles: unchanged fix profile retires");
+    check(r.out.includes("preserve-modified: agents/agenticale/implement-easy.md"), "schema 7 retired roles: modified implement-easy profile is preserved");
+    check(!(await exists(join(t, "agents/agenticale/fix.md"))), "schema 7 retired roles: unchanged fix file is removed");
+    check((await readFile(join(t, "agents/agenticale/implement-easy.md"), "utf8")) === "USER-EDITED EASY\n", "schema 7 retired roles: user edit remains on disk");
+    const refreshed = await readState(t);
+    check(!refreshed.entries.some((e) => e.path === "agents/agenticale/fix.md" || e.path === "agents/agenticale/implement-easy.md"), "schema 7 retired roles: neither retired file remains installer-owned");
   }
   {
     // Schema-6 rename reinstall: an owned, UNMODIFIED deep-review profile is
@@ -544,7 +574,7 @@ try {
     check(backedUp.length === 1, "schema 6 rename: the backup carries the retired deep-review profile");
     check((await readFile(join(backups, backedUp[0]), "utf8")) === oldContent, "schema 6 rename: the backup preserves the old profile content");
     const state = await readState(t);
-    check(state.schema === STATE_VERSION && state.entries.length === 49, "schema 6 rename: schema 7 with 49 entries");
+    check(state.schema === STATE_VERSION && state.entries.length === 47, "schema 6 rename: schema 7 with 47 entries (6 profiles + 4 commands + 37 skill files)");
     check(!state.entries.some((e) => e.path === "agents/agenticale/deep-review.md"), "schema 6 rename: deep-review no longer in state");
     check(state.entries.some((e) => e.path === "agents/agenticale/review-deep.md"), "schema 6 rename: review-deep in state");
   }
@@ -566,7 +596,7 @@ try {
     check((await readFile(old, "utf8")) === "USER-EDITED-DEEP-REVIEW\n", "schema 6 rename modified: the user edit is left in place");
     check(await exists(join(t, "agents", "agenticale", "review-deep.md")), "schema 6 rename modified: the renamed review-deep profile is installed");
     const state = await readState(t);
-    check(state.schema === STATE_VERSION && state.entries.length === 49, "schema 6 rename modified: schema 7 with 49 entries");
+    check(state.schema === STATE_VERSION && state.entries.length === 47, "schema 6 rename modified: schema 7 with 47 entries (6 profiles + 4 commands + 37 skill files)");
     check(!state.entries.some((e) => e.path === "agents/agenticale/deep-review.md"), "schema 6 rename modified: the preserved file is no longer owned state");
     // A fresh fixture under an explicit --replace: the same preservation rule
     // applies (the modified retired file is not a new-inventory collision).
@@ -623,7 +653,7 @@ try {
     check(r.out.includes("  migrating from schema 4 link install"), "migration link schema 4: migrating message");
     check(r.out.includes("  converted: the previous link install was converted to a copy install of the generated bundle."), "migration link schema 4: converted message");
     const state = await readState(t);
-    check(state.schema === STATE_VERSION && state.mode === "copy" && state.entries.length === 49, "migration link schema 4: now schema 7 copy 49 entries");
+    check(state.schema === STATE_VERSION && state.mode === "copy" && state.entries.length === 47, "migration link schema 4: now schema 7 copy 47 entries (6 profiles + 4 commands + 37 skill files)");
     check((await readFile(join(t, "commands", "work.md"), "utf8")).includes("$ARGUMENTS"), "migration link schema 4: command links replaced by the generated files");
   }
   // Build the link inventory for a schema (the validator requires the exact
@@ -659,7 +689,7 @@ try {
     check(r.out.includes(`  migrating from schema ${schema} link install`), `migration link schema ${schema}: migrating message`);
     check(r.out.includes("  converted: the previous link install was converted to a copy install of the generated bundle."), `migration link schema ${schema}: converted message`);
     const state = await readState(t);
-    check(state.schema === STATE_VERSION && state.mode === "copy" && state.entries.length === 49, `migration link schema ${schema}: now schema 7 copy 49 entries`);
+    check(state.schema === STATE_VERSION && state.mode === "copy" && state.entries.length === 47, `migration link schema ${schema}: now schema 7 copy 47 entries (6 profiles + 4 commands + 37 skill files)`);
   }
   {
     // R6 + physical boundary: the stored retired profile link (agents/autonomous)
@@ -688,7 +718,7 @@ try {
     check((await readFile(otherTarget, "utf8")) === "other\n", "R6 link repoint: repointed link's target content untouched");
     check(!(await exists(join(t, "agents", "autonomous", "consult.md"))), "R6 link repoint: no profile copies written through the old path");
     const state = await readState(t);
-    check(state.schema === STATE_VERSION && state.mode === "copy" && state.entries.length === 49, "R6 link repoint: converted to schema 7 copy 49 entries");
+    check(state.schema === STATE_VERSION && state.mode === "copy" && state.entries.length === 47, "R6 link repoint: converted to schema 7 copy 47 entries (6 profiles + 4 commands + 37 skill files)");
     check(await exists(join(t, "agents", "agenticale", "consult.md")), "R6 link repoint: new profiles installed under the renamed namespace");
   }
   {
@@ -713,7 +743,7 @@ try {
     check(r.out.includes("preserve-modified: agents/autonomous"), "R6 link→dir: replaced-by-directory preserved");
     check((await readFile(kept, "utf8")) === "USER-KEPT\n", "R6 link→dir: pre-existing bytes in the preserved directory are not deleted");
     const state = await readState(t);
-    check(state.schema === STATE_VERSION && state.mode === "copy" && state.entries.length === 49, "R6 link→dir: converted to schema 7 copy 49 entries");
+    check(state.schema === STATE_VERSION && state.mode === "copy" && state.entries.length === 47, "R6 link→dir: converted to schema 7 copy 47 entries (6 profiles + 4 commands + 37 skill files)");
     check(await exists(join(t, "agents", "agenticale", "consult.md")), "R6 link→dir: new profiles installed under the renamed namespace");
     check(!(await exists(join(t, "agents", "autonomous", "consult.md"))), "R6 link→dir: no profile copies written into the preserved directory");
   }
@@ -761,7 +791,7 @@ try {
     check(r.out.includes("create: agents/agenticale/review.md"), "namespace rename: the new profile paths are installed");
     check(r.out.includes("create: agents/agenticale/review-deep.md"), "namespace rename: the renamed review-deep profile is installed");
     const state = await readState(t);
-    check(state.schema === STATE_VERSION && state.entries.length === 49, "namespace rename: 49 entries in the refreshed state");
+    check(state.schema === STATE_VERSION && state.entries.length === 47, "namespace rename: 47 entries (6 profiles + 4 commands + 37 skill files) in the refreshed state");
     check(state.entries.every((e) => !e.path.startsWith("agents/autonomous/")), "namespace rename: no old-namespace entries remain in state");
     check(state.entries.some((e) => e.path === "agents/agenticale/implement-hard.md"), "namespace rename: the new implement-hard profile is in state");
     check(await exists(join(t, "agents", "agenticale", "implement-hard.md")), "namespace rename: the new implement-hard profile is on disk");
@@ -782,7 +812,7 @@ try {
     check(r.out.includes("create: agents/agenticale/implement-hard.md"), "namespace rename schema 5: the added implement-hard profile is created");
     check(r.out.includes("create: agents/agenticale/review-deep.md"), "namespace rename schema 5: the renamed review-deep profile is created");
     const state = await readState(t);
-    check(state.schema === STATE_VERSION && state.entries.length === 49, "namespace rename schema 5: 49 entries in the refreshed state");
+    check(state.schema === STATE_VERSION && state.entries.length === 47, "namespace rename schema 5: 47 entries (6 profiles + 4 commands + 37 skill files) in the refreshed state");
     check(state.entries.every((e) => !e.path.startsWith("agents/autonomous/")), "namespace rename schema 5: no old-namespace entries remain in state");
     check(await exists(join(t, "agents", "agenticale", "implement-hard.md")), "namespace rename schema 5: the new implement-hard profile is on disk");
     check(!(await exists(join(t, "agents", "autonomous", "review.md"))), "namespace rename schema 5: the old profile files are removed");
@@ -910,9 +940,9 @@ try {
     check(state.schema === 1, "standalone fresh: schema 1");
     check(state.scope === "project", "standalone fresh: scope project");
     check(state.sourceLayout === "autonomous,configure,pull-request-description,review,source-code-lookup,work", "standalone fresh: sourceLayout string");
-    check(state.entries.length === 38, "standalone fresh: 38 entries");
+    check(state.entries.length === 37, "standalone fresh: 37 entries (37 skill files)");
     const files = (await relFiles(t)).filter((f) => f !== STANDALONE_STATE);
-    check(files.length === 38, "standalone fresh: 38 files on disk");
+    check(files.length === 37, "standalone fresh: 37 files on disk");
     check(!files.some((f) => f.startsWith("agents/")), "standalone fresh: no agents/");
     check(!files.some((f) => f.startsWith("commands/")), "standalone fresh: no commands/");
     check(!(await exists(join(t, "work", "references", "routing.json"))), "standalone fresh: materializes no work/references/routing.json");
@@ -944,7 +974,7 @@ try {
     check(r.exit === 0, "standalone pre-review migration: exits 0 without --replace");
     check(!r.out.includes("Already up to date"), "standalone pre-review migration: reconciles instead of reporting up-to-date");
     const state2 = await readStandaloneState(t);
-    check(state2.entries.length === 38, "standalone pre-review migration: 38 entries");
+    check(state2.entries.length === 37, "standalone pre-review migration: 37 entries (37 skill files)");
     check(state2.sourceLayout === "autonomous,configure,pull-request-description,review,source-code-lookup,work", "standalone pre-review migration: the review skill is in the source layout");
     check(state2.entries.some((e) => e.path === "review/SKILL.md"), "standalone pre-review migration: the review skill is added");
     check(state2.entries.some((e) => e.path === "configure/SKILL.md"), "standalone pre-review migration: the configure skill is added");
@@ -969,7 +999,7 @@ try {
     check(r.exit === 0, "standalone pre-configure migration: exits 0 without --replace");
     check(!r.out.includes("Already up to date"), "standalone pre-configure migration: reconciles instead of reporting up-to-date");
     const state2 = await readStandaloneState(t);
-    check(state2.entries.length === 38, "standalone pre-configure migration: 38 entries");
+    check(state2.entries.length === 37, "standalone pre-configure migration: 37 entries (37 skill files)");
     check(state2.sourceLayout === "autonomous,configure,pull-request-description,review,source-code-lookup,work", "standalone pre-configure migration: the configure skill is in the source layout");
     check(state2.entries.some((e) => e.path === "configure/SKILL.md"), "standalone pre-configure migration: the configure skill is added");
     check(await exists(join(t, "configure", "references", "preferences.example.md")), "standalone pre-configure migration: the packaged starter is added");
@@ -1341,15 +1371,15 @@ try {
       check(content.includes("--models PATH|PRESET") && content.includes("--no-model"), `setup: ${label} points at the installer options for changing models`);
       check(!content.includes("<!-- - review: provider/model, high -->"), `setup: ${label} carries no commented-out example role line`);
       const active = content.replace(/<!--[\s\S]*?-->/g, "");
-      for (const role of ["explore", "implement", "implement-easy", "implement-hard", "fix", "review", "review-deep", "consult", "consult-hard", "coordinator"]) {
+      for (const role of ["explore", "implement", "implement-hard", "review", "review-deep", "consult", "consult-hard", "coordinator"]) {
         check(!new RegExp(`^- ${role}:`, "m").test(active), `setup: ${label} carries no active role override for ${role}`);
       }
     };
     const assertVerifyPrompt = (label, out, profilesDir) => {
       check(out.includes("Verify your model configuration by pasting this prompt into an OpenCode session: Verify my AgenticAle model configuration for the opencode runtime"), `setup: ${label} guidance carries the one-time verification prompt (same line, not a second print)`);
       check(out.includes(`'${profilesDir}/agents/agenticale'`), `setup: ${label} verification prompt names the single-quoted agent profiles directory`);
-      check(out.includes("worker roles (explore, implement, implement-hard, fix, review, review-deep, consult)"), `setup: ${label} verification prompt names the seven base worker roles`);
-      check(out.includes("any installed optional profiles (implement-easy, consult-hard, coordinator)"), `setup: ${label} verification prompt names the optional profiles`);
+      check(out.includes("worker roles (explore, implement, implement-hard, review, review-deep, consult)"), `setup: ${label} verification prompt names the six base worker roles`);
+      check(out.includes("any installed optional profiles (consult-hard, coordinator)"), `setup: ${label} verification prompt names the optional profiles`);
       check(out.includes("report its model line in provider/model#variant form"), `setup: ${label} verification prompt asks for the combined provider/model#variant model line`);
       check(!out.includes("reasoningEffort"), `setup: ${label} verification prompt does not ask for a separate reasoningEffort`);
       check(out.includes("role lines in a preference file (.agenticale/preferences.md, project or personal) do not apply to this OpenCode installation"), `setup: ${label} verification prompt states that role lines do not apply to this installation`);
@@ -1446,7 +1476,7 @@ try {
   //    backed up first).
   // ---------------------------------------------------------------------
   const prepModels = (suffix) => Object.fromEntries(
-    ["explore", "implement", "implement-hard", "fix", "review", "review-deep", "consult"].map((name) => [name, name === "review"
+    ["explore", "implement", "implement-hard", "review", "review-deep", "consult"].map((name) => [name, name === "review"
       ? `acme/review-${suffix}#high`
       : `acme/${name}-${suffix}#high`]),
   );
@@ -1487,25 +1517,25 @@ try {
     const t = join(scratch, "f-prep-modified");
     const fresh = run("install.mjs", ["install", "--target", t, "--models", pathA]);
     check(fresh.exit === 0, "prep modified: setup install exits 0");
-    const fix = join(t, "agents", "agenticale", "fix.md");
-    await writeFile(fix, "USER-EDITED-FIX\n", "utf8");
+    const implementation = join(t, "agents", "agenticale", "implement-hard.md");
+    await writeFile(implementation, "USER-EDITED-HARD\n", "utf8");
     const blockedMod = run("install.mjs", ["install", "--target", t, "--models", pathB]);
     check(blockedMod.exit === 1 && blockedMod.err.includes("Differing content already exists at:"), "prep modified: a user-modified profile collides without --replace");
     check(blockedMod.err.includes("No changes were made."), "prep modified: the collision is reported before any mutation");
     let review = await readFile(join(t, "agents", "agenticale", "review.md"), "utf8");
     check(review.includes("model: acme/review-a#high"), "prep modified: the blocked update left the other profiles untouched");
-    check((await readFile(fix, "utf8")) === "USER-EDITED-FIX\n", "prep modified: the user-modified profile is left in place");
+    check((await readFile(implementation, "utf8")) === "USER-EDITED-HARD\n", "prep modified: the user-modified profile is left in place");
     const replacedMod = run("install.mjs", ["install", "--target", t, "--models", pathB, "--replace"]);
-    check(replacedMod.exit === 0 && replacedMod.out.includes("preserve-modified: agents/agenticale/fix.md"), "prep modified: the user edit is reported as preserved");
+    check(replacedMod.exit === 0 && replacedMod.out.includes("preserve-modified: agents/agenticale/implement-hard.md"), "prep modified: the user edit is reported as preserved");
     check(replacedMod.out.includes("backup created:"), "prep modified: --replace backs up the user edit before replacing");
     review = await readFile(join(t, "agents", "agenticale", "review.md"), "utf8");
     check(review.includes("model: acme/review-b#high"), "prep modified: --replace applies the new config to the unmodified profiles");
-    check((await readFile(fix, "utf8")) !== "USER-EDITED-FIX\n" && (await readFile(fix, "utf8")).includes("model: acme/fix-b#high"), "prep modified: --replace backs up and replaces the modified profile with the new config");
+    check((await readFile(implementation, "utf8")) !== "USER-EDITED-HARD\n" && (await readFile(implementation, "utf8")).includes("model: acme/implement-hard-b#high"), "prep modified: --replace backs up and replaces the modified profile with the new config");
   }
 
   // ---------------------------------------------------------------------
   // G. Coordinator and optional worker profiles: the example preset installs
-  //    one visible primary coordinator plus nine workers and binds the three
+  //    one visible primary coordinator plus seven workers and binds the three
   //    workflow commands to it in the current session (the configure command
   //    stays a caller-session launcher); a --no-model reinstall retires
   //    the owned coordinator/optional profiles and restores the caller-session
@@ -1519,11 +1549,11 @@ try {
     check(r.out.includes("Installation complete."), "example install: Installation complete");
     const state = await readState(t);
     check(state.schema === STATE_VERSION, "example install: state schema 7");
-    check(state.entries.length === 52, "example install: 52 entries (10 profiles + 4 commands + 38 skills)");
+    check(state.entries.length === 49, "example install: 49 entries (8 profiles + 4 commands + 37 skill files)");
     const profiles = state.entries.filter((e) => e.path.startsWith("agents/agenticale/")).map((e) => e.path.split("/").pop().replace(/\.md$/, ""));
-    check(JSON.stringify(profiles.sort()) === JSON.stringify([...PROFILES, ...OPTIONAL_PROFILES].sort()), "example install: one primary coordinator plus nine worker profiles");
+    check(JSON.stringify(profiles.sort()) === JSON.stringify([...PROFILES, ...OPTIONAL_PROFILES].sort()), "example install: one primary coordinator plus seven worker profiles");
     const files = (await relFiles(t)).filter((f) => f !== STATE && !f.startsWith(".autonomous-mode-backups/"));
-    check(files.length === 52, "example install: 52 files on disk");
+    check(files.length === 49, "example install: 49 files on disk");
 
     // Every configured role renders its exact provider/model#variant line.
     const example = JSON.parse(await readFile(join(repo, "examples", "example.json"), "utf8"));
@@ -1561,7 +1591,6 @@ try {
     const neutral = run("install.mjs", ["install", "--target", t, "--no-model"]);
     check(neutral.exit === 0, "example --no-model reinstall: exits 0 without --replace");
     check(neutral.out.includes("migrate-remove: agents/agenticale/coordinator.md"), "example --no-model reinstall: the owned coordinator is retired");
-    check(neutral.out.includes("migrate-remove: agents/agenticale/implement-easy.md"), "example --no-model reinstall: the owned implement-easy profile is retired");
     check(neutral.out.includes("migrate-remove: agents/agenticale/consult-hard.md"), "example --no-model reinstall: the owned consult-hard profile is retired");
     check(neutral.out.includes("backup created:"), "example --no-model reinstall: the retirement is backed up");
     for (const name of OPTIONAL_PROFILES) {
@@ -1571,7 +1600,7 @@ try {
     const backedUpCoordinator = (await relFiles(backups)).filter((p) => p.endsWith("agents/agenticale/coordinator.md"));
     check(backedUpCoordinator.length === 1, "example --no-model reinstall: the backup carries the retired coordinator");
     const state2 = await readState(t);
-    check(state2.schema === STATE_VERSION && state2.entries.length === 49, "example --no-model reinstall: schema 7 with the 49-entry base inventory");
+    check(state2.schema === STATE_VERSION && state2.entries.length === 47, "example --no-model reinstall: schema 7 with 47 entries (6 profiles + 4 commands + 37 skill files)");
     check(!state2.entries.some((e) => OPTIONAL_PROFILES.some((name) => e.path === `agents/agenticale/${name}.md`)), "example --no-model reinstall: no optional profiles remain in state");
     for (const name of PROFILES) {
       const text = await readFile(join(t, "agents", "agenticale", `${name}.md`), "utf8");
@@ -1592,7 +1621,6 @@ try {
     await writeFile(map, JSON.stringify({ coordinator: "acme/session#medium", review: "acme/rev#high" }), "utf8");
     const r = run("install.mjs", ["install", "--target", t, "--models", map]);
     check(r.exit === 0, "omitted optional: install exits 0");
-    check(!(await exists(join(t, "agents", "agenticale", "implement-easy.md"))), "omitted optional: implement-easy profile is absent");
     check(!(await exists(join(t, "agents", "agenticale", "consult-hard.md"))), "omitted optional: consult-hard profile is absent");
     for (const name of PROFILES) {
       check(await exists(join(t, "agents", "agenticale", `${name}.md`)), `omitted optional: the ordinary ${name} route remains`);
@@ -1610,20 +1638,19 @@ try {
     const omittedConfigure = await readFile(join(t, "commands", "configure.md"), "utf8");
     check(!/^agent:/m.test(omittedConfigure) && !/^subagent:/m.test(omittedConfigure), "omitted optional: the configure command stays a caller-session launcher");
     const state = await readState(t);
-    check(state.schema === STATE_VERSION && state.entries.length === 50, "omitted optional: 50 entries (8 profiles + 4 commands + 38 skills)");
+    check(state.schema === STATE_VERSION && state.entries.length === 48, "omitted optional: 48 entries (7 profiles + 4 commands + 37 skill files)");
 
     // Listing one optional worker on a later update adds exactly that
     // profile; the other omitted optional stays absent.
     const map2 = join(scratch, "g-omitted-optional-update.json");
-    await writeFile(map2, JSON.stringify({ coordinator: "acme/session#medium", review: "acme/rev#high", "implement-easy": "acme/easy#low" }), "utf8");
+    await writeFile(map2, JSON.stringify({ coordinator: "acme/session#medium", review: "acme/rev#high", "consult-hard": "acme/easy#low" }), "utf8");
     const updated = run("install.mjs", ["install", "--target", t, "--models", map2]);
     check(updated.exit === 0, "omitted optional update: exits 0 without --replace");
-    check(updated.out.includes("create: agents/agenticale/implement-easy.md"), "omitted optional update: the newly listed implement-easy profile is created");
-    const easy = await readFile(join(t, "agents", "agenticale", "implement-easy.md"), "utf8");
-    check(easy.includes("model: acme/easy#low"), "omitted optional update: implement-easy renders its combined model line");
-    check(!(await exists(join(t, "agents", "agenticale", "consult-hard.md"))), "omitted optional update: the still-omitted consult-hard profile stays absent");
+    check(updated.out.includes("create: agents/agenticale/consult-hard.md"), "omitted optional update: the newly listed consult-hard profile is created");
+    const easy = await readFile(join(t, "agents", "agenticale", "consult-hard.md"), "utf8");
+    check(easy.includes("model: acme/easy#low"), "omitted optional update: consult-hard renders its combined model line");
     const state2 = await readState(t);
-    check(state2.entries.length === 51, "omitted optional update: 51 entries (9 profiles + 4 commands + 38 skills)");
+    check(state2.entries.length === 49, "omitted optional update: 49 entries (8 profiles + 4 commands + 37 skill files)");
   }
 
   // ---------------------------------------------------------------------
@@ -1638,7 +1665,7 @@ try {
   //    checkout.
   // ---------------------------------------------------------------------
   {
-    const optionalWorkerEntries = (state) => ["implement-easy", "consult-hard"].map((name) => `agents/agenticale/${name}.md`);
+    const consultHardEntry = "agents/agenticale/consult-hard.md";
     const catalog = async (target) => (await relFiles(join(target, "agents", "agenticale"))).sort();
 
     // Omitted install: the manifest lists no optional worker entries and no
@@ -1649,31 +1676,25 @@ try {
     const r1 = run("install.mjs", ["install", "--target", omitted, "--models", omittedMap]);
     check(r1.exit === 0, "intent evidence: omitted install exits 0");
     const omittedState = await readState(omitted);
-    for (const entry of optionalWorkerEntries(omittedState)) {
-      check(!omittedState.entries.some((e) => e.path === entry), `intent evidence: omitted install manifest does not list ${entry} (omission established)`);
-      check(!(await exists(join(omitted, entry))), `intent evidence: omitted install has no ${entry} on disk`);
-    }
+    check(!omittedState.entries.some((e) => e.path === consultHardEntry), "intent evidence: omitted install manifest does not list consult-hard (omission established)");
+    check(!(await exists(join(omitted, consultHardEntry))), "intent evidence: omitted install has no consult-hard profile on disk");
 
     // Configured install, then delete the optional profiles: the on-disk
     // catalog becomes identical to the omitted install, but the manifest
-    // still lists both routes — configured-but-missing, not omitted. The
-    // config lists exactly the two optional workers (no coordinator), so the
-    // two targets differ only in the optional routes.
+    // still lists the route — configured-but-missing, not omitted. The
+    // config lists consult-hard (no coordinator), so the two targets differ
+    // only in that optional route.
     const configured = join(scratch, "h-configured-deleted");
     const configuredMap = join(scratch, "h-configured.json");
-    await writeFile(configuredMap, JSON.stringify({ review: "acme/rev#high", "implement-easy": "acme/easy#low", "consult-hard": "acme/ch#xhigh" }), "utf8");
+    await writeFile(configuredMap, JSON.stringify({ review: "acme/rev#high", "consult-hard": "acme/ch#xhigh" }), "utf8");
     const r2 = run("install.mjs", ["install", "--target", configured, "--models", configuredMap]);
     check(r2.exit === 0, "intent evidence: configured install exits 0");
     const before = await readState(configured);
-    for (const entry of optionalWorkerEntries(before)) {
-      check(before.entries.some((e) => e.path === entry), `intent evidence: configured install manifest lists ${entry}`);
-      await rm(join(configured, entry));
-    }
+    check(before.entries.some((e) => e.path === consultHardEntry), "intent evidence: configured install manifest lists consult-hard");
+    await rm(join(configured, consultHardEntry));
     check(JSON.stringify(await catalog(omitted)) === JSON.stringify(await catalog(configured)), "intent evidence: after deletion the available-profile catalogs are identical (the isolated repro)");
     const after = await readState(configured);
-    for (const entry of optionalWorkerEntries(after)) {
-      check(after.entries.some((e) => e.path === entry), `intent evidence: the deleted ${entry} keeps its manifest entry (configured-but-missing, not omitted)`);
-    }
+    check(after.entries.some((e) => e.path === consultHardEntry), "intent evidence: deleted consult-hard keeps its manifest entry (configured-but-missing, not omitted)");
     check(JSON.stringify(after.entries) === JSON.stringify(before.entries), "intent evidence: deleting profile files does not rewrite the manifest inventory");
 
     // The installed binding carries the lookup procedure: the evidence is
@@ -1692,27 +1713,27 @@ try {
     const modified = join(scratch, "h-modified-optional");
     const r3 = run("install.mjs", ["install", "--target", modified, "--models", "example"]);
     check(r3.exit === 0, "intent evidence: modified-optional install exits 0");
-    const easyPath = join(modified, "agents", "agenticale", "implement-easy.md");
-    await writeFile(easyPath, "USER-EDITED-EASY\n", "utf8");
+    const consultHardPath = join(modified, "agents", "agenticale", "consult-hard.md");
+    await writeFile(consultHardPath, "USER-EDITED-CONSULT-HARD\n", "utf8");
     const blocked = run("install.mjs", ["install", "--target", modified, "--models", "example"]);
     check(blocked.exit === 1 && blocked.err.includes("Differing content already exists at:"), "intent evidence: re-install over the modified optional profile is blocked without --replace");
     const modState = await readState(modified);
-    check(modState.entries.some((e) => e.path === "agents/agenticale/implement-easy.md"), "intent evidence: the aborted re-install leaves the manifest entry in place (route still configured)");
-    check((await readFile(easyPath, "utf8")) === "USER-EDITED-EASY\n", "intent evidence: the modified optional profile is left in place");
+    check(modState.entries.some((e) => e.path === "agents/agenticale/consult-hard.md"), "intent evidence: the aborted re-install leaves the manifest entry in place (route still configured)");
+    check((await readFile(consultHardPath, "utf8")) === "USER-EDITED-CONSULT-HARD\n", "intent evidence: the modified optional profile is left in place");
 
     // The successful same-config path (no abort): --replace backs the
     // modification up first and regenerates the profile; the route stays
     // configured with its entry intact.
     const replacedMod = run("install.mjs", ["install", "--target", modified, "--models", "example", "--replace"]);
     check(replacedMod.exit === 0 && replacedMod.out.includes("Installation complete."), "intent evidence: the same-config --replace reinstall succeeds (no abort)");
-    check(replacedMod.out.includes("preserve-modified: agents/agenticale/implement-easy.md"), "intent evidence: the same-config reinstall reports the modification as preserved");
+    check(replacedMod.out.includes("preserve-modified: agents/agenticale/consult-hard.md"), "intent evidence: the same-config reinstall reports the modification as preserved");
     check(replacedMod.out.includes("backup created:"), "intent evidence: the same-config reinstall backs up the modification first");
     const replacedState = await readState(modified);
-    check(replacedState.entries.some((e) => e.path === "agents/agenticale/implement-easy.md"), "intent evidence: the successful same-config reinstall keeps the manifest entry (still configured)");
-    const easyReplaced = await readFile(easyPath, "utf8");
-    check(easyReplaced !== "USER-EDITED-EASY\n" && easyReplaced.includes("model: local-llama/qwen3.8-27b#medium"), "intent evidence: the same-config reinstall regenerates the configured profile");
-    const modBackups = (await relFiles(join(modified, ".autonomous-mode-backups"))).filter((p) => p.endsWith("agents/agenticale/implement-easy.md"));
-    check(modBackups.length === 1 && (await readFile(join(modified, ".autonomous-mode-backups", modBackups[0]), "utf8")) === "USER-EDITED-EASY\n", "intent evidence: the backup carries the user modification");
+    check(replacedState.entries.some((e) => e.path === "agents/agenticale/consult-hard.md"), "intent evidence: the successful same-config reinstall keeps the manifest entry (still configured)");
+    const consultHardReplaced = await readFile(consultHardPath, "utf8");
+    check(consultHardReplaced !== "USER-EDITED-CONSULT-HARD\n" && consultHardReplaced.includes("model: openai/gpt-6.2-sol#high"), "intent evidence: the same-config reinstall regenerates the configured consult-hard profile");
+    const modBackups = (await relFiles(join(modified, ".autonomous-mode-backups"))).filter((p) => p.endsWith(consultHardEntry));
+    check(modBackups.length === 1 && (await readFile(join(modified, ".autonomous-mode-backups", modBackups[0]), "utf8")) === "USER-EDITED-CONSULT-HARD\n", "intent evidence: the backup carries the user modification");
 
     // An update that omits a previously configured optional retires the owned
     // profile AND removes its entry: the evidence then establishes omission,
@@ -1722,28 +1743,21 @@ try {
     check(r4.exit === 0, "intent evidence: pre-retirement install exits 0");
     const r5 = run("install.mjs", ["install", "--target", retired, "--models", omittedMap]);
     check(r5.exit === 0, "intent evidence: omitting update exits 0 without --replace");
-    for (const entry of optionalWorkerEntries(await readState(retired))) {
-      check(r5.out.includes(`migrate-remove: ${entry}`), `intent evidence: the omitting update retires ${entry}`);
-      check(!(await exists(join(retired, entry))), `intent evidence: ${entry} is gone from disk after the omitting update`);
-    }
+    check(r5.out.includes(`migrate-remove: ${consultHardEntry}`), "intent evidence: the omitting update retires consult-hard");
+    check(!(await exists(join(retired, consultHardEntry))), "intent evidence: consult-hard is gone from disk after the omitting update");
     const retiredState = await readState(retired);
-    for (const entry of optionalWorkerEntries(retiredState)) {
-      check(!retiredState.entries.some((e) => e.path === entry), `intent evidence: after the omitting update the manifest no longer lists ${entry} (omission established)`);
-    }
+    check(!retiredState.entries.some((e) => e.path === consultHardEntry), "intent evidence: after the omitting update the manifest no longer lists consult-hard (omission established)");
 
     // B1 regression — the reviewer repro: a SUCCESSFUL reinstall that omits
-    // previously configured optional routes preserves the user-modified files
+    // previously configured optional route preserves its user-modified file
     // (preserve-modified) but rewrites the manifest as exactly the new
-    // inventory: both entries are dropped. Retained modified file + absent
+    // inventory: the route entry is dropped. Retained modified file + absent
     // entry is CURRENT omission: the binding's base-route fallback applies
     // and the unowned leftovers must never dispatch.
     const leftover = join(scratch, "h-omitted-leftover");
     const r6 = run("install.mjs", ["install", "--target", leftover, "--models", "example"]);
     check(r6.exit === 0, "intent evidence: pre-omission example install exits 0");
-    const leftoverFiles = {
-      "agents/agenticale/implement-easy.md": "USER-EDITED-EASY\n",
-      "agents/agenticale/consult-hard.md": "USER-EDITED-CONSULT-HARD\n",
-    };
+    const leftoverFiles = { [consultHardEntry]: "USER-EDITED-CONSULT-HARD\n" };
     for (const [entry, content] of Object.entries(leftoverFiles)) {
       await writeFile(join(leftover, entry), content, "utf8");
     }
@@ -1765,7 +1779,7 @@ try {
     check(leftoverBinding.includes("even when a preserved leftover profile file still exists"), "intent evidence: the installed binding classifies omitted + preserved leftover as omission");
     check(leftoverBinding.includes("the leftover is never dispatched and never automatically assigned"), "intent evidence: the installed binding forbids dispatching the stale leftover");
 
-    // The leftovers are unowned: the next install does not reconcile them
+    // The leftover is unowned: the next install does not reconcile it
     // (modified retired files stay outside ownership; --replace is not a
     // broad cleanup).
     const r8 = run("install.mjs", ["install", "--target", leftover, "--models", omittedMap]);
@@ -1775,7 +1789,7 @@ try {
       check((await readFile(join(leftover, entry), "utf8")) === content, `intent evidence: the unowned ${entry} leftover is untouched by the next install`);
     }
 
-    // Deleting the leftovers keeps both routes omitted: no entry returns,
+    // Deleting the leftover keeps consult-hard omitted: no entry returns,
     // and the catalog now matches the plain omitted install.
     for (const entry of Object.keys(leftoverFiles)) await rm(join(leftover, entry));
     const afterDelete = await readState(leftover);
@@ -1790,9 +1804,7 @@ try {
     await makeGeneratedFixture(legacy, LEGACY_SCHEMA6, LEGACY_SCHEMA6_PROFILES, fiveSkills);
     const legacyState = await readState(legacy);
     check(legacyState.schema === LEGACY_SCHEMA6, "intent evidence: the legacy fixture is a schema-6 state");
-    for (const entry of optionalWorkerEntries(legacyState)) {
-      check(!legacyState.entries.some((e) => e.path === entry), `intent evidence: a schema-6 inventory carries no ${entry} (legacy absence means omitted)`);
-    }
+    check(!legacyState.entries.some((e) => e.path === consultHardEntry), "intent evidence: a schema-6 inventory carries no consult-hard (legacy absence means omitted)");
   }
 
   // ------------------------------------------------------------------
@@ -1805,7 +1817,7 @@ try {
     const qwenAgents = (state) => state.entries.filter((e) => e.path.startsWith("agents/")).map((e) => e.path.split("/")[1]);
 
     // Fresh install: the packaged Qwen Code install default
-    // (adapters/qwen-code/models.json) — nine worker roles plus the
+    // (adapters/qwen-code/models.json) — seven worker roles plus the
     // Qwen-direct coordinator, plus the walked six-skill inventory (37 files).
     const t = join(scratch, "q-default");
     const r = run("install.mjs", ["qwen-install", "--target", t]);
@@ -1815,14 +1827,14 @@ try {
     check(state.schema === 1, "qwen fresh install: state schema 1");
     check(state.package === QWEN_PACKAGE, "qwen fresh install: the qwen package identifier");
     check(state.mode === "copy", "qwen fresh install: copy mode");
-    check(state.entries.length === 48, "qwen fresh install: 48 entries (10 profiles + 38 skills)");
+    check(state.entries.length === 45, "qwen fresh install: 45 entries (8 profiles + 37 skill files)");
     const agents = qwenAgents(state);
-    check(agents.length === 10, "qwen fresh install: ten flat profiles");
+    check(agents.length === 8, "qwen fresh install: eight flat profiles");
     check(agents.every((a) => a.startsWith("agenticale-") && a.endsWith(".md")), "qwen fresh install: flat agenticale-<name>.md names");
     check(agents.includes("agenticale-coordinator.md"), "qwen fresh install: the Qwen-direct coordinator renders");
     for (const role of PROFILES) check(agents.includes(`agenticale-${role}.md`), `qwen fresh install: base profile ${role}`);
     const files = (await relFiles(t)).filter((f) => f !== STATE && !f.startsWith(".autonomous-mode-backups/"));
-    check(files.length === 48, "qwen fresh install: 48 files on disk");
+    check(files.length === 45, "qwen fresh install: 45 files on disk");
     check(files.every((f) => f.startsWith("agents/") || f.startsWith("skills/")), "qwen fresh install: only the agents and skills roots");
 
     // Profile shapes: the direct role carries the bare model id and the
@@ -1848,6 +1860,30 @@ try {
     check(r2.exit === 0, "qwen up-to-date: exits 0");
     check(r2.out.includes("Already up to date."), "qwen up-to-date: reports up to date");
 
+    // Qwen Code schema 1 from 0.37 also tracked the retired roles. Refresh
+    // retires unchanged files and preserves a modified retired file without
+    // retaining it in the new ownership manifest.
+    const retired = join(scratch, "q-retired-roles");
+    const retiredInstall = run("install.mjs", ["qwen-install", "--target", retired, "--models", "example"]);
+    check(retiredInstall.exit === 0, "qwen retired roles: setup example install exits 0");
+    const retiredState = await readQwenState(retired);
+    for (const name of ["fix", "implement-easy"]) {
+      const path = `agents/agenticale-${name}.md`;
+      const content = `OLD ROLE ${name}\n`;
+      await writeFile(join(retired, path), content, "utf8");
+      retiredState.entries.push({ path, kind: "file", digest: digest(Buffer.from(content)) });
+    }
+    await writeFile(join(retired, "agents/agenticale-implement-easy.md"), "USER-EDITED EASY\n", "utf8");
+    await writeFile(join(retired, STATE), JSON.stringify(retiredState, null, 2));
+    const retiredRefresh = run("install.mjs", ["qwen-install", "--target", retired, "--models", "example"]);
+    check(retiredRefresh.exit === 0, "qwen retired roles: current schema-1 state refreshes successfully");
+    check(retiredRefresh.out.includes("migrate-remove: agents/agenticale-fix.md"), "qwen retired roles: unchanged fix profile retires");
+    check(retiredRefresh.out.includes("preserve-modified: agents/agenticale-implement-easy.md"), "qwen retired roles: modified implement-easy profile is preserved");
+    check(!(await exists(join(retired, "agents/agenticale-fix.md"))), "qwen retired roles: unchanged fix file is removed");
+    check((await readFile(join(retired, "agents/agenticale-implement-easy.md"), "utf8")) === "USER-EDITED EASY\n", "qwen retired roles: user edit remains on disk");
+    const refreshedQwen = await readQwenState(retired);
+    check(!refreshedQwen.entries.some((e) => e.path === "agents/agenticale-fix.md" || e.path === "agents/agenticale-implement-easy.md"), "qwen retired roles: neither retired file remains installer-owned");
+
     // A codex-routed coordinator value is refused outright (a silent skip
     // would misreport the coordinator as omitted) and writes nothing to the
     // target.
@@ -1862,14 +1898,14 @@ try {
     check((await relFiles(tcodex)).length === 0, "qwen codex-coordinator install: nothing is written to the target");
 
     // The example preset assigns a Qwen-direct coordinator: the install
-    // renders it alongside the nine worker roles.
+    // renders it alongside the seven worker roles.
     const tex = join(scratch, "q-example");
     const rex = run("install.mjs", ["qwen-install", "--target", tex, "--models", "example"]);
     check(rex.exit === 0, "qwen example install: exits 0");
     const stateEx = await readQwenState(tex);
-    check(stateEx.entries.length === 48, "qwen example install: 48 entries (10 profiles + 38 skills)");
+    check(stateEx.entries.length === 45, "qwen example install: 45 entries (8 profiles + 37 skill files)");
     const agentsEx = qwenAgents(stateEx);
-    check(agentsEx.length === 10 && agentsEx.includes("agenticale-coordinator.md"), "qwen example install: the Qwen-direct coordinator renders");
+    check(agentsEx.length === 8 && agentsEx.includes("agenticale-coordinator.md"), "qwen example install: the Qwen-direct coordinator renders");
     const exampleCoordinator = await readFile(join(tex, "agents", "agenticale-coordinator.md"), "utf8");
     check(/^model: qwen4-max$/m.test(exampleCoordinator) && !exampleCoordinator.includes("executor:"), "qwen example install: the coordinator renders the bare model id without an executor");
 
@@ -1878,10 +1914,9 @@ try {
     const r3 = run("install.mjs", ["qwen-install", "--target", t, "--models", "local"]);
     check(r3.exit === 0, "qwen local reinstall: exits 0");
     check(r3.out.includes("migrate-remove: agents/agenticale-coordinator.md"), "qwen local reinstall: the coordinator file retires");
-    check(r3.out.includes("migrate-remove: agents/agenticale-implement-easy.md"), "qwen local reinstall: the optional implement-easy retires");
     check(r3.out.includes("migrate-remove: agents/agenticale-consult-hard.md"), "qwen local reinstall: the optional consult-hard retires");
     const state3 = await readQwenState(t);
-    check(state3.entries.length === 45, "qwen local reinstall: 45 entries (7 profiles + 38 skills)");
+    check(state3.entries.length === 43, "qwen local reinstall: 43 entries (6 profiles + 37 skill files)");
     check(!qwenAgents(state3).includes("agenticale-coordinator.md"), "qwen local reinstall: no coordinator entry in the state");
     check(!(await exists(join(t, "agents", "agenticale-coordinator.md"))), "qwen local reinstall: the coordinator file is gone");
 
@@ -1889,15 +1924,15 @@ try {
     const r4 = run("install.mjs", ["qwen-install", "--target", t, "--no-model"]);
     check(r4.exit === 0, "qwen no-model install: exits 0");
     const state4 = await readQwenState(t);
-    check(state4.entries.length === 45, "qwen no-model install: 45 entries (7 profiles + 38 skills)");
+    check(state4.entries.length === 43, "qwen no-model install: 43 entries (6 profiles + 37 skill files)");
     const agents4 = qwenAgents(state4);
-    check(agents4.length === 7 && agents4.every((a) => PROFILES.includes(a.slice("agenticale-".length, -3))), "qwen no-model install: the seven base profiles only");
+    check(agents4.length === 6 && agents4.every((a) => PROFILES.includes(a.slice("agenticale-".length, -3))), "qwen no-model install: the six base profiles only");
     const explore4 = await readFile(join(t, "agents", "agenticale-explore.md"), "utf8");
     check(!/^model: /m.test(explore4) && !/executor:/.test(explore4), "qwen no-model install: every profile inherits (no model line, no executor)");
 
     // A modified owned file refuses the install without --replace and is
     // left in place; --replace backs it up and replaces it.
-    const modified = join(t, "agents", "agenticale-fix.md");
+    const modified = join(t, "agents", "agenticale-implement-hard.md");
     await writeFile(modified, "user-modified\n", "utf8");
     const r5 = run("install.mjs", ["qwen-install", "--target", t]);
     check(r5.exit !== 0, "qwen collision: a modified file refuses the install without --replace");
@@ -1915,7 +1950,7 @@ try {
     await writeFile(userAgent, "mine\n", "utf8");
     const r7 = run("install.mjs", ["qwen-uninstall", "--target", t, "--dry-run"]);
     check(r7.exit === 0, "qwen uninstall dry-run: exits 0");
-    check(r7.out.includes("preserve-modified: agents/agenticale-fix.md"), "qwen uninstall dry-run: reports the modified file");
+    check(r7.out.includes("preserve-modified: agents/agenticale-implement-hard.md"), "qwen uninstall dry-run: reports the modified file");
     check(await exists(join(t, STATE)), "qwen uninstall dry-run: changes nothing");
     const r8 = run("install.mjs", ["qwen-uninstall", "--target", t]);
     check(r8.exit === 0, "qwen uninstall: exits 0");

@@ -47,7 +47,7 @@ const starterPackagedLink = "[preferences.example.md](references/preferences.exa
 export const pluginManifest = {
   $schema: "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   name: "agenticale",
-  version: "0.37.0",
+  version: "0.38.0",
   description: "Reviewed coding tasks with focused specialist agents, optional PR delivery, and durable autonomous project work.",
   author: { name: "Ale Franz" },
   homepage: "https://github.com/alefranz/AgenticAle",
@@ -74,8 +74,7 @@ Options:
                         roles to "provider/model[#variant]" (presets: example,
                         local, openai, gpt, zen); a missing role inherits the
                         session model. The optional coordinator key assigns the
-                        session coordinator; implement-easy and consult-hard
-                        render only when listed
+                        session coordinator; consult-hard renders only when listed
   --no-model            Omit model and variant; every role inherits and no
                         coordinator profile is generated
   --source-root PATH    Render a different source-code-lookup root
@@ -143,11 +142,9 @@ async function loadModelOptions(options) {
 }
 
 // Each OpenCode worker profile is one role, so the profile name IS the role.
-// The task-contract body is resolved separately: implement, implement-easy,
-// and implement-hard share implement.md; consult and consult-hard share
-// consult.md.
+// The task-contract body is resolved separately: implement and implement-hard
+// share implement.md; consult and consult-hard share consult.md.
 const TASK_CONTRACT_FOR_PROFILE = {
-  "implement-easy": "implement",
   "implement-hard": "implement",
   "consult-hard": "consult",
 };
@@ -520,7 +517,7 @@ export async function buildBundles(options) {
   for (const profile of adapter.profiles) {
     const route = profile.name;
     const assignment = config[route] ?? null;
-    // Optional worker profiles (implement-easy, consult-hard) render only
+    // Optional worker profile (consult-hard) renders only
     // when the config lists them explicitly; the base roles always render.
     if (profile.optional && !assignment) continue;
     const bodySource = await readFile(

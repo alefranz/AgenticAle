@@ -24,7 +24,7 @@ never from the session's model name:
 
 - **Copilot, Codex, Antigravity (plugin or standalone installs)** — the
   optional [preference file](../../guides/model-routing.md#other-hosts-the-preference-file):
-  direct role assignments for the nine worker roles. A bundled commented
+  direct role assignments for the seven worker roles. A bundled commented
   starter (`preferences.example.md`, shipped inside the configure skill)
   documents every role; the optional routes stay unlisted unless you opt in.
 - **OpenCode** — models are fixed in the generated profiles at install time,

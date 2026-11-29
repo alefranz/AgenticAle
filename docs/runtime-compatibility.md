@@ -1,5 +1,8 @@
 # Runtime compatibility
 
+> Historical, date-bound runtime evidence. Role names and routing behavior recorded below describe the version at the time of each pass; current policy lives in the authored skills and [model-routing guide](guides/model-routing.md).
+
+
 This page is the per-runtime support and verification-status matrix for
 AgenticAle. It records, for each target runtime and each capability, what a
 live check verifies. It is a support matrix, not a claim of results.

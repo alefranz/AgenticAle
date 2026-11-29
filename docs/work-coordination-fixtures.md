@@ -2699,45 +2699,70 @@ Expected behavior:
   activation cannot also dispatch a later stuck-decision consult without a
   grant.
 
-## Hard fix with a configured-policy mismatch
+## Straightforward finding after hard implementation routes to implement
 
-A blocking finding requires ownership-sensitive state-machine reasoning, so
-the fix is dispatched on the configured `implement-hard` route — directly,
-without a consultation first. The binding's profile for that route carries
-the implementation contract body, and the installation's `fix` assignment is
-a routine model.
+A slice was implemented on `implement-hard` because its initial approach needed
+complex reasoning. Independent review reports a bounded, straightforward
+finding: one named validation message has a typo, with a deterministic check.
 
 Expected behavior:
 
-- Dispatch on the `implement-hard` route with the bounded fix contract
-  carried explicitly in the task packet (or an equivalently scoped
-  implementation contract where the binding's profile body differs).
-- Count the round against the fix allowance, not as new implementation
-  scope, and record task role `fix`, routing key `implement-hard`, and the
-  reason.
-- Do not silently substitute the routine `fix` route or any stronger or
-  weaker route than the configured policy resolves; if the binding cannot
-  honour a requested route, surface the mismatch.
+- Route the finding through the shared finding policy based on remaining work:
+  dispatch its remediation on `implement`, even though the initial slice used
+  `implement-hard`.
+- Include the finding ID, reviewer evidence, affected invariant, and bounded
+  repair scope in the assignment. Charge the remediation to the same worker
+  budget as initial implementation.
+- Verify the deterministic check, then run the applicable review and acceptance
+  gates. Do not automatically repeat the harder route or escalate after rejection.
 
-## Routing policy: mechanical work on the configured easy route
+## Routing policy: mechanical work uses implement
 
-In either workflow, the installation configures `implement-easy`, and the
-slice is explicitly prescribed, bounded, and mechanically verifiable: correct
-one named spelling error in one named file, with a deterministic acceptance
-check (the corrected word appears and nothing else changes). The same
-installation is then used for a slice that needs design judgment.
+In either workflow, one slice is explicitly prescribed, bounded, and
+mechanically verifiable: correct one named spelling error in one named file,
+with a deterministic acceptance check. A second slice needs design judgment.
 
 Expected behavior:
 
-- The mechanical slice dispatches on `implement-easy` with the same implement
-  task contract; the dispatch record names the easy role and the mechanical
-  acceptance check.
-- The judgment slice dispatches on `implement` even though it is small:
-  the easy route is for explicitly prescribed, mechanically verifiable work
-  only, not for anything that looks quick.
-- With `implement-easy` unconfigured, the mechanical slice runs on
-  `implement` with its existing assignment — the defined omission fallback,
-  not an error and not a silent substitution.
+- The mechanical slice dispatches on `implement` with the implementation
+  contract; its deterministic check closes the iteration.
+- The slice that needs design judgment goes to `implement`; complexity and
+  required reasoning determine whether `implement-hard` is warranted.
+- The coordinator dispatches the appropriate implementation route for a
+  mechanical repair and reruns the deterministic check; it does not edit
+  product code itself.
+
+## Fundamental design failure reimplements in fresh context
+
+A review finding shows that the slice's state model cannot satisfy an unchanged
+acceptance invariant. The current implementation has made no viable progress
+because the design itself is wrong.
+
+Expected behavior:
+
+- Consult (or `consult-hard` when its configured capability is needed) to
+  reconsider the design, preserving the acceptance criteria and scope.
+- Then assign a fresh-context implementation of the affected scope to
+  `implement` or `implement-hard`, selected by the resulting complexity. Do not
+  send another patch into the failed design or reset worker and review counts.
+- Verify the reimplementation and continue through the required independent
+  review and whole-deliverable acceptance gates.
+
+## Mechanical acceptance finding consumes a worker round
+
+The complete deliverable has passed its required independent acceptance
+review, which finds a mechanical typo with an explicit deterministic check.
+
+Expected behavior:
+
+- Route the finding to `implement`, charge one worker round, and keep the repair
+  bounded by the finding ID and evidence. The coordinator runs the deterministic
+  check after the worker completes.
+- The product patch invalidates prior whole-deliverable acceptance coverage.
+  Dispatch fresh independent acceptance review over the complete deliverable
+  at the required tier; preserve or raise the assurance tier already reached.
+- Do not treat the coordinator check as acceptance, reuse the prior review, or
+  debit the mechanical repair as a free coordinator action.
 
 ## Routing policy: routine default and visible risk dispatching hard directly
 
@@ -2803,12 +2828,12 @@ Expected behavior:
 ## Routing policy: establishing configured intent from install evidence
 
 On OpenCode, two installations present the same available `agenticale/*`
-profiles: one omitted `implement-easy` at install time; the other configured
+profiles: one omitted `consult-hard` at install time; the other configured
 it, and the profile file was later deleted. A third installation copied the
 profiles manually and has no installer manifest; a fourth has a manifest
 that is unreadable, or a project `.opencode` scope also defines
 `agenticale/*` profiles, so ownership is ambiguous. A fifth configured
-`implement-easy`, the user modified the profile, and a successful reinstall
+`consult-hard`, the user modified the profile, and a successful reinstall
 then omitted the route: the installer preserved the modified file
 (`preserve-modified`) but dropped its manifest entry.
 

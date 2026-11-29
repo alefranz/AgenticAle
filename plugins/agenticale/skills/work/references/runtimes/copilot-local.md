@@ -7,7 +7,7 @@ Compatibility binding for Copilot in VS Code Local harness (separate from `copil
 Each `runSubagent` call is **stateless** and shares no cross-call context — pass the full bounded task packet on every invocation.
 
 - **Model & effort:** pass the role's assignment from the active preference file (same file as `copilot.md`, documented in any appended "Model configuration" section); otherwise omit the model argument (session default). Effort controls are unconfirmed on this harness — propose/pass effort only if confirmed live.
-- **Optional routes:** unlisted `implement-easy`/`consult-hard` fall back to `implement`/`consult`.
+- **Optional route:** unlisted `consult-hard` falls back to `consult`.
 - **`inherit`:** omit the model argument so the child uses the session model.
 - **Overrides:** explicit invocation choices stay in session and rewrite no preference file.
 

@@ -727,7 +727,7 @@
                 <li><strong>Blank-Slate Reviewer:</strong> Spawns without knowing the worker's struggles, internal debates, or rationalizations.</li>
                 <li><strong>Claims are Unverified:</strong> Instructed to distrust worker claims; directly inspects the <code>git diff</code> and untracked files against acceptance criteria.</li>
                 <li><strong>Stable Finding IDs:</strong> Issues are flagged with stable IDs (<code>ISSUE-1</code>, <code>ISSUE-2</code>).</li>
-                <li><strong>Verification Loop:</strong> Fix rounds address findings; re-review verifies each ID as <code>fixed</code>, <code>still open</code>, or <code>regressed</code>.</li>
+                <li><strong>Verification Loop:</strong> Implementation assignments address findings; re-review verifies each ID as <code>fixed</code>, <code>still open</code>, or <code>regressed</code>.</li>
               </ul>
             </div>
           </div>
@@ -761,7 +761,7 @@
                 <span style="font-size: 0.7em; color: var(--text-dim);">Per-role</span>
               </div>
               <h4 style="font-size: 0.95em; color: var(--accent-cyan);">Seven roles, one model each</h4>
-              <p style="font-size: 0.78em; margin: 0;">explore, implement, implement-hard, fix, review, deep-review, consult — each with its own model and effort.</p>
+              <p style="font-size: 0.78em; margin: 0;">explore, implement, implement-hard, review, review-deep, consult — each with its own model and effort.</p>
             </div>
 
             <div class="card" style="border-top: 3px solid var(--accent-emerald);">
@@ -770,7 +770,7 @@
                 <span style="font-size: 0.7em; color: var(--text-dim);">OpenCode</span>
               </div>
               <h4 style="font-size: 0.95em; color: var(--accent-emerald);">Profiles set at install time</h4>
-              <p style="font-size: 0.78em; margin: 0;">--models PATH|PRESET bakes a flat per-role config into the seven generated agent profiles; --no-model inherits the session model.</p>
+              <p style="font-size: 0.78em; margin: 0;">--models PATH|PRESET bakes a flat per-role config into the six base agent profiles plus configured optional profiles; --no-model inherits the session model.</p>
             </div>
 
             <div class="card" style="border-top: 3px solid var(--accent-indigo);">
@@ -796,7 +796,7 @@
             <div class="card highlight" style="padding: 12px 18px;">
               <h4 style="color: var(--accent-amber); font-size: 0.95em; margin-bottom: 4px;">🚀 Automatic Escalation</h4>
               <p style="font-size: 0.84em; margin: 0;">
-                When a task or review finding needs concurrency, subtle state, security, or difficult contract reasoning, <code>/work</code> runs the <code>implement</code> or <code>fix</code> contract on the <code>implement-hard</code> role.
+                When a task or review finding needs concurrency, subtle state, security, or difficult contract reasoning, <code>/work</code> routes complex implementation or remediation to the <code>implement-hard</code> role.
               </p>
             </div>
             <div class="card" style="padding: 12px 18px;">
@@ -811,11 +811,11 @@
         <aside class="notes">
           <p><strong>Slide 5: Right Model for the Job — Per-Role Model Configuration</strong></p>
           <ul>
-            <li>Alongside fresh context, <code>/work</code> solves model selection <strong>per role</strong>: each of the seven roles — explore, implement, implement-hard, fix, review, deep-review, consult — gets its own model, and where the host supports it, its own reasoning effort.</li>
-            <li>On OpenCode, <code>--models PATH|PRESET</code> sets the model configuration at install time: a <code>flat per-role config</code> — a JSON file or a bundled preset like <code>openai</code> — is baked into the <code>seven generated agent profiles</code>; <code>--no-model</code> inherits the session model.</li>
+            <li>Alongside fresh context, <code>/work</code> solves model selection <strong>per role</strong>: each of the seven roles — explore, implement, implement-hard, review, review-deep, consult — gets its own model, and where the host supports it, its own reasoning effort.</li>
+            <li>On OpenCode, <code>--models PATH|PRESET</code> sets the model configuration at install time: a <code>flat per-role config</code> — a JSON file or a bundled preset like <code>openai</code> — is baked into the <code>six base agent profiles plus configured optional profiles</code>; <code>--no-model</code> inherits the session model.</li>
             <li>On the other hosts (Copilot, Codex, Antigravity), the configuration is one optional preference file, <code>.agenticale/preferences.md</code>, with direct role assignments like <code>- review: openai/gpt-6.2-sol, xhigh</code> — a project file wins over the personal one, and nothing else is interpreted.</li>
             <li><strong>For named setups</strong>, a leading <code>--profile NAME</code> selects <code>preferences.NAME.md</code> instead of <code>preferences.md</code>, at <code>.agenticale</code> in the project or under <code>~/.agenticale</code> — a missing file is a concise, actionable error, never a silent fallback.</li>
-            <li>When a task or review finding needs concurrency, subtle state, security, or difficult contract reasoning, <code>/work</code> runs the implement or fix contract on the implement-hard role, which you can point at your strongest model.</li>
+            <li>When a task or review finding needs concurrency, subtle state, security, or difficult contract reasoning, <code>/work</code> routes complex implementation or remediation to the implement-hard role, which you can point at your strongest model.</li>
           </ul>
         </aside>
       </section>
@@ -834,7 +834,7 @@
               <h4 style="color: var(--accent-cyan);"><span class="badge badge-cyan">Flag</span> <code>/work --pr &lt;task&gt;</code></h4>
               <p>Full-lifecycle automated delivery to GitHub / remote:</p>
               <ul>
-                <li>Implementation &rarr; local verification &rarr; independent review &rarr; fix loop.</li>
+                <li>Implementation &rarr; local verification &rarr; independent review &rarr; implementation remediation loop.</li>
                 <li>Coherent git commit formatting &rarr; branch push &rarr; creates or updates PR.</li>
                 <li>Supports <code>--pr=&lt;PR-URL&gt;</code> to address review comments directly.</li>
               </ul>

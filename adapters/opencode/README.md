@@ -52,10 +52,9 @@ From this adapter plus the flat model config, the build emits:
   TUI; OpenCode does not interpret the skills' `slash` field.
 
 The build renders exactly the worker profiles named in `adapter.json` and
-**must not** invent any other. The seven base worker roles always render, one
-profile per role; the two optional worker roles (`implement-easy`,
-`consult-hard`) render only when the config lists them explicitly.
-`implement`, `implement-easy`, and `implement-hard` are separate profiles that
+**must not** invent any other. The six base worker roles always render, one
+profile per role; optional `consult-hard` renders only when the config lists it.
+`implement` and `implement-hard` are separate profiles that
 render the same implementation task contract with different dispatch context;
 `consult` and `consult-hard` likewise share the consult contract. The
 coordinator is the session that runs the `work`, `review`, or `autonomous`
@@ -69,32 +68,29 @@ no neutral
 task-contract body text (the build copies the body from the neutral task
 contracts; the coordinator body is the adapter-owned `coordinator.md`).
 
-## 3. The 9-role → profile mapping
+## 3. The 7-role → profile mapping
 
-`keyByRoute` in `adapter.json` maps each of the nine worker roles to the
+`keyByRoute` in `adapter.json` maps each of the seven worker roles to the
 OpenCode profile name the build renders:
 
 | Role | Profile name | Notes |
 | --- | --- | --- |
 | `explore` | `explore` | 1:1 |
 | `implement` | `implement` | 1:1 |
-| `implement-easy` | `implement-easy` | optional; separate profile, same task contract as implement |
 | `implement-hard` | `implement-hard` | separate profile, same task contract as implement |
-| `fix` | `fix` | 1:1 |
 | `review` | `review` | 1:1 |
 | `review-deep` | `review-deep` | 1:1 (renamed from `deep-review`) |
 | `consult` | `consult` | 1:1 |
 | `consult-hard` | `consult-hard` | optional; separate profile, same task contract as consult |
 
-**`implement`, `implement-easy`, and `implement-hard` are separate profiles**
+**`implement` and `implement-hard` are separate profiles**
 that render the same implementation task contract (`tasks/implement.md`) with
 different dispatch context; **`consult` and `consult-hard`** likewise share
 `tasks/consult.md`. The profile body does not change — the difference is
 dispatch context, not instructions — so each renders as its own
 `agenticale/<role>` profile rather than reusing another role's profile. Every
-role maps 1:1 to its own profile. The seven base roles always render;
-`implement-easy` and `consult-hard` carry `optional: true` and render only when
-the flat model config lists them. The top-level `coordinator` config key is a
+role maps 1:1 to its own profile. The six base roles always render; `consult-hard` carries `optional: true` and
+renders only when the flat model config lists it. The top-level `coordinator` config key is a
 session assignment, not a worker route: it is absent from `keyByRoute` and
 renders the separate conditional primary profile described in §2.
 
@@ -108,9 +104,7 @@ and belong exclusively in this adapter.
 | --- | --- | --- |
 | `explore` | 24 | `subagent`, `edit`, `question` |
 | `implement` | 64 | `subagent`, `question` |
-| `implement-easy` | 64 | `subagent`, `question` |
 | `implement-hard` | 64 | `subagent`, `question` |
-| `fix` | 48 | `subagent`, `question` |
 | `review` | 56 | `subagent`, `question` |
 | `review-deep` | 72 | `subagent`, `question` |
 | `consult` | 20 | `subagent`, `edit`, `question` |

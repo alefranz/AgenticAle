@@ -6,6 +6,9 @@ sessions. See the [quick start](../README.md) for installation.
 
 ## Autonomous Mode
 
+> Historical workflow reference. Current routing and assurance behavior is defined in [the shared rounds policy](../skills/work/references/rounds.md).
+
+
 `autonomous` is a skill, not a selectable profile. Invoking it makes the
 current session the coordinator: the session follows an explicit process, chooses
 one verifiable slice at a time, gives each fresh child a focused context, enforces

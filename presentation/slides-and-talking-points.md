@@ -53,7 +53,7 @@
 - **Core Idea:** Keep the main session as a lightweight **Coordinator**; dispatch every actual step to a **fresh child subagent**.
 - **Explicit-Only (`/work`):** Never hijacks normal chat—you invoke it when a task deserves structured execution and review.
 - **Workflow Loop:**
-  `Coordinator` -> `Explore` (optional) -> `Implement` -> `Independent Review` -> `Fix` (if needed) -> `Delivery / PR`
+  `Coordinator` -> `Explore` (optional) -> `Implement` -> `Independent Review` -> `Implement` / `Implement Hard` (if needed) -> `Delivery / PR`
 - **Compromise by Design:**
   - Adds a small orchestration overhead (not meant for a 1-line typo fix).
   - In exchange: handles context hygiene, per-role model configuration, and independent review automatically for 90% of real tasks.
@@ -74,40 +74,40 @@
 - **Zero-Trust Independent Review:**
   - The `review` subagent starts with a **blank slate**.
   - Worker claims are explicitly labeled *unverified*—the reviewer inspects the actual git diff and untracked files against the original acceptance criteria.
-  - If issues are found -> `fix` round -> re-review tracks findings by stable ID (`fixed`, `still open`, `regressed`).
+  - If issues are found -> implementation remediation -> re-review tracks findings by stable ID (`fixed`, `still open`, `regressed`).
 
 **Talking Points:**
 - Let's look at why fresh context matters most at the **Review Gate**.
-- When the `implement` subagent finishes, it returns a short summary of what it changed and what tests it ran. All the 15 files it read along the way stay in its disposable context and disappear.
+- When the implementation subagent finishes, it returns a short summary of what it changed and what tests it ran. All the 15 files it read along the way stay in its disposable context and disappear.
 - Next, the Coordinator spins up a brand-new `review` subagent. Crucially, `rounds.md` instructs the reviewer to treat the worker's claims as **unverified**. The reviewer doesn't care that the worker struggled for 10 minutes on a regex—it only sees the original user goal and the actual diff on disk.
-- If the reviewer finds a blocking issue, a `fix` subagent is dispatched, followed by a re-review that tracks every finding by ID until the gate is clean.
+- If the reviewer finds a blocking issue, an implementation agent is dispatched, followed by a re-review that tracks every finding by ID until the gate is clean.
 
 ---
 
 ### Slide 5: Right Model for the Job — Per-Role Model Configuration
 **On Slide:**
 - **Seven Roles, One Model Each:**
-  - `explore`, `implement`, `implement-hard`, `fix`, `review`, `deep-review`, `consult` — each gets its own model, and its own reasoning effort where the host supports it.
+  - `explore`, `implement`, `implement-hard`, `review`, `review-deep`, `consult` — each gets its own model, and its own reasoning effort where the host supports it.
 - **OpenCode: set at install time**
-  - `--models PATH|PRESET` bakes a flat per-role config into the seven generated agent profiles; `--no-model` makes every role inherit the session model.
+  - `--models PATH|PRESET` bakes a flat per-role config into the six base agent profiles plus configured optional profiles; `--no-model` makes every role inherit the session model.
 - **Other hosts: one optional preference file**
   - Direct role assignments (`.agenticale/preferences.md`, project first, then personal) — nothing else is interpreted.
 - **Named setups with `--profile NAME`:**
   - Selects `preferences.NAME.md` at the same locations; a missing file is a clear error, never a silent fallback.
 
 **Talking Points:**
-- Alongside fresh context, `/work` solves model selection **per role**: each of the seven roles — `explore`, `implement`, `implement-hard`, `fix`, `review`, `deep-review`, `consult` — gets its own model, and where the host supports it, its own reasoning effort.
-- On OpenCode the model configuration is set **at install time**: a flat per-role config — a JSON file or a bundled preset like `openai` — is baked into the seven generated agent profiles, so dispatching the role *is* the routing.
+- Alongside fresh context, `/work` solves model selection **per role**: each of the seven roles — `explore`, `implement`, `implement-hard`, `review`, `review-deep`, `consult` — gets its own model, and where the host supports it, its own reasoning effort.
+- On OpenCode the model configuration is set **at install time**: a flat per-role config — a JSON file or a bundled preset like `openai` — is baked into the six base agent profiles plus configured optional profiles, so dispatching the role *is* the routing.
 - On the other hosts (Copilot, Codex, Antigravity), the configuration is **one optional Markdown preference file** with direct role assignments like `- review: openai/gpt-6.2-sol, xhigh` — a project file wins over the personal one, and nothing else in the file is interpreted.
 - For named setups, a leading `--profile NAME` selects `preferences.NAME.md` at the same locations — and a missing file is a concise, actionable error, never a silent fallback.
-- When a task or review finding needs concurrency, subtle state, security, or difficult contract reasoning, `/work` runs the implement or fix contract on the `implement-hard` role, which you can point at your strongest model.
+- Complex work or remediation is routed to `implement-hard`; an implementation assignment escalates there when new evidence shows that the routine route lacks the needed capability.
 
 ---
 
 ### Slide 6: From Prompt to High-Confidence PR (`/work --pr` & Power Flags)
 **On Slide:**
 - **`/work --pr <task>` (or `/work --pr=<PR-URL>`):**
-  - Runs implementation -> local verification -> independent review -> fix loop -> coherent commits -> push -> creates/updates PR.
+  - Runs implementation -> local verification -> independent review -> implementation remediation loop -> coherent commits -> push -> creates/updates PR.
 - **`/work --consult <task>`:**
   - Runs a read-only `consult` subagent *before* coding to challenge task framing, surface hidden edge cases, and ask only the questions that actually need human judgment.
 - **`/work --outcome <measurable goal>`:**

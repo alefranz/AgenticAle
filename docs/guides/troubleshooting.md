@@ -30,8 +30,7 @@ guide](model-routing.md).
 
 ## Optional route reported missing on OpenCode
 
-When the workflow reports that a configured optional route (`implement-easy`
-or `consult-hard`) cannot dispatch, the install manifest lists the route but
+When the workflow reports that a configured optional route (`consult-hard`) cannot dispatch, the install manifest lists the route but
 its profile is missing or unreadable: rerun the installer with the same
 `--models` configuration to restore it (the running server reloads
 automatically; `/reload` forces a full reload). That is different from the

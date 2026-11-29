@@ -29,7 +29,7 @@ Prefer read-only `explore` when it can settle an uncertainty. When code is neede
 | Prototype disproves approach | Record evidence, reconcile/clean prototype changes, revise plan within remaining budget. |
 | Later slice invalidates earlier assumption | Re-check affected accepted behavior and adjust remaining slices; don't re-run unrelated reviews. |
 | Clean slices fail combined integration check | Keep task open and fix/re-review interactions within remaining budget before acceptance review. |
-| Productive fix loop reaches round 3+ with verified progress | Reassess at round 4 (progress, route, strategy); keep looping fix → verify → re-review unattended while budget remains ([Budgets and loop continuation](rounds.md#budgets-and-loop-continuation)). |
+| Productive remediation reaches round 3+ with verified progress | Reassess at round 4 (progress, route, strategy); keep looping implementation → verify → re-review unattended while budget remains ([Budgets and loop continuation](rounds.md#budgets-and-loop-continuation)). |
 | Fixing A reopens B across 2 cycles (oscillation) | Reassess immediately; stop ping-ponging and change strategy, upgrade route, or consult with concrete evidence. |
 | Functional checks pass, but reviews keep inventing style blockers | Settle during reassessment: classify purely stylistic items as nits and close/confirm once. |
 | Budget exhausted while work remains | Stop incomplete with continuation prompt and offer `+N` rounds or stop; run pending required slice or acceptance review of last worker first. |

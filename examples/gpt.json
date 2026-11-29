@@ -2,7 +2,6 @@
   "explore": "opencode/gpt-6-luna#max",
   "implement": "opencode/gpt-6-luna#max",
   "implement-hard": "opencode/gpt-6.2-sol#high",
-  "fix": "opencode/gpt-6-luna#max",
   "review": "opencode/gpt-6.2-sol#high",
   "review-deep": "opencode/gpt-6.2-sol#xhigh",
   "consult": "opencode/gpt-6.2-sol#xhigh"
