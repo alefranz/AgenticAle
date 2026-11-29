@@ -24,7 +24,7 @@ Four concerns are separated so each can change independently:
 | Concern | Where |
 | --- | --- |
 | Workflow skills | `skills/work/SKILL.md`, `skills/review/SKILL.md`, `skills/autonomous/SKILL.md` |
-| Task contracts | `skills/work/references/tasks/<role>.md` (six: `explore`, `implement`, `fix`, `review`, `review-deep`, `consult`) |
+| Task contracts | `skills/work/references/tasks/<role>.md` (five: `explore`, `implement`, `review`, `review-deep`, `consult`) |
 | Flat model config | `adapters/opencode/models.json` (role → `"provider/model[#variant]"`, plus the optional top-level `coordinator` session key; unlisted roles inherit) |
 | Plugin preference fragment | `adapters/plugin/model-configuration.md` (appended to the workflow skills in plugin and standalone outputs) |
 | Runtime bindings | `skills/work/references/runtimes/<host>.md` (six: `copilot`, `copilot-local`, `codex`, `opencode`, `qwen-code`, `antigravity`) |
@@ -69,7 +69,7 @@ Tier 2 `review-deep` standing in for high-risk slices), and before delivery any
 code/config/test/behavior changeset passes a fresh-context acceptance review
 stepped up one tier above implementation (never past `review-deep`, and reused
 if an un-invalidated review already covers the complete changeset at that
-tier). Both workflows continue productive fix → verify → re-review loops
+    tier). Both workflows continue productive implementation → verify → re-review loops
 unattended while worker budget remains, running a periodic reassessment every 4
 worker rounds (or sooner on stall/oscillation) to evaluate progress, route or
 complexity upgrades, strategy shifts or `consult`, and style-drift settlement,
@@ -81,13 +81,10 @@ pending required slice or acceptance review of the last allowed worker still
 runs at zero worker budget. A limit or safeguard stop with remaining work is
 always an incomplete stop carrying a self-contained continuation prompt.
 The six task contracts are capability-neutral: they carry only the role's
-instructions, with no host-specific protocol. `implement`, `implement-easy`,
-and `implement-hard` share the same `implement` contract, and `consult` and
-`consult-hard` share the `consult` contract; the easy/hard roles are dispatch
-roles, not separate contracts — the OpenCode output generates each as a
-distinct profile reusing the shared contract body. A hard review finding keeps
-the `fix` contract and the fix counters while it dispatches on the
-`implement-hard` role.
+instructions, with no host-specific protocol. `implement` and `implement-hard` share the same implementation contract, and
+`consult` and `consult-hard` share the consultation contract; the hard roles
+are dispatch roles, not separate contracts. Review remediation uses the
+implementation contract and consumes the same worker budget as initial work.
 
 `skills/work/references/outcome-evaluation.md` carries Work's opt-in
 outcome-evaluation protocol, loaded only when a task is invoked with the bare
@@ -138,12 +135,12 @@ targets.
 Two durable worker-round budgets and a completed-task limit bound a run: a
 run ceiling (default **240**), a per-task allowance (default **24**, independent
 of Work's preference file), and a completed-task limit (default **20**). Every
-explore/implement/fix round is charged once to both worker budgets before
+explore/implementation round, including remediation, is charged once to both worker budgets before
 launch; an exhausted task is deferred resumable while truly independent ready
 tasks may be selected, and reaching the run ceiling or completed-task limit
 with remaining work is an incomplete safety stop.
 
-Productive fix loops continue unattended while budget remains, guided by the
+Productive remediation loops continue unattended while budget remains, guided by the
 shared every-4-rounds periodic reassessment, one opportunistic diagnostic
 deep-review escalation per session (separate from standing-in slice gates or
 progressive acceptance reviews at milestone / run-close delivery boundaries),
@@ -159,8 +156,7 @@ for task coordination.
 
 The flat model config is a flat per-role inventory: a role with no entry
 inherits the session model, and the packaged config is an inventory, not a
-verified account mapping. The two optional worker routes (`implement-easy`,
-`consult-hard`) render only when listed, and the optional top-level
+verified account mapping. The optional worker route (`consult-hard`) renders only when listed, and the optional top-level
 `coordinator` key assigns the coordinating session's model on OpenCode.
 Fresh-agent review can use the same model as the
 worker. Work stops and reports explicit provider quota exhaustion without
@@ -205,7 +201,7 @@ model at activation. Two authored files own it:
   build appends as the final top-level section of the workflow skills in the
   plugin and standalone outputs (not the OpenCode output, not the three
   non-workflow skills). It documents the one optional preference file the
-  workflow reads at activation on per-spawn hosts: the nine child worker keys
+  workflow reads at activation on per-spawn hosts: the seven child worker keys
   (no coordinator key — the host owns the session model), the combined
   `provider/model[#variant]` value form alongside the legacy comma-effort
   form, the optional routes' fallback semantics, metavariable-only examples,
@@ -261,14 +257,14 @@ and content.
 OpenCode V2 is the one runtime whose documented subagent interface selects a
 preconfigured profile with no documented per-call model override, so the flat
 model config is materialized as generated profiles under `agents/agenticale/`:
-the **seven base worker profiles** always render — `explore`, `implement`,
-`implement-hard`, `fix`, `review`, `review-deep`, and `consult` — while
-`implement-easy` and `consult-hard` render only when the config lists them.
+the **six base worker profiles** always render — `explore`, `implement`,
+`implement-hard`, `review`, `review-deep`, and `consult` — while `consult-hard`
+renders only when the config lists it.
 When the config assigns the top-level `coordinator` key, the build also
 generates one visible primary `agenticale/coordinator` profile (no step
 ceiling, normal ability to dispatch children) from the adapter-owned
 coordinator body; it is a session assignment, never a worker route.
-`implement`, `implement-easy`, and `implement-hard` are distinct profiles that
+`implement` and `implement-hard` are distinct profiles that
 reuse the `implement` task-contract body, and `consult`/`consult-hard` reuse
 the `consult` body; their models come from the flat config like every other
 role. Each generated profile carries the adapter's `mode`, `steps`, and
@@ -301,8 +297,8 @@ permission denials are OpenCode adapter concerns; they are not claimed on the
 other hosts.
 
 Customization follows the same model on OpenCode: the flat model config
-determines which profiles render — the seven base workers always, the two
-optional workers and the coordinator only when listed — with exactly one
+determines which profiles render — the six base workers always, plus optional
+`consult-hard` and the coordinator when listed — with exactly one
 generated profile per configured role and no per-call model override. To
 change a role's model, rerun the checkout-based installer with a different
 `--models` configuration (adding `--replace` when the generated profiles
@@ -353,8 +349,8 @@ adapters and writes four output roots beneath `--output` (default `dist`):
 | --- | --- |
 | `<output>/plugin/agenticale` | Agent Plugins 1.0 package (45 files: `plugin.json` + the six skills and their resources, with the preference fragment appended to the workflow skills) |
 | `<output>/standalone/.agents/skills` | the six standalone skills (44 files), no plugin dependency, with the preference fragment appended to the workflow skills |
-| `<output>/opencode` | the seven base worker profiles (plus the optional `implement-easy`/`consult-hard` and `coordinator` profiles when configured — all ten with the packaged default), the same skills, and the four command entries (52 files with the packaged default) |
-| `<output>/qwen-code` | the flat `agents/agenticale-<role>.md` worker profiles (the same seven base roles, plus the optional roles and the flat coordinator when configured — all ten with the packaged default), the same six skills (48 files with the packaged default); codex-routed model values render a pinned codex executor block instead of a model line |
+| `<output>/opencode` | the six base worker profiles (plus optional `consult-hard` and `coordinator` profiles when configured — eight with the packaged default), the same skills, and the four command entries (50 files with the packaged default) |
+| `<output>/qwen-code` | the flat `agents/agenticale-<role>.md` worker profiles (six base roles, optional `consult-hard`, and the flat coordinator when configured — eight profiles with the packaged default), the same six skills (46 files with the packaged default); codex-routed model values render a pinned codex executor block instead of a model line |
 
 The build writes `.agenticale-build.json` (schemaVersion 3) describing the
 package, the model config source, the no-model flag, the rendered profiles,
@@ -374,8 +370,8 @@ reported; replacements are backed up.
 | `scripts/install-copilot.mjs` | the modern shared plugin, via `copilot plugin install` | managed by the Copilot plugin store |
 | `codex plugin marketplace add` + `codex plugin add` | the shared plugin from `.agents/plugins/marketplace.json` | managed by the Codex plugin store |
 | `scripts/install-standalone.mjs` | the six standalone skills to project scope (`<cwd>/.agents/skills`, default) or user scope (`~/.agents/skills`) | `.agenticale-standalone-install.json` (schema 1) |
-| `scripts/install.mjs` | the generated OpenCode output (skills + seven base worker profiles + optional profiles + four command entries) | `.autonomous-mode-install.json` (schema 7, a 49-file inventory under `--no-model` and a 52-file inventory with the packaged default) |
-| `scripts/install.mjs qwen-install` | the generated Qwen Code output (skills + flat `agenticale-*` agent profiles) | `.autonomous-mode-install.json` (schema 1, package `qwen-code-autonomous-mode`, 54 files with all roles and the coordinator) |
+| `scripts/install.mjs` | the generated OpenCode output (skills + six base worker profiles + optional profiles + four command entries) | `.autonomous-mode-install.json` (schema 7, a 48-file inventory under `--no-model` and a 50-file inventory with the packaged default) |
+| `scripts/install.mjs qwen-install` | the generated Qwen Code output (skills + flat `agenticale-*` agent profiles) | `.autonomous-mode-install.json` (schema 1, package `qwen-code-autonomous-mode`, 46 files with the packaged default roles and coordinator) |
 
 The OpenCode installer is copy-only. It builds to a temporary root and copies the
 generated output into the OpenCode configuration directory; it does not link to

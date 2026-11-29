@@ -15,22 +15,19 @@ import { fileURLToPath } from "node:url";
 const scriptDirectory = dirname(fileURLToPath(import.meta.url));
 const repositoryRoot = resolve(scriptDirectory, "..");
 
-// The nine child worker roles. The seven base roles always render an OpenCode
-// profile (inheriting the session model when unlisted); the two optional
-// roles render a profile only when the config lists them explicitly.
+// The six base child roles always render an OpenCode profile (inheriting the
+// session model when unlisted); consult-hard is optional.
 export const roles = [
   "explore",
   "implement",
-  "implement-easy",
   "implement-hard",
-  "fix",
   "review",
   "review-deep",
   "consult",
   "consult-hard",
 ];
 export const roleSet = new Set(roles);
-export const optionalRoles = ["implement-easy", "consult-hard"];
+export const optionalRoles = ["consult-hard"];
 export const optionalRoleSet = new Set(optionalRoles);
 // The session coordinator assignment is a distinct top-level config key, not
 // a worker role: it selects the model of the coordinating session itself.

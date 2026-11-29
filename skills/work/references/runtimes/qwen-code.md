@@ -6,8 +6,8 @@ Qwen Code natively exposes each skill's `slash` field (`/work`, `/review`, `/aut
 
 Qwen Code 0.28.6's Agent tool has no per-call model parameter by default (`model` only selects `agents.modelGrades` for unpinned direct agents). Child models (and Codex effort) are baked into flat `.qwen/agents/agenticale-<role>.md` (or `~/.qwen/agents/`) files at install time, dispatched via `subagent_type: "agenticale-<role>"`:
 
-- Base roles (always installed): `explore`, `implement`, `implement-hard`, `fix`, `review`, `review-deep`, `consult`.
-- Optional roles (installed only when configured): `implement-easy`, `consult-hard`.
+- Base roles (always installed): `explore`, `implement`, `implement-hard`, `review`, `review-deep`, `consult`.
+- Optional role (installed only when configured): `consult-hard`.
 - Optional session coordinator (not a child role): `agenticale-coordinator` (Qwen-direct only; `openai/` coordinator values are skipped by build and rejected by installer).
 
 ## Materialization forms
@@ -19,7 +19,7 @@ Qwen Code 0.28.6's Agent tool has no per-call model parameter by default (`model
 
 Establish optional-route intent read-only once at activation from `<root>/.autonomous-mode-install.json` at the effective agent root (project `.qwen/` or `~/.qwen/`; never borrow across roots or resolve models from it). A valid `qwen-code-autonomous-mode` manifest is required:
 
-- Entry present (`agents/agenticale-implement-easy.md` or `consult-hard.md`) → configured (missing/unreadable blocks only that role).
+- Entry present (`agents/agenticale-consult-hard.md`) → configured (missing/unreadable blocks only that role).
 - Entry absent in valid current state → omitted (base-route fallback applies even with a leftover file; leftover never dispatches).
 - Absent/invalid/ambiguous or foreign-package manifest → intent unestablished; fail conservatively without dispatching the optional route or claiming omission fallback.
 

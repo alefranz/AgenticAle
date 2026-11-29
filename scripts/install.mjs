@@ -47,7 +47,11 @@ const qwenGeneratedRoots = ["agents", "skills"];
 // pre-`implement-hard` profiles. Schema 6 added the seventh `implement-hard`
 // profile. Schema 7 renames `deep-review` to `review-deep` and adds the
 // optional `implement-easy`/`consult-hard` worker profiles and the optional
-// `coordinator` profile, so schema-5 and schema-6 generated states are
+// `coordinator` profile. Schema 7 installations also included the now-retired
+// `fix` and `implement-easy` profiles. Current-schema reconciliation accepts
+// those tracked entries so unchanged files retire and user-edited files are
+// preserved under the existing ownership rules.
+// Schema-5 and schema-6 generated states are
 // migrated like the older schemas: reconciliation retires the owned
 // `deep-review` profile (a modified one is preserved and reported). The
 // configure skill and its command entry joined the walked inventory within
@@ -64,10 +68,10 @@ const legacyGeneratedSchemas = new Map([
 // the build produced.
 const generatedRoots = ["agents", "commands", "skills"];
 
-// The seven base worker profiles every schema-7 build emits, plus the three
-// optional profiles it emits only when the model config lists them.
-const profileNames = new Set(["consult", "explore", "fix", "implement", "implement-hard", "review", "review-deep"]);
-const optionalProfileNames = new Set(["consult-hard", "coordinator", "implement-easy"]);
+// The six current base worker profiles, plus optional consult-hard and coordinator.
+const profileNames = new Set(["consult", "explore", "implement", "implement-hard", "review", "review-deep"]);
+const optionalProfileNames = new Set(["consult-hard", "coordinator"]);
+const retiredProfileNames = new Set(["fix", "implement-easy"]);
 // The three command entries the workflow skills use, plus the configure
 // support skill's entry (thin launchers for the explicit-only skills;
 // OpenCode does not interpret the skills' `slash` field).
@@ -567,8 +571,9 @@ function safeStatePath(path) {
 // The generated-output installs (schemas 5-7) have a dynamic file set because
 // the skill files are walked from the build. They are still fully constrained:
 // only the rendered profiles plus only the six public skill directories, all
-// as regular files with a digest. Schema 7 requires the seven base worker
-// profiles and accepts any subset of the three optional profiles; the legacy
+// as regular files with a digest. Schema 7 requires the six current base worker
+// profiles, accepts current optional profiles, and reads old fix/easy entries
+// for retirement; the legacy
 // schemas require their exact historical profile sets. The skill set must be
 // exactly one of the complete historical sets — the current six skills, the
 // pre-configure five, or the pre-review four: migration adds the missing
@@ -576,7 +581,7 @@ function safeStatePath(path) {
 // be one of the four known command entries, but a pre-command state (older
 // release installs) legally lacks them: migration adds the entries, so
 // validation only checks shape, not presence.
-function validateGeneratedEntries(entries, statePath, requiredProfiles, optionalProfiles = new Set()) {
+function validateGeneratedEntries(entries, statePath, requiredProfiles, optionalProfiles = new Set(), acceptedRetiredProfiles = new Set()) {
   if (!Array.isArray(entries) || entries.length === 0) {
     throw new Error(`Install state does not contain the generated entry set: ${statePath}. Move it aside and retry.`);
   }
@@ -599,7 +604,8 @@ function validateGeneratedEntries(entries, statePath, requiredProfiles, optional
       // the new ones under the current namespace.
       const profileName = parts[2]?.replace(/\.md$/, "");
       if (parts.length !== 3 || !["agenticale", "autonomous"].includes(parts[1]) || !parts[2].endsWith(".md")
-          || (!requiredProfiles.has(profileName) && !optionalProfiles.has(profileName))) {
+          || (!requiredProfiles.has(profileName) && !optionalProfiles.has(profileName)
+            && !acceptedRetiredProfiles.has(profileName))) {
         throw new Error(`Install state has an unexpected generated profile: ${statePath}. Move it aside and retry.`);
       }
       if (profiles.has(profileName)) throw new Error(`Install state duplicates generated profile: ${statePath}.`);
@@ -644,7 +650,7 @@ function validateState(value, statePath) {
     if (value.mode !== "copy") {
       throw new Error(`Schema ${stateVersion} install state must be a copy install: ${statePath}. Move it aside and retry.`);
     }
-    validateGeneratedEntries(value.entries, statePath, profileNames, optionalProfileNames);
+    validateGeneratedEntries(value.entries, statePath, profileNames, optionalProfileNames, retiredProfileNames);
     return value;
   }
   const legacyProfiles = legacyGeneratedSchemas.get(value.schema);
@@ -718,7 +724,8 @@ function validateQwenState(value, statePath) {
       const profileName = parts[1]?.replace(/\.md$/, "");
       if (parts.length !== 2 || !parts[1].startsWith("agenticale-") || !parts[1].endsWith(".md")
           || !(profileNames.has(profileName.slice("agenticale-".length))
-            || optionalProfileNames.has(profileName.slice("agenticale-".length)))) {
+            || optionalProfileNames.has(profileName.slice("agenticale-".length))
+            || retiredProfileNames.has(profileName.slice("agenticale-".length)))) {
         throw new Error(`Install state has an unexpected generated profile: ${statePath}. Move it aside and retry.`);
       }
       if (profiles.has(profileName)) throw new Error(`Install state duplicates generated profile: ${statePath}.`);
@@ -1522,7 +1529,7 @@ Verify your model configuration after install (and after any reinstall with a di
 // (a direct profile's model line or a codex profile's pinned executor
 // model), naming the host's silent-fallback caveat. The dynamic path is
 // single-quoted so a target with spaces stays copy-pasteable.
-const qwenVerifyPromptFor = (target) => `Verify my AgenticAle model configuration for the qwen-code runtime: for each of the worker roles (explore, implement, implement-hard, fix, review, review-deep, consult) and any installed optional or coordinator profiles (implement-easy, consult-hard, coordinator), read the flat generated agent file for that role in '${join(target, "agents")}' and report its requested model — a direct profile's model line (the bare model id), or, for a codex-routed profile, the model and reasoning effort pinned in its executor args; a profile with no model line and no executor inherits the session model. Remember that an unresolvable direct model id silently falls back to the session model on this host, so report the requested value as requested, not as verified.`;
+const qwenVerifyPromptFor = (target) => `Verify my AgenticAle model configuration for the qwen-code runtime: for each of the worker roles (explore, implement, implement-hard, review, review-deep, consult) and any installed optional or coordinator profiles (consult-hard, coordinator), read the flat generated agent file for that role in '${join(target, "agents")}' and report its requested model — a direct profile's model line (the bare model id), or, for a codex-routed profile, the model and reasoning effort pinned in its executor args; a profile with no model line and no executor inherits the session model. Remember that an unresolvable direct model id silently falls back to the session model on this host, so report the requested value as requested, not as verified.`;
 
 async function hasLinkedAncestor(target, candidate) {
   const difference = relative(target, dirname(candidate));
@@ -1735,7 +1742,7 @@ allowance).
 // spaces stays copy-pasteable.
 const verifyPromptFor = (target) => {
   const profiles = join(target, "agents", "agenticale");
-  return `Verify my AgenticAle model configuration for the opencode runtime: for each of the worker roles (explore, implement, implement-hard, fix, review, review-deep, consult) and any installed optional profiles (implement-easy, consult-hard, coordinator), read the generated agent profile in '${profiles}' and report its model line in provider/model#variant form (a profile with no model line inherits the session model); note that role lines in a preference file (.agenticale/preferences.md, project or personal) do not apply to this OpenCode installation because its models are fixed in the generated profiles, while a top-level ## Work section in the preference file does apply (worker-round allowance).`;
+  return `Verify my AgenticAle model configuration for the opencode runtime: for each of the worker roles (explore, implement, implement-hard, review, review-deep, consult) and any installed optional profiles (consult-hard, coordinator), read the generated agent profile in '${profiles}' and report its model line in provider/model#variant form (a profile with no model line inherits the session model); note that role lines in a preference file (.agenticale/preferences.md, project or personal) do not apply to this OpenCode installation because its models are fixed in the generated profiles, while a top-level ## Work section in the preference file does apply (worker-round allowance).`;
 };
 
 // Consent-gated personal preferences setup. Creates the personal preference

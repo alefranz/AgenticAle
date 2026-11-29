@@ -2,7 +2,6 @@
   "explore": "local-llama/qwen3.8-27b#medium",
   "implement": "local-llama/qwen3.8-27b#medium",
   "implement-hard": "local-llama/qwen3.8-27b#xhigh",
-  "fix": "local-llama/qwen3.8-27b#medium",
   "review": "local-llama/qwen3.8-27b#xhigh",
   "review-deep": "local-llama/qwen3.8-27b#xhigh",
   "consult": "local-llama/qwen3.8-27b#xhigh"

@@ -38,7 +38,7 @@ An unknown surface invents no tools and degrades via ladder step 3.
 Model discovery applies to routing requests only; a Work-only allowance request skips this ladder and proceeds directly to `## Work`.
 
 **Discovery ladder:**
-1. **Host lists models live:** propose names from that listing using capability heuristics — a fast, cheap, capable model for `explore`, `implement`, and `fix` (low–medium variant where supported); a strong model for `implement-hard`; the strongest reasoning model for `review`, `review-deep`, and `consult` (high/xhigh where supported). Leave optional `implement-easy` and `consult-hard` unlisted unless requested (unlisted, they fall back to `implement` / `consult`).
+1. **Host lists models live:** propose names from that listing using capability heuristics — a fast, capable model for `explore` and `implement`; a stronger model for complex work on `implement-hard`; and strong independent review and consultation models. Leave optional `consult-hard` unlisted unless requested (unlisted, it falls back to `consult`).
 2. **No live listing:** propose the role-slot structure with placeholders and ask the user for names (never write placeholders).
 3. **Nothing to work with** (unknown host, no listing, no user names): explain that session-model inheritance everywhere (no preference file or no assignments) is valid, and stop the routing proposal.
 
@@ -48,7 +48,7 @@ Warn about host limitations documented in the discovery reference (e.g., Antigra
 
 Target path precedence (checked once at activation, never merged): `<project-root>/.agenticale/preferences.md`, then `~/.agenticale/preferences.md`. A leading `--profile NAME` (or explicit `preferences.NAME.md`) targets that filename under the same precedence; report a missing named profile rather than falling back to `preferences.md`. Ask project vs. personal before writing and show the resolved path.
 
-Format is a Markdown list of direct role lines: `- <role>: <provider/model[#variant]>` (or legacy `- <role>: <model>` / `- <role>: <model>, <effort>`). `<role>` is one of the nine worker keys (`explore`, `implement`, `implement-easy`, `implement-hard`, `fix`, `review`, `review-deep`, `consult`, `consult-hard`); there is no `coordinator` key. Unlisted roles inherit the session model; `#variant` (`low`, `medium`, `high`, `xhigh`, `max`) applies only where the host supports per-child effort.
+Format is a Markdown list of direct role lines: `- <role>: <provider/model[#variant]>` (or legacy `- <role>: <model>` / `- <role>: <model>, <effort>`). `<role>` is one of the seven worker keys (`explore`, `implement`, `implement-hard`, `review`, `review-deep`, `consult`, `consult-hard`); there is no `coordinator` key. Unlisted roles inherit the session model; `#variant` (`low`, `medium`, `high`, `xhigh`, `max`) applies only where the host supports per-child effort.
 
 Start new files from [examples/preferences.example.md](../../examples/preferences.example.md), replacing placeholders with confirmed names and uncommenting only confirmed lines. Show full content for a new file or a minimal diff for an existing file, then follow all Safety rules.
 

@@ -4,11 +4,11 @@
 // build/installer behavior: validation of the flat role map (a JSON object
 // mapping worker roles to "provider/model[#effort]" plus the optional
 // top-level coordinator session key, missing roles inherit), the rendering
-// of the OpenCode profiles from the flat config (seven base workers always,
-// implement-easy/consult-hard and the coordinator only when configured), the
+// of the OpenCode profiles from the flat config (six base workers always,
+// consult-hard and the coordinator only when configured), the
 // build state's modelsSource, the model-configuration fragment spliced into
 // the plugin/standalone workflow skills (verbatim, with its content contract:
-// nine child keys, no coordinator assignment, no retired deep-review key,
+// seven child keys, no coordinator assignment, no retired deep-review key,
 // combined #variant and legacy comma-effort forms, metavariable-only examples
 // that are not usable assignments, the non-blocking no-file note, and the
 // optional-route fallback), the absence of any routing artifact
@@ -92,18 +92,18 @@ async function expectConfigError(value, label, patterns) {
   }
 }
 
-// The preference fragment's content contract: exactly the nine child worker
+// The preference fragment's content contract: exactly the seven child worker
 // keys (no coordinator assignment), no retired deep-review key, the combined
 // provider/model[#variant] form, the legacy comma-effort form kept so existing
-// preference files keep working, the optional routes' base-route fallback,
+// preference files keep working, the optional route's base-route fallback,
 // metavariable-only examples (no concrete prescriptive model names, and the
 // placeholder example values are not usable assignments), and the one-line
 // non-blocking no-file note bound to the default lookup.
 function checkFragmentContent(label, text) {
-  const keyList = text.match(/nine child worker keys:([\s\S]*?)\./);
-  check(keyList !== null, `fragment content: ${label} lists the nine child worker keys`);
+  const keyList = text.match(/seven child worker keys:([\s\S]*?)\./);
+  check(keyList !== null, `fragment content: ${label} lists the seven child worker keys`);
   const keys = keyList ? keyList[1].split(",").map((token) => token.trim()).sort() : [];
-  check(JSON.stringify(keys) === JSON.stringify([...ALL_ROLES].sort()), `fragment content: ${label} lists exactly the nine child keys (no coordinator assignment)`);
+  check(JSON.stringify(keys) === JSON.stringify([...ALL_ROLES].sort()), `fragment content: ${label} lists exactly the seven child keys (no coordinator assignment)`);
   check(text.includes("There is no coordinator key"), `fragment content: ${label} states there is no coordinator key`);
   check(!/\bdeep-review\b/.test(text), `fragment content: ${label} carries no retired deep-review key`);
   check(text.includes("<provider/model[#variant]>"), `fragment content: ${label} documents the combined provider/model[#variant] form`);
@@ -112,7 +112,7 @@ function checkFragmentContent(label, text) {
   check(text.includes("- <role>: <model>"), `fragment content: ${label} keeps the plain model form`);
   check(text.includes("- review: <provider/model#variant>"), `fragment content: ${label} example shows the combined form with metavariables`);
   check(text.includes("- review-deep: <provider/model>, <effort>"), `fragment content: ${label} example shows the legacy comma-effort form with metavariables`);
-  check(text.includes("are optional routes") && text.includes("base route"), `fragment content: ${label} documents the optional routes' base-route fallback`);
+  check(text.includes("is an optional route") && text.includes("dispatches `consult`") && text.includes("defined fallback"), `fragment content: ${label} documents the optional route's consult fallback`);
 
   // Examples are metavariables only: no concrete prescriptive model name or
   // session-model recommendation ships in the fragment, and the placeholder
@@ -143,19 +143,17 @@ function checkFragmentContent(label, text) {
   check(fragmentSection.includes("A missing selected file is a concise, actionable error"), `fragment content: ${label} keeps the named-profile error contract`);
 }
 
-const BASE_ROLES = ["explore", "implement", "implement-hard", "fix", "review", "review-deep", "consult"];
-const OPTIONAL_ROLES = ["implement-easy", "consult-hard"];
-const ALL_ROLES = ["explore", "implement", "implement-easy", "implement-hard", "fix", "review", "review-deep", "consult", "consult-hard"];
+const BASE_ROLES = ["explore", "implement", "implement-hard", "review", "review-deep", "consult"];
+const OPTIONAL_ROLES = ["consult-hard"];
+const ALL_ROLES = ["explore", "implement", "implement-hard", "review", "review-deep", "consult", "consult-hard"];
 
-// The exact example preset acceptance: one primary coordinator plus nine
+// The exact example preset acceptance: one primary coordinator plus seven
 // workers, each with its exact provider/model#variant value.
 const EXAMPLE_ASSIGNMENTS = {
   coordinator: "alibaba-token-plan/qwen4-max#high",
   explore: "local-llama/qwen3.8-27b#low",
-  "implement-easy": "local-llama/qwen3.8-27b#medium",
-  implement: "local-llama/qwen3.8-27b#xhigh",
-  "implement-hard": "alibaba-token-plan/qwen4-max#xhigh",
-  fix: "alibaba-token-plan/qwen4-max#high",
+  implement: "local-llama/qwen3.8-27b#medium",
+  "implement-hard": "alibaba-token-plan/qwen3.8-flash#medium",
   review: "alibaba-token-plan/qwen4-max#high",
   "review-deep": "openai/gpt-6.2-sol#high",
   "consult-hard": "openai/gpt-6.2-sol#high",
@@ -174,16 +172,14 @@ try {
       coordinator: "acme/coordinator#medium",
       explore: "acme/explore-low#low",
       implement: "acme/implement",
-      "implement-easy": "acme/easy#low",
       "implement-hard": "acme/hard#xhigh",
-      fix: "acme/fix#medium",
       review: "acme/review#high",
       "review-deep": "acme/deep#xhigh",
       consult: "acme/consult#max",
       "consult-hard": "acme/consult-hard#xhigh",
     }), "utf8");
     const { config, coordinator, sourcePath } = await loadModelConfig(validFull);
-    check(Object.keys(config).sort().join(",") === ALL_ROLES.sort().join(","), "valid full file: all nine worker roles load");
+    check(Object.keys(config).sort().join(",") === ALL_ROLES.sort().join(","), "valid full file: all seven worker roles load");
     check(sourcePath === validFull, "valid full file: sourcePath is the resolved path");
     check(config.explore.model === "acme/explore-low" && config.explore.effort === "low", "valid full file: model#effort splits into model and effort");
     check(config.implement.model === "acme/implement" && config.implement.effort === null, "valid full file: a value without #effort carries no effort");
@@ -239,6 +235,15 @@ try {
       /renamed to 'review-deep'/,
     ]);
 
+    for (const role of ["fix", "implement-easy"]) {
+      const retiredPath = join(scratch, `retired-${role}.json`);
+      await writeFile(retiredPath, JSON.stringify({ [role]: "acme/model#high" }), "utf8");
+      await expectConfigError(retiredPath, `retired ${role} role`, [
+        /Unknown role in model config/,
+        new RegExp(`'${role}'`),
+      ]);
+    }
+
     const badEffort = join(scratch, "bad-effort.json");
     await writeFile(badEffort, JSON.stringify({ review: "acme/model#extreme" }), "utf8");
     await expectConfigError(badEffort, "invalid effort suffix", [
@@ -253,9 +258,9 @@ try {
     ]);
 
     const noSlash = join(scratch, "no-slash.json");
-    await writeFile(noSlash, JSON.stringify({ fix: "gpt-6" }), "utf8");
+    await writeFile(noSlash, JSON.stringify({ implement: "gpt-6" }), "utf8");
     await expectConfigError(noSlash, "value without a provider slash", [
-      /Model for role 'fix' must be "provider\/model\[#effort\]"/,
+      /Model for role 'implement' must be "provider\/model\[#effort\]"/,
       /'gpt-6'/,
     ]);
 
@@ -273,11 +278,11 @@ try {
       ["empty model component", "review", "provider/"],
       ["empty provider component", "implement", "/model"],
       ["newline injection", "review", "provider/model\nsteps: 999"],
-      ["internal space", "fix", "provider /model"],
+      ["internal space", "implement", "provider /model"],
       ["trailing space after effort", "consult", "a/b#medium "],
       ["coordinator newline injection", "coordinator", "provider/model\nmode: primary"],
       ["double quote in id", "review", 'provider/mo"del'],
-      ["backslash in id", "fix", "provider/model\\nx"],
+      ["backslash in id", "implement", "provider/model\\nx"],
       ["numeric bare model id", "review", "openai/001"],
       ["boolean bare model id", "explore", "provider/true"],
       ["null bare model id", "consult", "provider/null"],
@@ -305,9 +310,9 @@ try {
     check(config.review.model === "local-llama/qwen3.8-27b" && config.review.effort === "xhigh", "preset: the local preset loads its per-role values");
     const { sourcePath: upper } = await loadModelConfig("LOCAL");
     check(upper === join(repository, "examples", "local.json"), "preset: preset names are case-insensitive");
-    // The example preset carries the exact coordinator + nine-worker inventory.
+    // The example preset carries the exact coordinator + seven-worker inventory.
     const { config: exampleConfig, coordinator: exampleCoordinator } = await loadModelConfig("example");
-    check(Object.keys(exampleConfig).sort().join(",") === ALL_ROLES.sort().join(","), "preset: the example preset lists all nine worker roles");
+    check(Object.keys(exampleConfig).sort().join(",") === ALL_ROLES.sort().join(","), "preset: the example preset lists all seven worker roles");
     check(exampleCoordinator !== null && `${exampleCoordinator.model}#${exampleCoordinator.effort}` === EXAMPLE_ASSIGNMENTS.coordinator, "preset: the example preset assigns the exact coordinator model");
     for (const role of ALL_ROLES) {
       check(`${exampleConfig[role].model}#${exampleConfig[role].effort}` === EXAMPLE_ASSIGNMENTS[role], `preset: the example preset assigns the exact ${role} model`);
@@ -323,11 +328,11 @@ try {
     const state = JSON.parse(await readText(fixture.buildState));
     check(state.modelsSource === "adapters/opencode/models.json", "default build: build state modelsSource is the packaged flat model config");
     check(state.noModel === false, "default build: build state noModel is false");
-    check(JSON.stringify(state.profiles.map((p) => p.name).sort()) === JSON.stringify(ALL_ROLES.sort()), "default build: build state records the nine worker profiles");
+    check(JSON.stringify(state.profiles.map((p) => p.name).sort()) === JSON.stringify(ALL_ROLES.sort()), "default build: build state records the seven worker profiles");
     check(state.coordinator !== null && state.coordinator.name === "coordinator" && state.coordinator.model === defaultModels.coordinator, "default build: build state records the packaged coordinator assignment");
 
     const agentsRel = await listRelative(join(fixture.openCodeRoot, "agents", "agenticale"));
-    check(JSON.stringify(agentsRel) === JSON.stringify([...ALL_ROLES, "coordinator"].map((role) => `${role}.md`).sort()), "default build: exactly ten profiles render (nine workers plus the packaged coordinator)");
+    check(JSON.stringify(agentsRel) === JSON.stringify([...ALL_ROLES, "coordinator"].map((role) => `${role}.md`).sort()), "default build: exactly eight profiles render (seven workers plus the packaged coordinator)");
 
     for (const role of ALL_ROLES) {
       const text = await readText(join(fixture.openCodeRoot, "agents", "agenticale", `${role}.md`));
@@ -415,16 +420,16 @@ try {
     }
   }
   {
-    // The exact example preset: one visible primary coordinator plus nine
+    // The exact example preset: one visible primary coordinator plus seven
     // worker profiles, each carrying its exact provider/model#variant line.
     const example = buildFixture("build-example", ["--models", "example"]);
     const state = JSON.parse(await readText(example.buildState));
     check(state.modelsSource === "--models example", "example build: build state modelsSource records the preset");
-    check(JSON.stringify(state.profiles.map((p) => p.name).sort()) === JSON.stringify(ALL_ROLES.sort()), "example build: build state records all nine worker profiles");
+    check(JSON.stringify(state.profiles.map((p) => p.name).sort()) === JSON.stringify(ALL_ROLES.sort()), "example build: build state records all seven worker profiles");
     check(state.coordinator !== null && state.coordinator.name === "coordinator" && state.coordinator.model === EXAMPLE_ASSIGNMENTS.coordinator, "example build: build state records the coordinator assignment");
 
     const agentsRel = await listRelative(join(example.openCodeRoot, "agents", "agenticale"));
-    check(JSON.stringify(agentsRel) === JSON.stringify([...ALL_ROLES, "coordinator"].map((role) => `${role}.md`).sort()), "example build: exactly ten profiles render (1 primary + 9 workers)");
+    check(JSON.stringify(agentsRel) === JSON.stringify([...ALL_ROLES, "coordinator"].map((role) => `${role}.md`).sort()), "example build: exactly eight profiles render (1 primary + 7 workers)");
 
     for (const role of ALL_ROLES) {
       const text = await readText(join(example.openCodeRoot, "agents", "agenticale", `${role}.md`));
@@ -446,7 +451,7 @@ try {
     const implementContract = (await readText(join(repository, "skills", "work", "references", "tasks", "implement.md"))).replace(/\r\n?/g, "\n");
     const consultContract = (await readText(join(repository, "skills", "work", "references", "tasks", "consult.md"))).replace(/\r\n?/g, "\n");
     const reviewDeepContract = (await readText(join(repository, "skills", "work", "references", "tasks", "review-deep.md"))).replace(/\r\n?/g, "\n");
-    for (const role of ["implement", "implement-easy", "implement-hard"]) {
+    for (const role of ["implement", "implement-hard"]) {
       const text = await readText(join(example.openCodeRoot, "agents", "agenticale", `${role}.md`));
       check(stripFrontmatter(text).trim() === implementContract.trim(), `example build: ${role} body is verbatim the implement contract`);
     }
@@ -483,7 +488,7 @@ try {
     check(state.profiles.every((p) => p.mode === "inherit" && p.model === undefined), "--no-model build: build state profiles all inherit");
     check(state.coordinator === null, "--no-model build: build state records no coordinator");
     const agentsRel = await listRelative(join(noModel.openCodeRoot, "agents", "agenticale"));
-    check(JSON.stringify(agentsRel) === JSON.stringify(BASE_ROLES.map((role) => `${role}.md`).sort()), "--no-model build: exactly the seven base profiles render");
+    check(JSON.stringify(agentsRel) === JSON.stringify(BASE_ROLES.map((role) => `${role}.md`).sort()), "--no-model build: exactly the six base profiles render");
     for (const role of BASE_ROLES) {
       const text = await readText(join(noModel.openCodeRoot, "agents", "agenticale", `${role}.md`));
       check(!/^model:/m.test(text) && !/^reasoningEffort:/m.test(text), `--no-model build: ${role} profile has no model/effort lines`);
@@ -534,7 +539,7 @@ try {
     check(state.coordinator !== null && state.coordinator.model === "acme/session#medium", "coordinator-only build: build state records the coordinator");
     check(state.profiles.every((p) => p.mode === "inherit"), "coordinator-only build: every worker profile inherits");
     const agentsRel = await listRelative(join(caller.openCodeRoot, "agents", "agenticale"));
-    check(JSON.stringify(agentsRel) === JSON.stringify([...BASE_ROLES, "coordinator"].map((role) => `${role}.md`).sort()), "coordinator-only build: seven inheriting workers plus the coordinator render");
+    check(JSON.stringify(agentsRel) === JSON.stringify([...BASE_ROLES, "coordinator"].map((role) => `${role}.md`).sort()), "coordinator-only build: six inheriting workers plus the coordinator render");
     const coordinator = await readText(join(caller.openCodeRoot, "agents", "agenticale", "coordinator.md"));
     check(coordinator.includes("model: acme/session#medium") && coordinator.includes("mode: primary"), "coordinator-only build: the coordinator renders its model and primary mode");
     for (const name of ["work", "review", "autonomous"]) {
@@ -547,7 +552,7 @@ try {
   {
     // Regression: the packaged default must resolve against the repository
     // root, not the caller's CWD — a build from a different CWD with no
-    // --models succeeds and renders the packaged default into all nine worker
+    // --models succeeds and renders the packaged default into all seven worker
     // profiles.
     const otherCwd = join(scratch, "build-other-cwd");
     const result = spawnSync(process.execPath, [build, "--output", otherCwd], { cwd: scratchRoot, encoding: "utf8" });
@@ -604,7 +609,7 @@ try {
     check(binding.includes("Effective install root"), "intent lookup: the binding documents effective-install-root selection");
     check(binding.includes(".opencode/agents/") && binding.includes("takes precedence over global"), "intent lookup: the binding documents project/global profile precedence");
     check(binding.includes("Never borrow a manifest from another root"), "intent lookup: the manifest must match the effective install root");
-    check(binding.includes("agents/agenticale/implement-easy.md") && binding.includes("agents/agenticale/consult-hard.md"), "intent lookup: the binding names the optional profile entries");
+    check(binding.includes("agents/agenticale/consult-hard.md") && !binding.includes("implement-easy"), "intent lookup: only consult-hard remains an optional profile");
     check(binding.includes("whether its profile is missing, unreadable, or present"), "intent lookup: the lookup triggers for a needed optional assignment even when the profile is present");
     check(binding.includes("Entry absent from a valid current (schema 7) state"), "intent lookup: a valid schema-7 state without the entry establishes omission");
     check(binding.includes("even when a preserved leftover profile file still exists"), "intent lookup: omission holds even with a preserved leftover file");

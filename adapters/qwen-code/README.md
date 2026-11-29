@@ -72,10 +72,9 @@ From this adapter plus the flat model config, the build emits:
   description`, `source-code-lookup`) (§7).
 
 The build renders exactly the worker profiles named in `adapter.json` and
-**must not** invent any other. The seven base worker roles always render, one
-profile per role; the two optional worker roles (`implement-easy`,
-`consult-hard`) render only when the config lists them explicitly. `implement`,
-`implement-easy`, and `implement-hard` are separate profiles rendering the same
+**must not** invent any other. The six base worker roles always render, one
+profile per role; the optional worker role (`consult-hard`) render only when the config lists them explicitly. `implement`,
+`implement-hard` is a separate profile rendering the same
 implementation task contract with different dispatch context; `consult` and
 `consult-hard` likewise share the consult contract.
 
@@ -92,9 +91,9 @@ a config file, not a build default) and no neutral task-contract body text
 (the build copies the body from the neutral task contracts; the coordinator
 body is the adapter-owned `coordinator.md`).
 
-## 3. The 9-role → agent mapping
+## 3. The 7-role → agent mapping
 
-`keyByRoute` in `adapter.json` maps each of the nine worker roles to its
+`keyByRoute` in `adapter.json` maps each of the seven worker roles to its
 profile key (the role name, 1:1, as on OpenCode); the build derives the Qwen
 Code agent name as `agenticale-<key>`:
 
@@ -102,9 +101,7 @@ Code agent name as `agenticale-<key>`:
 | --- | --- | --- | --- |
 | `explore` | `explore` | `agenticale-explore` | 1:1 |
 | `implement` | `implement` | `agenticale-implement` | 1:1 |
-| `implement-easy` | `implement-easy` | `agenticale-implement-easy` | optional; separate profile, same task contract as implement |
 | `implement-hard` | `implement-hard` | `agenticale-implement-hard` | separate profile, same task contract as implement |
-| `fix` | `fix` | `agenticale-fix` | 1:1 |
 | `review` | `review` | `agenticale-review` | 1:1 |
 | `review-deep` | `review-deep` | `agenticale-review-deep` | 1:1 |
 | `consult` | `consult` | `agenticale-consult` | 1:1 |
@@ -127,9 +124,7 @@ sandbox and approval mapping instead.
 | --- | --- | --- |
 | `explore` | 24 | `agent`, `write_file`, `edit`, `notebook_edit` |
 | `implement` | 64 | `agent` |
-| `implement-easy` | 64 | `agent` |
 | `implement-hard` | 64 | `agent` |
-| `fix` | 48 | `agent` |
 | `review` | 56 | `agent` |
 | `review-deep` | 72 | `agent` |
 | `consult` | 20 | `agent`, `write_file`, `edit`, `notebook_edit` |

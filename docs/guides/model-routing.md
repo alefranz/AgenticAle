@@ -1,33 +1,22 @@
 # Model configuration
 
-## The nine worker roles
+## The seven worker roles
 
 AgenticAle gives each worker role its own model — and, where the host
-supports it, its own reasoning variant. Seven base roles always exist; two
-optional routes exist only where you configure them:
+supports it, its own reasoning variant. Six roles always exist; `consult-hard`
+is optional and appears only when configured:
 
 | Role | Used for |
 | --- | --- |
 | `explore` | Focused codebase and external-source discovery |
-| `implement` | Routine implementation (the default) |
-| `implement-easy` | Optional: explicitly prescribed, bounded, mechanically verifiable work (a docs correction with a deterministic check, a reference-checked rename) |
-| `implement-hard` | Reasoning-heavy implementation and fixes: visible concurrency, shared-state, security, compatibility, or interacting-contract risk |
-| `fix` | Focused fixes for review findings |
+| `implement` | Mechanical, routine, and straightforward implementation and remediation |
+| `implement-hard` | Complex implementation and remediation |
 | `review` | Independent review of changes |
 | `review-deep` | Integration-level audits |
 | `consult` | Task-framing consultation and second opinions on one bounded focused decision |
 | `consult-hard` | Optional: a focused decision with conflicting evidence, interacting constraints, or a costly reversal |
 
-The workflows select routes by one shared routing policy: `implement` is the
-default; `implement-hard` is dispatched directly when a slice's correctness
-risk is visible (risk is assessed per slice — no category of work is exempt,
-and none qualifies by label alone); a hard fix keeps the fix contract and the
-fix counters. `implement-easy` and `consult-hard` are opt-in: when they are
-not configured, the work runs on the base route (`implement` or `consult`)
-with its existing assignment. A `consult-hard` round consumes the same
-consultation allowance as an ordinary consult. Review and deep review gates,
-budgets, and triggers are unchanged. The authoritative rules live in the
-[shared round contract](https://github.com/alefranz/AgenticAle/blob/main/skills/work/references/rounds.md).
+Work and Autonomous use the [shared routing policy](https://github.com/alefranz/AgenticAle/blob/main/skills/work/references/rounds.md#routing-policy). It sends mechanical, routine, straightforward work and findings to `implement`, and complex work or findings to `implement-hard`. Unclear approaches go through bounded consultation before implementation; fundamental design failures get a fresh implementation assignment after the direction is settled. Initial work and remediation share the current worker budget.
 
 How a role gets its model depends on the host:
 
@@ -53,7 +42,7 @@ not verified rankings.
 
 You can also configure by hand from the bundled starter,
 [`examples/preferences.example.md`](https://github.com/alefranz/AgenticAle/blob/main/examples/preferences.example.md):
-a copy-pasteable preference file with all nine roles documented, every
+a copy-pasteable preference file with all seven roles documented, every
 assignment commented, and the optional routes unlisted. Installed copies ship
 it inside the configure skill (`configure/references/preferences.example.md`),
 so it is reachable without a source checkout. Replace each placeholder with a
@@ -69,8 +58,7 @@ discovery.
 
 The installer bakes the model configuration into the generated agent
 profiles under `agents/agenticale/` in your OpenCode configuration directory:
-the seven base worker profiles always render, `implement-easy` and
-`consult-hard` render only when your config lists them, and an optional
+the six base worker profiles always render, `consult-hard` renders only when your config lists it, and an optional
 `coordinator` profile renders only when your config assigns the top-level
 `coordinator` key. The model flags are:
 
@@ -143,7 +131,7 @@ the installer's ownership manifest, `.autonomous-mode-install.json`, in the
 same configuration directory — read-only, at most once per activation,
 whenever a needed optional assignment must be decided. The manifest records
 the latest successful install's profile inventory, so the available profiles
-alone cannot decide the case: an install that omitted `implement-easy`, one
+alone cannot decide the case: an install that omitted `consult-hard`, one
 that configured it but whose profile was later deleted, and one that omitted
 it while leaving a preserved modified file behind can all look identical on
 disk.
@@ -160,8 +148,8 @@ disk.
   workflow never dispatches it, and deleting it changes nothing about the
   omission. A reinstall that still lists the route keeps the entry; with
   `--replace` it backs your modification up and regenerates the profile.
-  Older install states never carried the optional routes, so their absence
-  there means omitted too.
+  Legacy schemas 1–6 never carried the schema-7 optional routes, so their
+  absence there means omitted too.
 - If the manifest is absent (for example a manually copied install),
   unreadable, or ambiguous — another configuration scope also defines
   `agenticale/*` profiles — configured intent is not established: the
@@ -200,7 +188,7 @@ can discover the names with you:
 - review-deep: <provider/model>, <effort>
 ```
 
-- `<role>` is one of the nine worker keys above; a role that is not listed
+- `<role>` is one of the seven worker keys above; a role that is not listed
   uses the host default (the session model). There is no coordinator key:
   the host owns the session model, and the preference file never changes it —
   select the session model in the host itself.
@@ -209,7 +197,7 @@ can discover the names with you:
   selection. The legacy forms `- <role>: <model>` (no effort) and
   `- <role>: <model>, <effort>` mean the same assignment; use one form or
   the other on a line.
-- `implement-easy` and `consult-hard` are optional: unlisted, the work runs
+- `consult-hard` is optional: unlisted, the work runs
   on the base route with its existing assignment (a defined fallback, not an
   error). Listed but unhonorable, the workflow surfaces the limitation — it
   never silently substitutes a weaker route.

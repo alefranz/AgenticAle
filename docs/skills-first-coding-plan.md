@@ -1,6 +1,9 @@
 # Skills-first coding plan
 
-Status: implemented on this branch; live runtime acceptance is still pending
+Historical design handoff, now implemented and superseded by current authored
+role contracts and routing policy. Live runtime acceptance for the handoff was
+still pending manual testing at the time; see
+[runtime-compatibility.md](runtime-compatibility.md).
 manual testing (see [runtime-compatibility.md](runtime-compatibility.md)).
 Research date: 2026-10-01. Installed versions inspected: Copilot CLI 1.0.89,
 Codex CLI 0.159.3, OpenCode V2 2.0.9, and VS Code 1.140.0. Version inspection

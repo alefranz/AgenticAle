@@ -19,9 +19,9 @@ Use whichever is exposed read-only. Enumeration shows available names/variants/c
 
 Preference-file role lines do not apply to OpenCode routing (only `## Work` does). Never edit generated profiles, `opencode.jsonc`, or `default_agent` directly.
 
-Propose a flat `--models` JSON mapping worker roles (`explore`, `implement`, `implement-easy`, `implement-hard`, `fix`, `review`, `review-deep`, `consult`, `consult-hard`) to `"provider/model[#variant]"`:
+Propose a flat `--models` JSON mapping worker roles (`explore`, `implement`, `implement-hard`, `review`, `review-deep`, `consult`, `consult-hard`) to `"provider/model[#variant]"`:
 
-- Omitted roles inherit the session model; leave `implement-easy` and `consult-hard` unlisted unless the user opts in.
+- Omitted roles inherit the session model; leave `consult-hard` unlisted unless the user opts in.
 - Optional top-level `coordinator` generates the primary `agenticale/coordinator` profile and binds command entries to it; propose only if the user wants the coordinator session itself configured.
 - Variants (`low`, `medium`, `high`, `xhigh`, `max`) ride on the model string; there is no separate effort field.
 - The flat-config loader rejects unknown keys (retired `deep-review` is now `review-deep`), whitespace/control characters, and invalid variants.

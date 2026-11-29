@@ -59,17 +59,17 @@ git diff --check
   the adapter-owned coordinator body, the `session-stats.mjs` helper, the
   configure skill's five discovery references, and the authored root
   preferences starter at `examples/preferences.example.md`), 6
-  capability-neutral task contracts, 9 OpenCode adapter worker profiles plus
+  capability-neutral task contracts, 7 OpenCode adapter worker profiles plus
   the conditional coordinator entry, 4 OpenCode
   command templates, the absence of the retired layout, and sanitation.
 - `test-models.mjs` covers the flat model configuration
   (`scripts/model-config.mjs`) and its build/installer behavior: validation of
-  the flat role map (nine worker roles plus the optional coordinator session
-  key), the rendering of the OpenCode profiles from the
-  flat config (seven base workers always; `implement-easy`/`consult-hard` and
-  the coordinator only when configured), the build state's `modelsSource`,
+  the flat role map (seven worker roles plus the optional coordinator session
+  key), rejection of retired `fix` and `implement-easy` assignments, rendering
+  of the OpenCode profiles from the flat config (six base workers always;
+  `consult-hard` and the coordinator only when configured), the build state's `modelsSource`,
   the model-configuration fragment spliced into the plugin/standalone
-  workflow skills (nine child keys, no coordinator assignment, no retired
+  workflow skills (seven child keys, no coordinator assignment, no retired
   `deep-review` key, the combined `#variant` form and the legacy comma-effort
   form, metavariable-only examples, and the non-blocking no-file note), the
   absence of
@@ -88,7 +88,9 @@ git diff --check
 - `test-installer.mjs` covers the OpenCode and standalone
   installers, including old copy, link, and generated-state (schema 5-6)
   migration, pre-configure schema-7 and standalone five-skill reconciliation,
-  uninstall directory cleanup, and per-role model
+  schema-7 OpenCode and Qwen retirement of unchanged `fix`/`implement-easy`
+  profiles and preservation of modified ones, uninstall directory cleanup,
+  and per-role model
   selection (`--models PATH|PRESET` or `--no-model`) rendered into the
   generated profiles, in isolated temporary directories.
 - `test-build.mjs` covers the three build output roots, per-role model

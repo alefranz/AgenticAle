@@ -18,7 +18,7 @@ Preference-file role lines do not apply to Qwen Code routing (only `## Work` doe
 
 Propose a flat `--models` JSON mapping worker roles to `"provider/model[#effort]"`:
 
-- Omitted roles inherit the session model; leave `implement-easy` and `consult-hard` unlisted unless the user opts in.
+- Omitted roles inherit the session model; leave `consult-hard` unlisted unless the user opts in.
 - Supported provider families: local llama OpenAI-compatible endpoints, Qwen Code / Alibaba token-plan models registered in `settings.json` (rendered as bare model IDs, which must exist in `settings.json` to avoid silent inheritance), and `openai/` for Codex-routed values (rendered via the pinned codex executor).
 - Optional top-level `coordinator` generates `agenticale-coordinator`; it must be Qwen-direct (`openai/` coordinator values are skipped/rejected).
 - `#effort` passes through only for `openai/` values; direct values render the model ID only.

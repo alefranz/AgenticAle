@@ -76,15 +76,13 @@ Format: a Markdown list of direct role assignments, one per line:
   `- <role>: <model>, <effort>`. The comma form means the same assignment
   as the combined `#variant` form, so existing preference files keep
   working unchanged; use one form or the other on a line.
-- `<role>` is one of the nine child worker keys: explore, implement,
-  implement-easy, implement-hard, fix, review, review-deep, consult,
-  consult-hard. There is no coordinator key: the host owns the session
+- `<role>` is one of the seven child worker keys: explore, implement,
+  implement-hard, review, review-deep, consult, consult-hard. There is no coordinator key: the host owns the session
   model, and this file never changes it — select the session model in the
   host itself.
 - Roles not listed use the host default (the session model).
-- `implement-easy` and `consult-hard` are optional routes. When they are not
-  listed, the shared routing policy dispatches the base route (`implement`
-  or `consult`) with its existing assignment — a defined fallback, not an
+- `consult-hard` is an optional route. When it is not listed, the shared
+  routing policy dispatches `consult` with its existing assignment — a defined fallback, not an
   error. When one IS listed but the host cannot honor the requested
   selection, the workflow surfaces the limitation; it never silently
   substitutes a weaker route.

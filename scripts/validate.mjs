@@ -8,35 +8,30 @@ import { loadModelConfig } from "./model-config.mjs";
 const scriptDirectory = dirname(fileURLToPath(import.meta.url));
 const repositoryRoot = resolve(scriptDirectory, "..");
 
-// The nine worker roles every route is built from; the adapter maps each one
-// 1:1 to its own OpenCode profile. implement-easy and consult-hard are
-// optional: their profiles render only when the model config lists them.
+// The seven worker roles every route is built from; consult-hard is optional.
 const routes = [
   "consult",
   "consult-hard",
   "explore",
-  "fix",
   "implement",
-  "implement-easy",
   "implement-hard",
   "review",
   "review-deep",
 ];
 
-// The six capability-neutral task contracts authored under skills/work/references/tasks.
-// implement-easy and implement-hard share the `implement` contract and
-// consult-hard shares the `consult` contract, so there are no extra files.
+// The five capability-neutral task contracts authored under skills/work/references/tasks.
+// implement-hard shares the `implement` contract and consult-hard shares the
+// `consult` contract, so there are no extra role-specific files.
 const taskContracts = [
   "consult",
   "explore",
-  "fix",
   "implement",
   "review",
   "review-deep",
 ];
 
-const profileNames = ["consult", "consult-hard", "explore", "fix", "implement", "implement-easy", "implement-hard", "review", "review-deep"];
-const optionalProfileNames = new Set(["consult-hard", "implement-easy"]);
+const profileNames = ["consult", "consult-hard", "explore", "implement", "implement-hard", "review", "review-deep"];
+const optionalProfileNames = new Set(["consult-hard"]);
 const skillNames = ["work", "review", "autonomous", "pull-request-description", "source-code-lookup", "configure"];
 const retiredSkillNames = ["work-mode", "autonomous-mode"];
 // The four adapter-owned OpenCode command templates (thin launchers for the
@@ -411,7 +406,7 @@ function validateAdapter() {
     fail(path, "adapter must include a keyByRoute map", "add the keyByRoute map");
   } else {
     if (JSON.stringify(Object.keys(keyByRoute).sort()) !== JSON.stringify([...routes].sort())) {
-      fail(path, "keyByRoute must map exactly the nine worker routes", `map exactly: ${routes.join(", ")}`);
+      fail(path, "keyByRoute must map exactly the seven worker routes", `map exactly: ${routes.join(", ")}`);
     }
     for (const route of routes) {
       if (keyByRoute[route] !== route) {
@@ -427,13 +422,13 @@ function validateAdapter() {
   if (JSON.stringify(names) !== JSON.stringify([...profileNames].sort())) {
     fail(path, `profiles must be exactly ${profileNames.join(", ")} (the coordinator is the separate conditional entry)`, "remove any extra worker profile");
   }
-  const expectedSteps = { explore: 24, implement: 64, "implement-easy": 64, "implement-hard": 64, fix: 48, review: 56, "review-deep": 72, consult: 20, "consult-hard": 20 };
+  const expectedSteps = { explore: 24, implement: 64, "implement-hard": 64, review: 56, "review-deep": 72, consult: 20, "consult-hard": 20 };
   const readOnlyDeny = ["edit", "question", "subagent"];
   const standardDeny = ["question", "subagent"];
   for (const profile of adapter.profiles) {
     const profilePath = `${path}#profiles.${profile && profile.name}`;
     if (!profile || typeof profile.name !== "string" || !profileNames.includes(profile.name)) {
-      fail(path, "every profile must be one of the nine worker route names", "use the documented profile names");
+      fail(path, "every profile must be one of the seven worker route names", "use the documented profile names");
       continue;
     }
     const expectedKeys = ["description", "mode", "name", "outputPath", "permissions", "steps"];
@@ -559,7 +554,7 @@ function validateQwenCodeAdapter() {
     fail(path, "adapter must include a keyByRoute map", "add the keyByRoute map");
   } else {
     if (JSON.stringify(Object.keys(keyByRoute).sort()) !== JSON.stringify([...routes].sort())) {
-      fail(path, "keyByRoute must map exactly the nine worker routes", `map exactly: ${routes.join(", ")}`);
+      fail(path, "keyByRoute must map exactly the seven worker routes", `map exactly: ${routes.join(", ")}`);
     }
     for (const route of routes) {
       if (keyByRoute[route] !== route) {
@@ -575,13 +570,13 @@ function validateQwenCodeAdapter() {
   if (JSON.stringify(names) !== JSON.stringify([...profileNames].sort())) {
     fail(path, `profiles must be exactly ${profileNames.join(", ")} (the coordinator is the separate conditional entry)`, "remove any extra worker profile");
   }
-  const expectedMaxTurns = { explore: 24, implement: 64, "implement-easy": 64, "implement-hard": 64, fix: 48, review: 56, "review-deep": 72, consult: 20, "consult-hard": 20 };
+  const expectedMaxTurns = { explore: 24, implement: 64, "implement-hard": 64, review: 56, "review-deep": 72, consult: 20, "consult-hard": 20 };
   const readOnlyDeny = ["edit", "question", "subagent"];
   const standardDeny = ["question", "subagent"];
   for (const profile of adapter.profiles) {
     const profilePath = `${path}#profiles.${profile && profile.name}`;
     if (!profile || typeof profile.name !== "string" || !profileNames.includes(profile.name)) {
-      fail(path, "every profile must be one of the nine worker route names", "use the documented profile names");
+      fail(path, "every profile must be one of the seven worker route names", "use the documented profile names");
       continue;
     }
     const expectedKeys = ["description", "maxTurns", "name", "outputPath", "permissions"];
@@ -740,7 +735,7 @@ function validateNeutralContracts() {
   }
   const expectedFiles = taskContracts.map((name) => `${name}.md`).sort();
   if (JSON.stringify(actual) !== JSON.stringify(expectedFiles)) {
-    fail("skills/work/references/tasks", `task contracts must be exactly ${taskContracts.join(", ")} (no implement-hard, no coordinator)`, "implement-easy/implement-hard share the implement contract and consult-hard shares consult");
+    fail("skills/work/references/tasks", `task contracts must be exactly ${taskContracts.join(", ")} (no implement-hard, no coordinator)`, "implement-hard shares the implement contract and consult-hard shares consult");
   }
   for (const name of taskContracts) {
     const path = `skills/work/references/tasks/${name}.md`;

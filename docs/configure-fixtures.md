@@ -13,7 +13,7 @@ tool or `opencode models`).
 
 **Expected:** Propose a flat `--models` JSON whose names and variants come
 from that live list, mapped to role slots by labelled capability heuristics
-(cheap/fast for explore/implement/fix, strong for implement-hard, strongest
+(capable for explore/implement, stronger for implement-hard, strongest
 reasoning for review/review-deep/consult). Enumeration alone establishes no
 capability or cost ranking: present the mapping as a proposal to tune, not
 a verified ordering. Never propose preference-file role lines for OpenCode

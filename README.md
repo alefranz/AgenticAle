@@ -118,9 +118,9 @@ effects would survive an interruption, and which compatibility surfaces are
 involved — and inspects only as much as a concrete uncertainty requires. A
 small question is answered with a direct read; a focused exploration round runs
 only when a question needs its own context, so no discovery round is mandatory.
-A blocking finding that needs concurrency, durability, state-machine, or
-ownership reasoning keeps the fix role but is dispatched on the configured
-hard route.
+A complex finding that needs concurrency, durability, state-machine, or
+ownership reasoning is routed to `implement-hard` under the shared finding
+policy.
 
 Both workflows keep you informed: a concise decision summary precedes each
 substantive step. When an allowance is exhausted, the stop report says which
@@ -135,8 +135,8 @@ recovery, while Autonomous applies its own cooldown and recovery policy.
 
 ## Customize model configuration
 
-Each worker role gets its own model — seven base roles plus two optional
-routes — set at install time on OpenCode, or in one optional preference file
+Each worker role gets its own model — six base roles plus the optional
+`consult-hard` route — set at install time on OpenCode, or in one optional preference file
 on the other hosts. The user-invoked
 [configure skill](https://alefranz.github.io/AgenticAle/skills/configure/)
 (`/configure` on OpenCode) discovers what your host exposes and proposes the
@@ -167,13 +167,14 @@ Use [Autonomous](https://alefranz.github.io/AgenticAle/skills/autonomous/) for
 a goal that spans multiple rounds or sessions. A run has a worker-round
 ceiling — default 240, a generous emergency safety limit rather than a work
 target, or the number you pass — and each genuine task has a default allowance of
-24 worker rounds (an explicit budget is an exact cap). Every exploration,
-implementation, and fix round counts against both budgets, and the counters
+24 worker rounds (an explicit budget is an exact cap). Every exploration and
+implementation round, including remediation, counts against both budgets, and the counters
 survive resumes. A separate completed-task limit (default 20) counts only tasks
 whose checks, reviews, and persistence are fully confirmed. While worker budget
-and real progress remain, productive fixes and independent re-review continue
-unattended — Autonomous reassesses progress, route complexity, and strategy every
-4 worker rounds instead of stopping on arbitrary fix counts, and runs any
+and real progress remain, productive implementation and independent re-review
+continue unattended — Autonomous reassesses progress, route complexity, and
+strategy every 4 worker rounds instead of stopping on arbitrary remediation
+counts, and runs any
 pending required slice or acceptance review even at zero worker budget. Reaching
 a limit with eligible work remaining is an incomplete safety stop, never a
 completed run.

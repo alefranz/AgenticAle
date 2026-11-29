@@ -27,8 +27,8 @@ plan at the next selection boundary — without overwriting active work or
 resetting identities, counters, budgets, or review gates. An ambiguous
 request to discard or replace the active goal asks you before anything is
 rewritten. The budget bounds the whole run; each genuine task within the run has its own
-default allowance of **24 worker rounds**, and every exploration,
-implementation, and fix round counts against both — the effective remaining
+default allowance of **24 worker rounds**, and every exploration and
+implementation round, including remediation, counts against both — the effective remaining
 budget is the smaller of the two. A separate completed-task limit (default 20)
 bounds how many tasks one run may finish. The session becomes the coordinator
 and proceeds in sequential, bounded rounds. On OpenCode, when the installation
@@ -55,21 +55,11 @@ role's installed model selection changed materially since the snapshot was
 written, the resume reports it. See
 [model configuration](../../guides/model-routing.md).
 
-Autonomous selects routes by the same shared routing policy as
-[Work](../work/index.md): `implement` is the default; `implement-hard` is
-dispatched directly — no consultation first — when a slice's correctness
-risk is visible, assessed per slice with no category exemptions; a hard fix
-keeps the fix contract and the fix counters. The two optional routes exist
-only where your installation configures them: `implement-easy` for explicitly
-prescribed, bounded, mechanically verifiable work, and `consult-hard` for a
-focused decision with conflicting evidence, interacting constraints, or a
-costly reversal. Unconfigured, they fall back to `implement` and `consult`
-with their existing assignments — a defined fallback, not an error. A
-`consult-hard` round is read-only, carries the same consult contract, and
-consumes the same consultation allowance as an ordinary consult (one per
-decision, two per session). At every slice boundary and every fresh resume,
-the next slice's route is reassessed against the current installation;
-earlier dispatch records are diagnostic history, not a route lock.
+Autonomous uses the [shared routing policy](https://github.com/alefranz/AgenticAle/blob/main/skills/work/references/rounds.md#routing-policy)
+as Work does. All implementation and remediation rounds use the current
+worker budget; route each assignment by the remaining work, and reassess at
+slice boundaries and fresh resumes. Earlier dispatch records are diagnostic
+history, not a route lock.
 
 Concise progress narration keeps the sequence readable in the main conversation:
 what was learned, what happens next, and why. When your client collapses subagent
@@ -298,8 +288,8 @@ Two worker-round budgets and a completed-task limit bound the run. The
 a work target — or the number you pass) limits worker rounds across the whole
 run; the coordinator never auto-grows it, and an explicit ceiling is exact.
 Each genuine task also has its own **task allowance** (default **24** worker
-rounds). Every exploration, implementation, and fix round is charged once to
-both budgets, and the effective remaining budget is the smaller of the two;
+rounds). Every exploration and implementation round, including remediation,
+is charged once to both budgets, and the effective remaining budget is the smaller of the two;
 `review`, `review-deep`, and `consult` rounds consume neither budget. Only a
 genuinely new task gets a fresh 24-round allowance — decomposition, replanning,
 resume, and interruption recovery never reset consumed counters. The
