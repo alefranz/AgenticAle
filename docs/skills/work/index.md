@@ -212,10 +212,13 @@ flowchart TD
     Fix -->|judgmental finding| Review
 ```
 
-After acceptance, any product edit (including a mechanical repair) sends the
-complete deliverable through a fresh independent acceptance review at the
-existing high-water tier. A deterministic check can close an iterative
-mechanical finding, but it cannot replace acceptance after a product change.
+After an initial full-deliverable acceptance pass finds blocking issues and
+remediation lands, follow-up acceptance runs as a **scoped confirmation pass**
+at the existing high-water tier — verifying each cited finding ID, targeted
+regressions on the remediation diff, and deterministic exit checks without
+reopening unchanged areas or launching fresh sweeps over historical notes. A
+deterministic check can close an iterative mechanical finding, but it cannot
+replace independent acceptance confirmation after a product change.
 
 When a review reports multiple blocking findings, every blocker must close
 before the review is accepted: a mechanical finding by its deterministic
@@ -237,10 +240,12 @@ It is available budget, not a work target: Work finishes as soon as your
 requested outcome is complete, and leftover allowance is not spent on extra
 rounds. Splitting or replanning never replenishes consumed counts.
 
-Productive remediation loops continue unattended while worker budget remains:
-Work never stops an implementation → verify → re-review loop merely because it
-reached a fixed round count. Instead, every 4 worker rounds on the same task or slice (and
-sooner on clear stall or oscillation), the coordinator reassesses:
+Productive remediation loops continue unattended within the worker backstop up
+to **3 remediation cycles per slice** and **2 remediation + scoped-confirmation
+cycles for acceptance**: Work never stops an implementation → verify →
+re-review loop prematurely before those caps while genuine defects are closing.
+Instead, every 4 worker rounds on the same task or slice (and sooner on 2
+consecutive stalled or oscillating cycles), the coordinator reassesses:
 1. **Progress:** whether cycles are converging, or stalling, oscillating across
    fixes, or hitting **reviewer style drift** (all functional checks pass, yet
    reviews keep opening purely stylistic or wording blockers).
@@ -252,7 +257,8 @@ sooner on clear stall or oscillation), the coordinator reassesses:
    `consult-hard` instead of another local patch.
 4. **Settlement or stop:** purely stylistic drift after functional checks pass
    is classified as non-blocking nits (confirmed once if ambiguous); Work stops
-   incomplete and asks you only when reassessment cannot restore progress.
+   incomplete and asks you when reassessment cannot restore progress or when a
+   remediation cap is reached with blockers still open.
 
 Every review must be justified by changed evidence, a required slice or
 progressive acceptance review, bounded interrupted-review recovery, or an
@@ -282,7 +288,10 @@ single high-risk slice whose standing-in `review-deep` passed clean with no late
 edits, or an initial explicit `review-deep` request that stayed clean. Purely
 mechanical findings from acceptance review close by their deterministic check;
 judgemental findings return through normal fix routing (converging cheaply first
-if substantial) and must re-pass at the changeset's required acceptance tier.
+if substantial) and close via a scoped confirmation pass at the changeset's
+required acceptance tier. Non-functional prose polish or edge-case hairsplitting
+in internal design/spike notes when behavior and acceptance checks pass stay
+non-blocking nits.
 An investigation-only request ends after exploration with findings and a
 recommended next step. Work opens a pull request only when you explicitly
 request PR delivery (committing cleanly only after acceptance passes); otherwise

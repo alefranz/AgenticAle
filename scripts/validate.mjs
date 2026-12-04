@@ -267,8 +267,8 @@ function validateSkillAutonomous() {
   if (!body.includes("Asking the user (anti-ask gate)")) {
     fail(path, "body must keep the anti-ask gate section", "restore the Asking the user (anti-ask gate) heading");
   }
-  if (!body.includes("--milestone") || !body.includes("STOP_REASON")) {
-    fail(path, "body must document --milestone and STOP_REASON handoff contract", "restore --milestone and STOP_REASON documentation");
+  if (!body.includes("--task") || !body.includes("--milestone") || !body.includes("STOP_REASON")) {
+    fail(path, "body must document --task, --milestone, and STOP_REASON handoff contract", "restore --task, --milestone, and STOP_REASON documentation");
   }
 }
 

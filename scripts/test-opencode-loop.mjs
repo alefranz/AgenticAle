@@ -14,6 +14,7 @@ import {
   DEFAULT_AGENT,
   DEFAULT_MAX_QUOTA_RETRIES,
   DEFAULT_MAX_SESSIONS,
+  DEFAULT_MODE,
   DEFAULT_QUOTA_COOLDOWN_MINUTES,
   LoopError,
   UsageError,
@@ -66,7 +67,9 @@ function localMs(year, month, day, hour, minute) {
   const defaults = parseArgs([]);
   check(defaults.agent === DEFAULT_AGENT, "parseArgs: default agent");
   check(defaults.noAgent === false, "parseArgs: default noAgent false");
-  check(defaults.maxSessions === DEFAULT_MAX_SESSIONS, "parseArgs: default maxSessions");
+  check(defaults.mode === DEFAULT_MODE && DEFAULT_MODE === "task", "parseArgs: default mode is task");
+  check(defaults.maxSessions === DEFAULT_MAX_SESSIONS && DEFAULT_MAX_SESSIONS === 30, "parseArgs: default maxSessions is 30");
+  check(defaults.maxSessionMinutes === null, "parseArgs: default maxSessionMinutes is null");
   check(defaults.quotaCooldownMinutes === DEFAULT_QUOTA_COOLDOWN_MINUTES, "parseArgs: default cooldown");
   check(defaults.maxQuotaRetries === DEFAULT_MAX_QUOTA_RETRIES, "parseArgs: default maxQuotaRetries");
   check(defaults.auto === true, "parseArgs: --auto is enabled by default");
@@ -76,13 +79,14 @@ function localMs(year, month, day, hour, minute) {
     "--start", "02:00",
     "--no-new-after=06:30",
     "--hard-stop", "08:00",
+    "--mode", "milestone",
     "--max-sessions", "5",
+    "--max-session-minutes", "45",
     "--quota-cooldown-minutes", "15",
     "--max-quota-retries", "0",
     "--agent", "custom/coord",
     "--model", "openai/gpt-6.2-sol#high",
     "--auto",
-    "--budget", "120",
     "--quiet",
     "--dry-run",
     "--",
@@ -91,13 +95,14 @@ function localMs(year, month, day, hour, minute) {
   check(parsed.start.hours === 2 && parsed.start.minutes === 0, "parseArgs: --start 02:00");
   check(parsed.noNewAfter.hours === 6 && parsed.noNewAfter.minutes === 30, "parseArgs: --no-new-after=06:30");
   check(parsed.hardStop.hours === 8 && parsed.hardStop.minutes === 0, "parseArgs: --hard-stop 08:00");
+  check(parsed.mode === "milestone", "parseArgs: --mode milestone");
   check(parsed.maxSessions === 5, "parseArgs: --max-sessions");
+  check(parsed.maxSessionMinutes === 45, "parseArgs: --max-session-minutes");
   check(parsed.quotaCooldownMinutes === 15, "parseArgs: --quota-cooldown-minutes");
   check(parsed.maxQuotaRetries === 0, "parseArgs: --max-quota-retries allows 0");
   check(parsed.agent === "custom/coord", "parseArgs: --agent");
   check(parsed.model === "openai/gpt-6.2-sol#high", "parseArgs: --model");
   check(parsed.auto === true, "parseArgs: --auto");
-  check(parsed.budget === 120, "parseArgs: --budget");
   check(parsed.quiet === true, "parseArgs: --quiet");
   check(parsed.dryRun === true, "parseArgs: --dry-run");
   check(parsed.goal === "Build CSV export", "parseArgs: goal text after --");
@@ -107,8 +112,11 @@ function localMs(year, month, day, hour, minute) {
 
   checkUsageError(() => parseArgs(["--agent", "x", "--no-agent"]), "agent + no-agent", "cannot be used together");
   checkUsageError(() => parseArgs(["--auto", "--no-auto"]), "auto + no-auto", "cannot be used together");
+  checkUsageError(() => parseArgs(["--mode", "invalid"]), "invalid mode", "task' or 'milestone");
+  checkUsageError(() => parseArgs(["--budget", "120"]), "removed --budget flag", "Unknown option");
   checkUsageError(() => parseArgs(["--unknown-flag"]), "unknown flag", "Unknown option");
   checkUsageError(() => parseArgs(["--max-sessions", "0"]), "zero max-sessions", "positive integer");
+  checkUsageError(() => parseArgs(["--max-session-minutes", "0"]), "zero max-session-minutes", "positive integer");
   checkUsageError(() => parseArgs(["--start", "25:00"]), "invalid hour", "valid 24-hour");
   checkUsageError(() => parseArgs(["--hard-stop", "8:00"]), "single-digit hour", "HH:MM");
 }
@@ -172,29 +180,35 @@ function localMs(year, month, day, hour, minute) {
 // --- 3. Prompt & OpenCode CLI argument builders -----------------------------
 
 {
-  const newPrompt = buildAutonomousPrompt({ budget: 100, goal: "Add CSV export", isResume: false });
-  check(newPrompt.includes("exact ID `autonomous`"), "prompt loads autonomous skill");
-  check(newPrompt.includes("arguments as: --milestone 100 -- Add CSV export"), "prompt includes --milestone, budget, and goal");
+  const newTaskPrompt = buildAutonomousPrompt({ goal: "Add CSV export", isResume: false });
+  check(newTaskPrompt.includes("exact ID `autonomous`"), "prompt loads autonomous skill");
+  check(newTaskPrompt.includes("arguments as: --task -- Add CSV export"), "prompt defaults to --task and goal");
 
-  const resumePrompt = buildAutonomousPrompt({ budget: 100, goal: "Add CSV export", isResume: true });
-  check(resumePrompt.endsWith("arguments as: --milestone"), "resume prompt drops goal and budget, keeps --milestone");
+  const resumeTaskPrompt = buildAutonomousPrompt({ goal: "Add CSV export", isResume: true });
+  check(resumeTaskPrompt.endsWith("arguments as: --task"), "resume prompt drops goal and keeps --task");
+
+  const newMilestonePrompt = buildAutonomousPrompt({ mode: "milestone", goal: "Add CSV export", isResume: false });
+  check(newMilestonePrompt.includes("arguments as: --milestone -- Add CSV export"), "milestone prompt passes --milestone and goal");
+
+  const resumeMilestonePrompt = buildAutonomousPrompt({ mode: "milestone", goal: "Add CSV export", isResume: true });
+  check(resumeMilestonePrompt.endsWith("arguments as: --milestone"), "milestone resume prompt keeps --milestone only");
 
   const cliArgs = buildOpencodeArgs({
     agent: DEFAULT_AGENT,
     noAgent: false,
     model: "prov/mod#high",
     auto: true,
-    title: "autonomous M1",
-    prompt: resumePrompt,
+    title: "autonomous loop #1",
+    prompt: resumeTaskPrompt,
   });
   check(JSON.stringify(cliArgs.slice(0, 10)) === JSON.stringify([
-    "run", "--format", "json", "--agent", DEFAULT_AGENT, "--model", "prov/mod#high", "--auto", "--title", "autonomous M1",
+    "run", "--format", "json", "--agent", DEFAULT_AGENT, "--model", "prov/mod#high", "--auto", "--title", "autonomous loop #1",
   ]), "buildOpencodeArgs orders flags cleanly");
 
-  const defaultAutoArgs = buildOpencodeArgs({ prompt: resumePrompt });
+  const defaultAutoArgs = buildOpencodeArgs({ prompt: resumeTaskPrompt });
   check(defaultAutoArgs.includes("--auto"), "buildOpencodeArgs includes --auto by default");
 
-  const noAgentArgs = buildOpencodeArgs({ noAgent: true, auto: false, prompt: resumePrompt });
+  const noAgentArgs = buildOpencodeArgs({ noAgent: true, auto: false, prompt: resumeTaskPrompt });
   check(!noAgentArgs.includes("--agent") && !noAgentArgs.includes("--auto"), "buildOpencodeArgs omits --agent and --auto when disabled");
 }
 
@@ -248,25 +262,25 @@ function localMs(year, month, day, hour, minute) {
     decideNextAction({ runResult: okRun, before, after: afterDone }).reason === "completed",
     "decide: missing active.md stops completed",
   );
-  check(
-    decideNextAction({
+  for (const handoffReason of ["task-handoff", "milestone-acceptance", "milestone-handoff"]) {
+    const d = decideNextAction({
       runResult: okRun,
       before,
       after: afterProgressed,
-      activeState: { stopReason: "milestone-handoff", retryAfterMs: null },
+      activeState: { stopReason: handoffReason, retryAfterMs: null },
       sessionsRun: 1,
-      maxSessions: 8,
-    }).action === "continue",
-    "decide: milestone-handoff with progress continues",
-  );
+      maxSessions: 30,
+    });
+    check(d.action === "continue" && d.reason === handoffReason, `decide: ${handoffReason} with progress continues`);
+  }
   check(
     decideNextAction({
       runResult: okRun,
       before,
       after: before,
-      activeState: { stopReason: "milestone-handoff", retryAfterMs: null },
+      activeState: { stopReason: "task-handoff", retryAfterMs: null },
     }).reason === "no-progress",
-    "decide: milestone-handoff without progress fails closed (no-progress)",
+    "decide: task-handoff without progress fails closed (no-progress)",
   );
   check(
     decideNextAction({
@@ -274,8 +288,8 @@ function localMs(year, month, day, hour, minute) {
       before,
       after: afterProgressed,
       activeState: { stopReason: "milestone-handoff", retryAfterMs: null },
-      sessionsRun: 8,
-      maxSessions: 8,
+      sessionsRun: 30,
+      maxSessions: 30,
     }).reason === "max-sessions",
     "decide: milestone-handoff at maxSessions stops",
   );
@@ -284,11 +298,11 @@ function localMs(year, month, day, hour, minute) {
       runResult: okRun,
       before,
       after: afterProgressed,
-      activeState: { stopReason: "milestone-handoff", retryAfterMs: null },
+      activeState: { stopReason: "task-handoff", retryAfterMs: null },
       nowMs: 1000,
       noNewAfterMs: 999,
     }).reason === "schedule-window-ended",
-    "decide: milestone-handoff past noNewAfter stops",
+    "decide: task-handoff past noNewAfter stops",
   );
   check(
     decideNextAction({
@@ -301,7 +315,14 @@ function localMs(year, month, day, hour, minute) {
     "decide: steering pause stops",
   );
 
-  for (const terminalReason of ["paused", "needs-user", "blocked", "budget-exhausted", "persistence-blocked", null]) {
+  const dTimeout = decideNextAction({
+    runResult: { exitCode: 1, abortedByHardStop: false, abortedBySessionTimeout: true, abortedBySignal: false, lastError: null, stderr: "" },
+    before,
+    after: afterProgressed,
+  });
+  check(dTimeout.action === "stop" && dTimeout.reason === "session-timeout" && dTimeout.exitCode === 1, "decide: session-timeout stops with exitCode 1");
+
+  for (const terminalReason of ["paused", "needs-user", "blocked", "persistence-blocked", null]) {
     const d = decideNextAction({
       runResult: okRun,
       before,
@@ -428,21 +449,35 @@ const n = calls.length;
 
 if (n === 1) {
   mkdirSync(join(cwd, ".agenticale"), { recursive: true });
-  writeFileSync(join(cwd, "BACKLOG.md"), "- [x] M1 complete\\n- [ ] M2 task\\n");
-  writeFileSync(join(cwd, ".agenticale", "active.md"), "## CURRENT STATE\\nSTOP_REASON: milestone-handoff\\n## NEXT\\nM2\\n");
+  writeFileSync(join(cwd, "BACKLOG.md"), "- [x] M1 T1\\n- [ ] M1 T2\\n- [ ] M2 T3\\n");
+  writeFileSync(join(cwd, ".agenticale", "active.md"), "STOP_REASON: task-handoff\\nNEXT: M1 T2\\n");
   process.stdout.write(JSON.stringify({ type: "step_finish", sessionID: "ses_1", part: { type: "step-finish", cost: 0.12, tokens: { input: 2000, output: 100, reasoning: 0, cache: { read: 8000, write: 0 } } } }) + "\\n");
   process.exit(0);
 }
 
 if (n === 2) {
-  process.stdout.write(JSON.stringify({ type: "step_finish", sessionID: "ses_2", part: { type: "step-finish", cost: 0.05, tokens: { input: 1000, output: 50, reasoning: 0, cache: { read: 5000, write: 0 } } } }) + "\\n");
-  process.stdout.write(JSON.stringify({ type: "error", sessionID: "ses_2", error: { type: "provider.quota", message: "Allocated quota exceeded", status: 429 } }) + "\\n");
+  writeFileSync(join(cwd, "BACKLOG.md"), "- [x] M1 T1\\n- [x] M1 T2\\n- [ ] M1 acceptance\\n- [ ] M2 T3\\n");
+  writeFileSync(join(cwd, ".agenticale", "active.md"), "STOP_REASON: milestone-acceptance\\nNEXT: M1 acceptance\\n");
+  process.stdout.write(JSON.stringify({ type: "step_finish", sessionID: "ses_2", part: { type: "step-finish", cost: 0.10, tokens: { input: 2000, output: 100, reasoning: 0, cache: { read: 7000, write: 0 } } } }) + "\\n");
+  process.exit(0);
+}
+
+if (n === 3) {
+  process.stdout.write(JSON.stringify({ type: "step_finish", sessionID: "ses_3", part: { type: "step-finish", cost: 0.05, tokens: { input: 1000, output: 50, reasoning: 0, cache: { read: 5000, write: 0 } } } }) + "\\n");
+  process.stdout.write(JSON.stringify({ type: "error", sessionID: "ses_3", error: { type: "provider.quota", message: "Allocated quota exceeded", status: 429 } }) + "\\n");
   process.exit(1);
+}
+
+if (n === 4) {
+  writeFileSync(join(cwd, "BACKLOG.md"), "- [x] M1 complete\\n- [ ] M2 T3\\n");
+  writeFileSync(join(cwd, ".agenticale", "active.md"), "STOP_REASON: milestone-handoff\\nNEXT: M2 T3\\n");
+  process.stdout.write(JSON.stringify({ type: "step_finish", sessionID: "ses_4", part: { type: "step-finish", cost: 0.14, tokens: { input: 2500, output: 120, reasoning: 0, cache: { read: 9000, write: 0 } } } }) + "\\n");
+  process.exit(0);
 }
 
 writeFileSync(join(cwd, "BACKLOG.md"), "- [x] M1 complete\\n- [x] M2 complete\\n");
 rmSync(join(cwd, ".agenticale", "active.md"), { force: true });
-process.stdout.write(JSON.stringify({ type: "step_finish", sessionID: "ses_3", part: { type: "step-finish", cost: 0.18, tokens: { input: 3000, output: 150, reasoning: 0, cache: { read: 12000, write: 0 } } } }) + "\\n");
+process.stdout.write(JSON.stringify({ type: "step_finish", sessionID: "ses_5", part: { type: "step-finish", cost: 0.18, tokens: { input: 3000, output: 150, reasoning: 0, cache: { read: 12000, write: 0 } } } }) + "\\n");
 process.exit(0);
 `,
     "utf8",
@@ -450,36 +485,36 @@ process.exit(0);
   await writeFile(fakeShim, `#!/bin/sh\nexec "${process.execPath}" "${fakeScript}" "$@"\n`, "utf8");
   await chmod(fakeShim, 0o755);
 
-  // Use tiny cooldown via quotaCooldownMinutes? Wait: quotaCooldownMinutes is integer minutes,
-  // so test immediate child retry in-process or monkeypatch? No: let's pass quotaCooldownMinutes: 0.0001
-  // directly to runLoop (CLI parser enforces positive int, runLoop accepts numeric option)!
   const result = await runLoop({
     start: null,
     noNewAfter: null,
     hardStop: null,
-    maxSessions: 5,
+    mode: "task",
+    maxSessions: 8,
+    maxSessionMinutes: null,
     quotaCooldownMinutes: 0.0001,
     maxQuotaRetries: 3,
     agent: DEFAULT_AGENT,
     noAgent: false,
     model: null,
     auto: false,
-    budget: 80,
     cwd: repoDir,
     opencodeBin: fakeShim,
     quiet: true,
     dryRun: false,
-    goal: "Implement milestone test",
+    goal: "Implement task loop test",
   });
 
   check(result.exitCode === 0 && result.stopReason === "completed", "e2e loop: completes with exitCode 0");
-  check(result.sessions.length === 3, "e2e loop: ran 3 sessions (M1, quota retry, M2)");
+  check(result.sessions.length === 5, "e2e loop: ran 5 sessions (task-handoff, milestone-acceptance, quota retry, milestone-handoff, complete)");
   check(result.sessions[0].lastPromptTokens === 10_100, "e2e loop: captured step_finish prompt tokens");
 
   const recordedCalls = JSON.parse(await readFile(fakeLog, "utf8"));
-  check(recordedCalls[0].at(-1).includes("--milestone 80 -- Implement milestone test"), "e2e loop: call 1 passes --milestone, budget, and goal");
-  check(recordedCalls[1].at(-1).endsWith("arguments as: --milestone"), "e2e loop: call 2 resumes with --milestone only");
-  check(recordedCalls[2].at(-1).endsWith("arguments as: --milestone"), "e2e loop: call 3 resumes after quota with --milestone only");
+  check(recordedCalls[0].at(-1).includes("--task -- Implement task loop test"), "e2e loop: call 1 passes --task and goal");
+  check(recordedCalls[1].at(-1).endsWith("arguments as: --task"), "e2e loop: call 2 resumes with --task only");
+  check(recordedCalls[2].at(-1).endsWith("arguments as: --task"), "e2e loop: call 3 resumes after milestone-acceptance with --task only");
+  check(recordedCalls[3].at(-1).endsWith("arguments as: --task"), "e2e loop: call 4 resumes after quota with --task only");
+  check(recordedCalls[4].at(-1).endsWith("arguments as: --task"), "e2e loop: call 5 resumes after milestone-handoff with --task only");
 
   // Lockfile should be cleaned up and never inside repoDir
   const lockExistsAfter = await stat(lockPathFor(repoDir)).then(() => true, () => false);
@@ -510,10 +545,10 @@ process.exit(0);
   const dryRun = execFileSync(process.execPath, [modulePath, "--dry-run", "--cwd", repoDir, "--start", "02:00", "--no-new-after", "06:30", "--", "Nightly goal"], {
     encoding: "utf8",
   });
-  check(dryRun.includes("startAt:") && dryRun.includes("command:"), "CLI --dry-run prints schedule and command");
+  check(dryRun.includes("mode: task") && dryRun.includes("startAt:") && dryRun.includes("command:"), "CLI --dry-run prints mode, schedule, and command");
 
   const helpOut = execFileSync(process.execPath, [modulePath, "--help"], { encoding: "utf8" });
-  check(helpOut.includes("--no-new-after") && helpOut.includes("--hard-stop"), "CLI --help documents schedule flags");
+  check(helpOut.includes("--mode task|milestone") && helpOut.includes("--max-session-minutes") && helpOut.includes("--no-new-after") && helpOut.includes("--hard-stop"), "CLI --help documents mode, session timeout, and schedule flags");
 } finally {
   await rm(scratch, { recursive: true, force: true });
 }

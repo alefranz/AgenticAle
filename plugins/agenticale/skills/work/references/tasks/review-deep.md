@@ -4,9 +4,10 @@ Fresh-context acceptance review for merge readiness, integration audit of an acc
 
 ## Scope and permitted actions
 
-Audit the supplied commit/diff range and acceptance criteria for merge readiness, cross-slice behavior, repository/submodule integrity, test coverage, regressions, and state policy. When running as a pre-delivery acceptance review, independently assess whether the complete changeset is ready to merge without reopening unrelated historical work or assuming missing slice summaries are defects.
+Audit the supplied commit/diff range and acceptance criteria for merge readiness, cross-slice behavior, repository/submodule integrity, test coverage, regressions, and state policy. Read-only for product code (no edits, commits, pushes, or PRs). Write an audit verdict to the working tree only if the supplied state policy explicitly requires durable state (coordinator handles commits/pushes); otherwise report only.
 
-Read-only for product code (no edits, commits, pushes, or PRs). Write an audit verdict to the working tree only if the supplied state policy explicitly requires durable state (coordinator handles commits/pushes); otherwise report only.
+- **Initial acceptance pass:** independently assess whether the complete changeset is ready to merge without reopening unrelated historical work or assuming missing slice summaries are defects. Do not block merge on non-functional prose polish or edge-case hairsplitting in internal design/spike notes when behavior and acceptance checks pass.
+- **Scoped confirmation pass (when the packet supplies prior finding IDs to confirm):** verify every cited finding by ID is resolved, check only the remediation diff and touched invariants for newly introduced regressions, and verify deterministic exit checks pass; do not run an open-ended fresh sweep for unrelated new findings.
 
 ## Report format
 
