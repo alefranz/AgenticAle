@@ -12,7 +12,8 @@ The package exposes three public workflows, all explicit-only skills:
 - `/review [base or criteria]` (optionally `/review --deep` and
   `/review --profile NAME`) for an independent review of the current branch's
   net changes up to the working-tree result;
-- `/autonomous [budget] [goal]` for a durable, multi-round project.
+- `/autonomous [--task | --milestone] [goal]` for a durable project in bounded
+  task or milestone sessions.
 
 The other three skills are supporting: `source-code-lookup` and
 `pull-request-description` are loaded by the workflows when their tasks
@@ -155,7 +156,7 @@ marker.
 
 After installation, start a new chat or session in the chosen client. In Codex
 CLI and the VS Code extension, type `$work Fix the date filtering bug`,
-`$review main`, or `$autonomous 10 Improve the export workflow`; `/skills` also
+`$review main`, or `$autonomous --milestone Improve the export workflow`; `/skills` also
 lists available
 skills. In the ChatGPT desktop app's Codex mode, open Skills in the sidebar or
 mention the skill in your prompt. Use one install scope for the same machine

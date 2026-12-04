@@ -117,42 +117,42 @@ at `examples/preferences.example.md`. Configure adds no scaffold command, no
 profile management, and no persistent state; the workflows never invoke it
 and never write preference files themselves.
 
-`skills/autonomous/SKILL.md` adds durable backlog (`BACKLOG.md`), compact
-checkpoint (`.agenticale/active.md`), optional human-owned steering
+`skills/autonomous/SKILL.md` adds durable backlog (`BACKLOG.md`), an
+exception/handoff-only checkpoint (`.agenticale/active.md`, ≤ 2 KiB, written
+only on handoffs or incomplete stops), optional human-owned steering
 (`.agenticale/steering.md`), three on-demand cold-path references
 (`persistence.md`, `escalation.md`, `recovery.md`), and the dependency-free
-OpenCode milestone-loop runner (`scripts/opencode-loop.mjs`), composing round
-prompts directly from `rounds.md` and `tasks/<role>.md`. Multi-task goals
-group into right-sized milestones (`M1`, `M2`, …), `--milestone` closes one
-milestone cleanly with `STOP_REASON: milestone-handoff` for fresh-session
-rotation, and incomplete stops record machine-readable `STOP_REASON:` markers
-(while final close deletes `.agenticale/active.md`). Durable state stays
-bounded via single-source-of-truth ownership and transition pruning — 1-line
-completed receipts in `BACKLOG.md`, live open state overwritten in place in
-`.agenticale/active.md`, Git history as the audit trail, and byte-based soft
-targets.
+OpenCode session-loop runner (`scripts/opencode-loop.mjs`), composing concise
+round packets directly from `rounds.md` and `tasks/<role>.md`. Multi-task
+goals group into right-sized milestones (`M1`, `M2`, …) with explicit milestone
+acceptance items: `--task` (default for `opencode-loop.mjs`) executes one task
+or milestone acceptance review per fresh session (`STOP_REASON: task-handoff`,
+`milestone-acceptance`, or `milestone-handoff`), `--milestone` unconditionally
+rotates at milestone close (`STOP_REASON: milestone-handoff`), and incomplete
+stops record machine-readable `STOP_REASON:` markers (while final close deletes
+`.agenticale/active.md`). Durable state stays compact via single-source-of-truth
+ownership — 1-line completed receipts and collapsed prior-milestone summaries in
+`BACKLOG.md`, with Git history as the audit trail.
 
-Two durable worker-round budgets and a completed-task limit bound a run: a
-run ceiling (default **240**), a per-task allowance (default **24**, independent
-of Work's preference file), and a completed-task limit (default **20**). Every
-explore/implementation round, including remediation, is charged once to both worker budgets before
-launch; an exhausted task is deferred resumable while truly independent ready
-tasks may be selected, and reaching the run ceiling or completed-task limit
-with remaining work is an incomplete safety stop.
-
-Productive remediation loops continue unattended while budget remains, guided by the
-shared every-4-rounds periodic reassessment, one opportunistic diagnostic
-deep-review escalation per session (separate from standing-in slice gates or
-progressive acceptance reviews at milestone / run-close delivery boundaries),
-and consults capped at 1 per decision / 2 per session. The anti-ask gate limits
-user questions to irreversible/reserved actions, ambiguous preferences,
-exhausted run limits or blocked persistence, and unresolved non-convergence.
+Instead of cross-run worker-round arithmetic in Markdown, Autonomous bounds
+work through per-task and acceptance remediation caps (**3** cycles per task,
+**2** remediation + scoped-confirmation cycles per milestone acceptance) and
+outer-loop session/time guardrails in `opencode-loop.mjs` (`--max-sessions`
+default **30**, `--max-session-minutes`, `--no-new-after`, `--hard-stop`).
+Follow-up acceptance reviews run as scoped confirmation passes over cited
+finding IDs and touched regressions, and blocking findings require real code,
+behavior, test, contract, packaging/CI, or user-recipe defects rather than
+non-functional design-note polish. The anti-ask gate limits user questions to
+irreversible/reserved actions, ambiguous preferences, blocked persistence, and
+unresolved non-convergence, and headless/non-interactive runs fail closed with
+`STOP_REASON: needs-user` instead of overriding unavailable question tools.
 The default Git persistence policy commits and pushes each completed task
 through coherent task commits and one bounded state-only finalization commit
-before the next task is selected, keeping `.agenticale/active.md` as recovery
-checkpoint until final close cleanup is confirmed. Blocked or failed pushes
-stop local-only for a reconciling resume. Everyday `work` uses session state
-for task coordination.
+before handoff or the next task, keeping `.agenticale/active.md` only for
+handoffs, WIP stops, or incomplete stops until final close cleanup is
+confirmed. Blocked or failed pushes stop local-only for a reconciling resume.
+Everyday `work` uses session state and its 24-round worker allowance for task
+coordination.
 
 The flat model config is a flat per-role inventory: a role with no entry
 inherits the session model, and the packaged config is an inventory, not a

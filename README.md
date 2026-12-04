@@ -25,7 +25,7 @@ Other hosts keep the invoking session as the coordinator.
 /work Investigate why export is slow and recommend a fix
 /work --pr Add CSV export to the report table
 /review main check the migration commit for regressions
-/autonomous 4 Migrate the report pipeline and verify the new behavior
+/autonomous --task Migrate the report pipeline and verify the new behavior
 ```
 
 These examples use conceptual slash syntax. Select the skill or use the
@@ -164,31 +164,22 @@ actions remain separate requests. See the
 ## Advanced: long-running autonomous projects
 
 Use [Autonomous](https://alefranz.github.io/AgenticAle/skills/autonomous/) for
-a goal that spans multiple rounds or sessions. A run has a worker-round
-ceiling — default 240, a generous emergency safety limit rather than a work
-target, or the number you pass — and each genuine task has a default allowance of
-24 worker rounds (an explicit budget is an exact cap). Every exploration and
-implementation round, including remediation, counts against both budgets, and the counters
-survive resumes. A separate completed-task limit (default 20) counts only tasks
-whose checks, reviews, and persistence are fully confirmed. While worker budget
-and real progress remain, productive implementation and independent re-review
-continue unattended — Autonomous reassesses progress, route complexity, and
-strategy every 4 worker rounds instead of stopping on arbitrary remediation
-counts, and runs any
-pending required slice or acceptance review even at zero worker budget. Reaching
-a limit with eligible work remaining is an incomplete safety stop, never a
-completed run.
-An exhausted task allowance defers that task, not the run, while another
-truly independent ready task can be selected safely. Goal text
-supplied while a run is active steers it: explicit new outcomes become
-backlog tasks and continuation instructions adjust the plan, without
-overwriting active work or resetting budgets and review gates. While a run
-works, you can also steer it through a small, optional, human-owned
-`.agenticale/steering.md` file: pause and continue at safe checkpoints, or
-reorder the next ready-task selection. The file is absent by default, the
-workflow only reads it, and a pause persists across resumes until you release
-it. Older runs may carry the same controls in a `## Steering` section of
-`BACKLOG.md`, which keeps working.
+a goal that spans multiple tasks, milestones, or fresh sessions. Pass `--task`
+to execute one ready task or pending milestone acceptance review per fresh
+session (the default for `opencode-loop.mjs`), `--milestone` to complete one
+milestone per session, or omit both to run continuously.
+
+Instead of tracking cross-run round counters in Markdown, Autonomous bounds
+work with per-task/acceptance remediation caps (**3** cycles per task, **2**
+remediation + scoped-confirmation cycles per milestone acceptance) and
+outer-loop session, wall-clock, and schedule limits in
+`skills/autonomous/scripts/opencode-loop.mjs` (`--max-sessions` default 30,
+`--max-session-minutes`, `--no-new-after`, `--hard-stop`). When a cap or
+non-convergence stop is reached, Autonomous persists WIP and stops cleanly with
+`STOP_REASON: needs-user` (failing closed in headless runs instead of overriding
+unavailable interactive prompts). Goal text supplied while a run is active
+steers it, and `.agenticale/steering.md` supports `mode: pause | continue` and
+`priority: T3, T2` controls across sessions.
 
 ## Other included skills
 

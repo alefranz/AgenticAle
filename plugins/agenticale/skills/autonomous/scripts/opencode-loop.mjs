@@ -4,9 +4,10 @@
  *
  * Packaged alongside the autonomous skill and installed with it.
  * Dependency-free (Node builtins only, ESM): runs sequential fresh
- * `opencode run --format json` sessions with `--milestone`, stopping fail-closed
- * on completion, blockers, steering pauses, no-progress loops, or schedule
- * boundaries, and bridging provider quota cooldowns automatically.
+ * `opencode run --format json` sessions (default `--task`, or `--milestone`),
+ * stopping fail-closed on completion, blockers, steering pauses, no-progress
+ * loops, session timeouts, or schedule boundaries, and bridging provider
+ * quota cooldowns automatically.
  */
 
 import { execFileSync, spawn } from "node:child_process";
@@ -17,10 +18,13 @@ import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 export const DEFAULT_AGENT = "agenticale/coordinator";
-export const DEFAULT_MAX_SESSIONS = 8;
+export const DEFAULT_MODE = "task";
+export const DEFAULT_MAX_SESSIONS = 30;
 export const DEFAULT_QUOTA_COOLDOWN_MINUTES = 30;
 export const DEFAULT_MAX_QUOTA_RETRIES = 8;
 const HARD_STOP_ESCALATION_MS = 15_000;
+const VALID_MODES = new Set(["task", "milestone"]);
+const CONTINUABLE_HANDOFF_REASONS = new Set(["task-handoff", "milestone-acceptance", "milestone-handoff"]);
 
 export class LoopError extends Error {
   constructor(message) {
@@ -106,14 +110,15 @@ export function parseArgs(argv) {
     start: null,
     noNewAfter: null,
     hardStop: null,
+    mode: DEFAULT_MODE,
     maxSessions: DEFAULT_MAX_SESSIONS,
+    maxSessionMinutes: null,
     quotaCooldownMinutes: DEFAULT_QUOTA_COOLDOWN_MINUTES,
     maxQuotaRetries: DEFAULT_MAX_QUOTA_RETRIES,
     agent: DEFAULT_AGENT,
     noAgent: false,
     model: null,
     auto: true,
-    budget: null,
     cwd: process.cwd(),
     opencodeBin: "opencode",
     quiet: false,
@@ -167,8 +172,19 @@ export function parseArgs(argv) {
       case "--hard-stop":
         options.hardStop = parseTimeOfDay(readVal(), "--hard-stop");
         break;
+      case "--mode": {
+        const mode = readVal().toLowerCase();
+        if (!VALID_MODES.has(mode)) {
+          throw new UsageError(`--mode must be 'task' or 'milestone' (got '${mode}').`);
+        }
+        options.mode = mode;
+        break;
+      }
       case "--max-sessions":
         options.maxSessions = parsePositiveInt(readVal(), "--max-sessions");
+        break;
+      case "--max-session-minutes":
+        options.maxSessionMinutes = parsePositiveInt(readVal(), "--max-session-minutes");
         break;
       case "--quota-cooldown-minutes":
         options.quotaCooldownMinutes = parsePositiveInt(readVal(), "--quota-cooldown-minutes");
@@ -196,9 +212,6 @@ export function parseArgs(argv) {
         if (inlineValue !== null) throw new UsageError("--no-auto does not take a value.");
         options.auto = false;
         noAutoExplicit = true;
-        break;
-      case "--budget":
-        options.budget = parsePositiveInt(readVal(), "--budget");
         break;
       case "--cwd":
         options.cwd = resolve(readVal());
@@ -298,11 +311,11 @@ export function resolveSchedule({ now = Date.now(), start = null, noNewAfter = n
 }
 
 /** Builds the autonomous skill launcher prompt matching adapters/opencode/commands/autonomous.md. */
-export function buildAutonomousPrompt({ budget = null, goal = "", isResume = false } = {}) {
-  const parts = ["--milestone"];
-  if (!isResume) {
-    if (budget !== null && budget !== undefined) parts.push(String(budget));
-    if (goal) parts.push("--", goal);
+export function buildAutonomousPrompt({ mode = DEFAULT_MODE, goal = "", isResume = false } = {}) {
+  const scopeFlag = mode === "milestone" ? "--milestone" : "--task";
+  const parts = [scopeFlag];
+  if (!isResume && goal) {
+    parts.push("--", goal);
   }
   const args = parts.join(" ");
   return [
@@ -435,6 +448,9 @@ export function decideNextAction({
   if (runResult.abortedBySignal) {
     return { action: "stop", reason: "interrupted", exitCode: 130 };
   }
+  if (runResult.abortedBySessionTimeout) {
+    return { action: "stop", reason: "session-timeout", exitCode: 1 };
+  }
 
   const progressed = hasProgress(before, after);
 
@@ -496,7 +512,7 @@ export function decideNextAction({
     };
   }
 
-  if (activeState?.stopReason === "milestone-handoff") {
+  if (CONTINUABLE_HANDOFF_REASONS.has(activeState?.stopReason)) {
     if (!progressed) {
       return { action: "stop", reason: "no-progress", exitCode: 1 };
     }
@@ -506,7 +522,7 @@ export function decideNextAction({
     if (noNewAfterMs !== null && nowMs > noNewAfterMs) {
       return { action: "stop", reason: "schedule-window-ended", exitCode: 0 };
     }
-    return { action: "continue", reason: "milestone-handoff", nextQuotaRetries: 0 };
+    return { action: "continue", reason: activeState.stopReason, nextQuotaRetries: 0 };
   }
 
   return {
@@ -615,7 +631,7 @@ function sleepAbortable(ms, signal) {
   });
 }
 
-function runOpencodeSession({ opencodeBin, args, cwd, quiet, hardStopAt, signal }) {
+function runOpencodeSession({ opencodeBin, args, cwd, quiet, hardStopAt, maxSessionMinutes = null, signal }) {
   return new Promise((resolvePromise, rejectPromise) => {
     const child = spawn(opencodeBin, args, {
       cwd,
@@ -631,15 +647,18 @@ function runOpencodeSession({ opencodeBin, args, cwd, quiet, hardStopAt, signal 
       retryAfterMs: null,
       stderr: "",
       abortedByHardStop: false,
+      abortedBySessionTimeout: false,
       abortedBySignal: false,
     };
 
     let stdoutBuffer = "";
     let escalationTimer = null;
     let hardStopTimer = null;
+    let sessionTimeoutTimer = null;
 
     const terminateChild = (reason) => {
       if (reason === "hard-stop") telemetry.abortedByHardStop = true;
+      else if (reason === "session-timeout") telemetry.abortedBySessionTimeout = true;
       else telemetry.abortedBySignal = true;
       if (child.exitCode !== null || child.killed) return;
       child.kill("SIGTERM");
@@ -661,6 +680,11 @@ function runOpencodeSession({ opencodeBin, args, cwd, quiet, hardStopAt, signal 
         hardStopTimer = setTimeout(() => terminateChild("hard-stop"), remaining);
         hardStopTimer.unref?.();
       }
+    }
+
+    if (maxSessionMinutes !== null && maxSessionMinutes > 0) {
+      sessionTimeoutTimer = setTimeout(() => terminateChild("session-timeout"), maxSessionMinutes * 60_000);
+      sessionTimeoutTimer.unref?.();
     }
 
     const handleLine = (line) => {
@@ -709,6 +733,7 @@ function runOpencodeSession({ opencodeBin, args, cwd, quiet, hardStopAt, signal 
     child.on("error", (error) => {
       signal?.removeEventListener("abort", onAbort);
       if (hardStopTimer) clearTimeout(hardStopTimer);
+      if (sessionTimeoutTimer) clearTimeout(sessionTimeoutTimer);
       if (escalationTimer) clearTimeout(escalationTimer);
       if (error?.code === "ENOENT") {
         rejectPromise(new LoopError(`OpenCode binary '${opencodeBin}' was not found on PATH.`));
@@ -720,6 +745,7 @@ function runOpencodeSession({ opencodeBin, args, cwd, quiet, hardStopAt, signal 
     child.on("close", (code, sig) => {
       signal?.removeEventListener("abort", onAbort);
       if (hardStopTimer) clearTimeout(hardStopTimer);
+      if (sessionTimeoutTimer) clearTimeout(sessionTimeoutTimer);
       if (escalationTimer) clearTimeout(escalationTimer);
       if (stdoutBuffer.trim()) handleLine(stdoutBuffer);
       resolvePromise({
@@ -734,10 +760,10 @@ function cliUsage() {
   return `Usage:
   node opencode-loop.mjs [options] [-- <goal>]
 
-Runs fresh sequential \`opencode run\` sessions with \`--milestone\`, starting a
-new session after each closed milestone until the goal is finished, paused,
-blocked, or a schedule cutoff is reached. With no <goal>, resumes the active
-BACKLOG.md / .agenticale/active.md state.
+Runs fresh sequential \`opencode run\` sessions (default \`--task\`, or \`--milestone\`),
+starting a fresh session after each handoff until the goal is finished, paused,
+blocked, or a schedule/session limit is reached. With no <goal>, resumes the
+active BACKLOG.md / .agenticale/active.md state.
 
 Schedule options (24h local time HH:MM):
   --start HH:MM                   Wait until this local time before session 1
@@ -745,7 +771,9 @@ Schedule options (24h local time HH:MM):
   --hard-stop HH:MM               Terminate any still-running session at deadline
 
 Run & safety options:
+  --mode task|milestone           Unit per session: task (default) or milestone
   --max-sessions N                Max sessions per loop invocation (default: ${DEFAULT_MAX_SESSIONS})
+  --max-session-minutes N         Wall-clock cap per session in minutes (default: none)
   --quota-cooldown-minutes N      Cooldown wait after quota errors (default: ${DEFAULT_QUOTA_COOLDOWN_MINUTES})
   --max-quota-retries N           Max consecutive no-work quota retries (default: ${DEFAULT_MAX_QUOTA_RETRIES})
   --agent ID                      OpenCode agent (default: ${DEFAULT_AGENT})
@@ -753,7 +781,6 @@ Run & safety options:
   --model SPEC                    Pass --model provider/model[#variant]
   --auto                          Pass --auto to opencode run (default: enabled)
   --no-auto                       Do not pass --auto to opencode run
-  --budget N                      Pass run worker-round ceiling N to session 1
   --cwd PATH                      Project working directory (default: current directory)
   --opencode-bin PATH             OpenCode binary name or path (default: opencode)
   --quiet                         Print only session boundaries and final summary
@@ -778,7 +805,7 @@ export async function runLoop(options) {
   const initialBacklog = await readOptionalFile(join(options.cwd, "BACKLOG.md"));
   const hadInitialState = initialActive !== null || initialBacklog !== null;
   const firstPrompt = buildAutonomousPrompt({
-    budget: options.budget,
+    mode: options.mode,
     goal: options.goal,
     isResume: !options.goal && hadInitialState,
   });
@@ -787,13 +814,15 @@ export async function runLoop(options) {
     noAgent: options.noAgent,
     model: options.model,
     auto: options.auto,
-    title: "autonomous M1",
+    title: "autonomous loop #1",
     prompt: firstPrompt,
   });
 
   if (options.dryRun) {
     console.log(`cwd: ${options.cwd}`);
     console.log(`lock: ${lockFile}`);
+    console.log(`mode: ${options.mode}`);
+    console.log(`maxSessionMinutes: ${options.maxSessionMinutes ?? "-"}`);
     console.log(`startAt: ${formatLocalTime(schedule.startAt)}`);
     console.log(`noNewAfterAt: ${formatLocalTime(schedule.noNewAfterAt)}`);
     console.log(`hardStopAt: ${formatLocalTime(schedule.hardStopAt)}`);
@@ -867,7 +896,7 @@ export async function runLoop(options) {
       const before = await snapshotProgress(options.cwd);
       const currentAttempt = sessionsRun + 1;
       const prompt = buildAutonomousPrompt({
-        budget: isResume ? null : options.budget,
+        mode: options.mode,
         goal: isResume ? "" : options.goal,
         isResume,
       });
@@ -888,6 +917,7 @@ export async function runLoop(options) {
         cwd: options.cwd,
         quiet: options.quiet,
         hardStopAt: schedule.hardStopAt,
+        maxSessionMinutes: options.maxSessionMinutes,
         signal: abortController.signal,
       });
       const durationMs = Date.now() - startedAt;

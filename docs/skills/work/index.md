@@ -212,10 +212,13 @@ flowchart TD
     Fix -->|judgmental finding| Review
 ```
 
-After acceptance, any product edit (including a mechanical repair) sends the
-complete deliverable through a fresh independent acceptance review at the
-existing high-water tier. A deterministic check can close an iterative
-mechanical finding, but it cannot replace acceptance after a product change.
+After an initial full-deliverable acceptance pass finds blocking issues and
+remediation lands, follow-up acceptance runs as a **scoped confirmation pass**
+at the existing high-water tier — verifying each cited finding ID, targeted
+regressions on the remediation diff, and deterministic exit checks without
+reopening unchanged areas or launching fresh sweeps over historical notes. A
+deterministic check can close an iterative mechanical finding, but it cannot
+replace independent acceptance confirmation after a product change.
 
 When a review reports multiple blocking findings, every blocker must close
 before the review is accepted: a mechanical finding by its deterministic
@@ -282,7 +285,10 @@ single high-risk slice whose standing-in `review-deep` passed clean with no late
 edits, or an initial explicit `review-deep` request that stayed clean. Purely
 mechanical findings from acceptance review close by their deterministic check;
 judgemental findings return through normal fix routing (converging cheaply first
-if substantial) and must re-pass at the changeset's required acceptance tier.
+if substantial) and close via a scoped confirmation pass at the changeset's
+required acceptance tier. Non-functional prose polish or edge-case hairsplitting
+in internal design/spike notes when behavior and acceptance checks pass stay
+non-blocking nits.
 An investigation-only request ends after exploration with findings and a
 recommended next step. Work opens a pull request only when you explicitly
 request PR delivery (committing cleanly only after acceptance passes); otherwise
