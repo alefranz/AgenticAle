@@ -122,7 +122,10 @@ checkout. All four build outputs exclude the app, and no client receives
 an Autonomous skill or command.
 
 The supervisor consumes OpenCode events, displays progress and validates a
-single final report before accepting a unit. The separate `autonomous/timeline.mjs`
+single final report before accepting a unit. An explicit retry can carry
+unstaged edits into a fresh session for the same stopped task. The supervisor
+validates the full change set against the recorded revision before committing.
+The separate `autonomous/timeline.mjs`
 diagnostic reads the worktree ledger and OpenCode V2 session database to
 reconstruct child timing and usage. The supervisor runs independently of
 database access.
