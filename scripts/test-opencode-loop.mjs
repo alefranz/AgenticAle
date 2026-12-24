@@ -340,6 +340,13 @@ function localMs(year, month, day, hour, minute) {
     lastError: { type: "provider.quota", message: "Allocated quota exceeded", status: 429 },
     stderr: "",
   };
+  const empty = { ...before, activeExists: false, backlogHash: null, activeHash: null };
+  const plannerQuota = { planning: true, runResult: quotaRun, before: empty, after: empty };
+  check(decideNextAction(plannerQuota).retryOriginalGoal, "quota before plan retries original goal");
+  check(decideNextAction({ ...plannerQuota, maxSessions: 1 }).reason === "max-sessions", "planner retry respects budget");
+  check(decideNextAction({ ...plannerQuota, after: { ...empty, backlogHash: "partial" } }).reason === "incomplete-plan",
+    "partial plan on quota cannot launch a coordinator");
+
   const dQuotaProgress = decideNextAction({
     runResult: quotaRun,
     before,
@@ -515,6 +522,41 @@ process.exit(0);
   check(recordedCalls[2].at(-1).endsWith("arguments as: --task"), "e2e loop: call 3 resumes after milestone-acceptance with --task only");
   check(recordedCalls[3].at(-1).endsWith("arguments as: --task"), "e2e loop: call 4 resumes after quota with --task only");
   check(recordedCalls[4].at(-1).endsWith("arguments as: --task"), "e2e loop: call 5 resumes after milestone-handoff with --task only");
+
+  const plannerOptions = parseArgs(["--planner-model", "test/planner", "--model", "test/worker",
+    "--opencode-bin", fakeShim, "--no-auto", "--quiet", "--", "Plan project"]);
+  await writeFile(fakeScript, `
+import { appendFileSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
+appendFileSync("sessions", JSON.stringify(process.argv.slice(2)) + "\\n");
+if (process.argv.at(-1).includes("--plan --")) {
+  mkdirSync(".agenticale");
+  writeFileSync("BACKLOG.md", "- [ ] T1 First");
+  writeFileSync(".agenticale/active.md", "STOP_REASON: task-handoff\\nNEXT: T1\\n");
+} else {
+  rmSync(".agenticale/active.md", { force: true });
+}
+`);
+  const cwd = await mkdtemp(join(scratch, "project-"));
+  const planned = await runLoop({ ...plannerOptions, cwd });
+  const calls = (await readFile(join(cwd, "sessions"), "utf8")).trim().split("\n").map(line => JSON.parse(line));
+  check(planned.stopReason === "completed" && calls.length === 2, "plan and execution are separate");
+  check(calls[0].includes("test/planner") && calls[0].at(-1).endsWith("--plan -- Plan project"), "planner receives goal");
+  check(calls[1].includes("test/worker") && calls[1].at(-1).endsWith("--task"), "fresh coordinator resumes");
+  const limited = await mkdtemp(join(scratch, "limited-"));
+  const one = await runLoop({ ...plannerOptions, cwd: limited, maxSessions: 1 });
+  check(one.stopReason === "max-sessions", "planning consumes a session");
+  const resumed = await runLoop({ ...plannerOptions, cwd: limited, goal: "" });
+  check(resumed.stopReason === "completed" && resumed.sessions.length === 1, "existing state skips planner");
+  for (const checkpoint of ["", "STOP_REASON: task-handoff\nNEXT: T1"]) {
+    await writeFile(fakeScript, `
+      import { mkdirSync, writeFileSync } from "node:fs";
+      mkdirSync(".agenticale");
+      writeFileSync("BACKLOG.md", "- [ ] T10 depends on T1");
+      if (${!!checkpoint}) writeFileSync(".agenticale/active.md", ${JSON.stringify(checkpoint)});
+    `);
+    const invalid = await runLoop({ ...plannerOptions, cwd: await mkdtemp(join(scratch, "invalid-")) });
+    check(invalid.stopReason === "incomplete-plan" && invalid.exitCode === 1, "missing or unmatched handoff stops");
+  }
 
   // Lockfile should be cleaned up and never inside repoDir
   const lockExistsAfter = await stat(lockPathFor(repoDir)).then(() => true, () => false);

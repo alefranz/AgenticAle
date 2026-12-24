@@ -118,6 +118,7 @@ export function parseArgs(argv) {
     agent: DEFAULT_AGENT,
     noAgent: false,
     model: null,
+    plannerModel: null,
     auto: true,
     cwd: process.cwd(),
     opencodeBin: "opencode",
@@ -199,6 +200,12 @@ export function parseArgs(argv) {
       case "--no-agent":
         if (inlineValue !== null) throw new UsageError("--no-agent does not take a value.");
         options.noAgent = true;
+        break;
+      case "--planner-model":
+        options.plannerModel = readVal().trim();
+        if (!options.plannerModel || options.plannerModel.startsWith("-")) {
+          throw new UsageError("--planner-model requires a model.");
+        }
         break;
       case "--model":
         options.model = readVal();
@@ -312,7 +319,7 @@ export function resolveSchedule({ now = Date.now(), start = null, noNewAfter = n
 
 /** Builds the autonomous skill launcher prompt matching adapters/opencode/commands/autonomous.md. */
 export function buildAutonomousPrompt({ mode = DEFAULT_MODE, goal = "", isResume = false } = {}) {
-  const scopeFlag = mode === "milestone" ? "--milestone" : "--task";
+  const scopeFlag = mode === "plan" ? "--plan" : mode === "milestone" ? "--milestone" : "--task";
   const parts = [scopeFlag];
   if (!isResume && goal) {
     parts.push("--", goal);
@@ -441,6 +448,8 @@ export function decideNextAction({
   noNewAfterMs = null,
   hardStopMs = null,
   hadInitialState = false,
+  planning = false,
+  planReady = false,
 }) {
   if (runResult.abortedByHardStop) {
     return { action: "stop", reason: "hard-stop", exitCode: 0 };
@@ -453,8 +462,13 @@ export function decideNextAction({
   }
 
   const progressed = hasProgress(before, after);
+  const incompletePlan = { action: "stop", reason: "incomplete-plan", exitCode: 1 };
 
   if (runResult.exitCode !== 0 && classifyQuotaError(runResult.lastError, runResult.stderr)) {
+    if (planning && (after.activeExists || after.backlogHash)) return incompletePlan;
+    if (planning && sessionsRun >= maxSessions) {
+      return { action: "stop", reason: "max-sessions", exitCode: 1 };
+    }
     const nextQuotaRetries = progressed ? 0 : consecutiveQuotaRetries + 1;
     if (nextQuotaRetries > maxQuotaRetries) {
       return { action: "stop", reason: "quota-retry-limit", exitCode: 1 };
@@ -478,6 +492,11 @@ export function decideNextAction({
 
   if (runResult.exitCode !== 0) {
     return { action: "stop", reason: "opencode-error", exitCode: runResult.exitCode ?? 1 };
+  }
+
+  if (planning && (!activeState?.stopReason || activeState.stopReason === "quota-wait"
+    || CONTINUABLE_HANDOFF_REASONS.has(activeState.stopReason))) {
+    if (activeState?.stopReason !== "task-handoff" || !planReady) return incompletePlan;
   }
 
   if (!after.activeExists) {
@@ -551,6 +570,13 @@ function runGit(cwd, args) {
   } catch {
     return null;
   }
+}
+
+function hasPlannedTask(active, backlog) {
+  const id = active?.match(/^NEXT:[ \t]*(T\d+)[ \t]*\r?$/m)?.[1];
+  if (!id || !backlog) return false;
+  return backlog.split("\n").some(line =>
+    line.match(/^\s*[-*] \[ \] (?:\*\*)?(T\d+)\b/)?.[1] === id);
 }
 
 export async function snapshotProgress(cwd) {
@@ -778,6 +804,7 @@ Run & safety options:
   --max-quota-retries N           Max consecutive no-work quota retries (default: ${DEFAULT_MAX_QUOTA_RETRIES})
   --agent ID                      OpenCode agent (default: ${DEFAULT_AGENT})
   --no-agent                      Omit --agent (use OpenCode default session agent)
+  --planner-model SPEC            Separate initial planning session for new projects
   --model SPEC                    Pass --model provider/model[#variant]
   --auto                          Pass --auto to opencode run (default: enabled)
   --no-auto                       Do not pass --auto to opencode run
@@ -804,18 +831,18 @@ export async function runLoop(options) {
   const initialActive = await readOptionalFile(join(options.cwd, ".agenticale", "active.md"));
   const initialBacklog = await readOptionalFile(join(options.cwd, "BACKLOG.md"));
   const hadInitialState = initialActive !== null || initialBacklog !== null;
-  const firstPrompt = buildAutonomousPrompt({
-    mode: options.mode,
-    goal: options.goal,
-    isResume: !options.goal && hadInitialState,
-  });
-  const firstArgs = buildOpencodeArgs({
+  let planning = Boolean(options.plannerModel && options.goal && !hadInitialState);
+  const sessionArgs = (attempt, isResume) => buildOpencodeArgs({
     agent: options.agent,
     noAgent: options.noAgent,
-    model: options.model,
+    model: planning ? options.plannerModel : options.model,
     auto: options.auto,
-    title: "autonomous loop #1",
-    prompt: firstPrompt,
+    title: planning ? "autonomous project plan" : `autonomous loop #${attempt}`,
+    prompt: buildAutonomousPrompt({
+      mode: planning ? "plan" : options.mode,
+      goal: options.goal,
+      isResume,
+    }),
   });
 
   if (options.dryRun) {
@@ -826,7 +853,7 @@ export async function runLoop(options) {
     console.log(`startAt: ${formatLocalTime(schedule.startAt)}`);
     console.log(`noNewAfterAt: ${formatLocalTime(schedule.noNewAfterAt)}`);
     console.log(`hardStopAt: ${formatLocalTime(schedule.hardStopAt)}`);
-    console.log(`command: ${options.opencodeBin} ${JSON.stringify(firstArgs)}`);
+    console.log(`command: ${options.opencodeBin} ${JSON.stringify(sessionArgs(1, !options.goal && hadInitialState))}`);
     return { exitCode: 0, stopReason: "dry-run", sessions: [] };
   }
 
@@ -894,20 +921,13 @@ export async function runLoop(options) {
       }
 
       const before = await snapshotProgress(options.cwd);
+      if (planning && (before.activeExists || before.backlogHash)) {
+        stopReason = "planning-state-changed";
+        exitCode = 1;
+        break;
+      }
       const currentAttempt = sessionsRun + 1;
-      const prompt = buildAutonomousPrompt({
-        mode: options.mode,
-        goal: isResume ? "" : options.goal,
-        isResume,
-      });
-      const args = buildOpencodeArgs({
-        agent: options.agent,
-        noAgent: options.noAgent,
-        model: options.model,
-        auto: options.auto,
-        title: `autonomous loop #${currentAttempt}`,
-        prompt,
-      });
+      const args = sessionArgs(currentAttempt, isResume);
 
       console.log(`\n[Session ${currentAttempt}/${options.maxSessions}] Starting (${formatLocalTime(Date.now())})...`);
       const startedAt = Date.now();
@@ -929,6 +949,8 @@ export async function runLoop(options) {
       const postSteering = await readOptionalFile(join(options.cwd, ".agenticale", "steering.md"));
 
       const decision = decideNextAction({
+        planning,
+        planReady: planning && hasPlannedTask(activeText, await readOptionalFile(join(options.cwd, "BACKLOG.md"))),
         runResult,
         before,
         after,
@@ -970,6 +992,7 @@ export async function runLoop(options) {
         nextWaitMs = decision.waitMs;
         isResume = !decision.retryOriginalGoal;
       } else {
+        planning = false;
         isResume = true;
       }
     }

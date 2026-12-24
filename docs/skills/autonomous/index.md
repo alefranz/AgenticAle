@@ -246,6 +246,12 @@ node <installed-autonomous-dir>/scripts/opencode-loop.mjs \
   session; pass `--mode milestone` to run whole milestones per session) and
   `--max-sessions 30`. Pass `--max-session-minutes N` for a per-session
   wall-clock cap.
+- For a new goal, pass `--planner-model provider/planner --model provider/coordinator`
+  to spend the first session on planning alone. Replace both IDs with configured
+  models. The planner saves the backlog and first task using the selected Git
+  policy. The coordinator starts fresh on the next session. With `--max-sessions 1`
+  you can inspect the plan before resuming. Existing state skips initial planning.
+  If planning stops with `incomplete-plan`, inspect both state files before resuming.
 - Omit the goal text to resume existing `BACKLOG.md` / `.agenticale/active.md`
   state, or pass `--dry-run` to preview the resolved schedule and command.
 - `--start`, `--no-new-after`, and `--hard-stop` use local 24-hour `HH:MM`
