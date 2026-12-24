@@ -32,16 +32,10 @@ const backupDirectoryName = ".agents-standalone-backups";
 const packageName = "agenticale-standalone";
 const stateVersion = 1;
 
-// The six public skills the standalone installer owns. The exact file set is
+// The five public skills the standalone installer owns. The exact file set is
 // discovered by walking the generated standalone build output so the inventory
 // always matches what the build produced.
-const skillNames = new Set(["work", "review", "autonomous", "pull-request-description", "source-code-lookup", "configure"]);
-// Two historical complete sets stay legal so older schema-1 states validate
-// and an update adds the missing skills: the pre-configure five (states
-// written before the configure skill joined the walked inventory) and the
-// pre-review four.
-const preConfigureSkillNames = new Set(["work", "review", "autonomous", "pull-request-description", "source-code-lookup"]);
-const legacySkillNames = new Set(["work", "autonomous", "pull-request-description", "source-code-lookup"]);
+const skillNames = new Set(["work", "review", "pull-request-description", "source-code-lookup", "configure"]);
 
 function usage() {
   return `Usage:
@@ -54,8 +48,8 @@ function usage() {
 
 Installs the GENERATED standalone skills (built to a temp root, then copied)
 into a project or user skills folder. It installs skill resources only and
-does not require any native agent or plugin. The six skill folders (work,
-review, autonomous, pull-request-description, source-code-lookup, configure)
+does not require any native agent or plugin. The five skill folders (work,
+review, pull-request-description, source-code-lookup, configure)
 are written directly under the destination.
 
 This installer serves Codex CLI, the VS Code extension, Codex in the ChatGPT
@@ -67,7 +61,7 @@ Scopes (used to pick the default destination; --target overrides both):
            (on Windows, %USERPROFILE%\\.agents\\skills)
 
 Options:
-  --target PATH  Explicit destination; the .agents/skills folder the six
+  --target PATH  Explicit destination; the .agents/skills folder the five
                  skill folders are written directly under (wins over --scope)
   --scope project|user
                  Which default destination to use (default: project)
@@ -200,7 +194,7 @@ function resolveSourceRoot(value) {
 
 // Build the standalone bundle into a TEMP root and return the copy entries for
 // every generated skill file. This installs generated output, never authored
-// source: the build copies the six public skills and we walk the produced
+// source: the build copies the five public skills and we walk the produced
 // tree so the inventory always matches what the build made. File contents are
 // read into memory before the temp root is removed.
 async function buildStandaloneEntries(options) {
@@ -229,7 +223,7 @@ async function readStandaloneEntries(skillsRoot) {
       else if (item.isFile()) {
         const relativePosix = relative(skillsRoot, absolute).split(/[\\/]/).join("/");
         const root = relativePosix.split("/")[0];
-        if (!skillNames.has(root)) throw new Error(`Unexpected generated path outside the six public skills: ${relativePosix}.`);
+        if (!skillNames.has(root)) throw new Error(`Unexpected generated path outside the five public skills: ${relativePosix}.`);
         const content = await readFile(absolute);
         entries.push({
           path: relativePosix,
@@ -362,11 +356,8 @@ function safeStatePath(path) {
 }
 
 // Schema 1: a fully-constrained, dynamic file set because the skill files are
-// walked from the build. Only the six public skill directories are allowed,
-// all as regular files with a sha256 digest. The skill set must be exactly one
-// of the complete historical sets — the current six skills, the pre-configure
-// five, or the pre-review four: an update adds the missing skills' files, and
-// a partial mix is rejected.
+// walked from the build. Only the five public skill directories are allowed,
+// all as regular files with a sha256 digest.
 function validateEntries(entries, statePath) {
   if (!Array.isArray(entries) || entries.length === 0) {
     throw new Error(`Install state does not contain the entry set: ${statePath}. Move it aside and retry.`);
@@ -390,9 +381,8 @@ function validateEntries(entries, statePath) {
     seenPaths.add(entry.path);
   }
   const sortedSkillSet = [...seenSkills].sort().join(",");
-  const completeSkillSets = [skillNames, preConfigureSkillNames, legacySkillNames].map((set) => [...set].sort().join(","));
-  if (!completeSkillSets.includes(sortedSkillSet)) {
-    throw new Error(`Install state does not contain a complete generated skill set (exactly the current six, the pre-configure five, or the pre-review four skills): ${statePath}. Move it aside and retry.`);
+  if (sortedSkillSet !== [...skillNames].sort().join(",")) {
+    throw new Error(`Install state does not contain a complete generated skill set (exactly the five current skills): ${statePath}. Move it aside and retry.`);
   }
 }
 
@@ -503,7 +493,7 @@ function isCoveredBy(removedPaths, candidate) {
 }
 
 // R11/F7: duplicate-source detection across the scopes Codex actually discovers
-// (user and project .agents/skills), not just this destination. The same six
+// (user and project .agents/skills), not just this destination. The same five
 // skills can be installed into two scopes and both will surface in a client
 // selector, so a fresh install into one scope must notice an AgenticAle marker
 // left by ANY installer in a sibling discoverable scope. Surface the documented
@@ -511,7 +501,7 @@ function isCoveredBy(removedPaths, candidate) {
 // reliably detectable, so the notice also names the explicit choice to make.
 const DUPLICATE_SOURCE_MARKERS = [
   ".agenticale-standalone-install.json",
-  ".autonomous-mode-install.json",
+  ".agenticale-install.json",
 ];
 
 // The skill scopes Codex discovers locally. --target can point anywhere, so we
@@ -619,7 +609,7 @@ async function installBundle(options) {
   if (duplicate) {
     console.log(`  notice: another AgenticAle install appears present (${duplicate}).`);
     console.log("    This installer owns only the standalone skill set; the plugin/OpenCode installers own their own copies.");
-    console.log("    Installing both can duplicate the six skills. Pick one source of truth and uninstall the other if that is not intended.");
+    console.log("    Installing both can duplicate the five skills. Pick one source of truth and uninstall the other if that is not intended.");
   }
   for (const { path } of retirement.removes) console.log(`  retire: ${path}`);
   for (const { path, inNew } of retirement.preserved) {
@@ -779,7 +769,7 @@ async function installBundle(options) {
 
 async function removeEmptyPackageDirectories(target) {
   const directories = [
-    // Leaf-first, matching the six public skill layouts.
+    // Leaf-first, matching the five public skill layouts.
     "work/references/runtimes",
     "work/references/tasks",
     "work/references",
@@ -788,9 +778,6 @@ async function removeEmptyPackageDirectories(target) {
     "work",
     "review/agents",
     "review",
-    "autonomous/agents",
-    "autonomous/scripts",
-    "autonomous",
     "pull-request-description",
     "source-code-lookup",
     "configure/references/discovery",

@@ -3,8 +3,8 @@
 Use this checklist before a release. It maps to the skills-first layout: the
 generated OpenCode binding is the six base worker profiles (plus the
 optional `consult-hard` worker and the optional primary
-`coordinator` profile when the model config lists them), the six skills, and
-the four command entries; the three public workflows and the `configure`
+`coordinator` profile when the model config lists them), the five skills, and
+the three command entries; the two public workflows and the `configure`
 setup skill are invoked explicitly.
 Every write goes to a newly created temporary directory; do not substitute a
 real OpenCode profile path.
@@ -109,19 +109,18 @@ rm -rf "$smoke_root"
   profile appears only when the config assigns the top-level `coordinator`
   key; with `--no-model` neither optional profile is generated. With `--no-model`,
   each profile omits a `model:` line and inherits the session model;
-- the installed `work/SKILL.md`, `review/SKILL.md`, `autonomous/SKILL.md`, and
+- the installed `work/SKILL.md`, `review/SKILL.md`, and
   `configure/SKILL.md`
   set `slash: true` and `metadata.opencode/autoinvoke: false`; the installed
-  `commands/work.md`, `commands/review.md`, `commands/autonomous.md`, and
+  `commands/work.md`, `commands/review.md`, and
   `commands/configure.md` load
   their skills by exact ID and pass through `$ARGUMENTS`, and OpenCode's
-  command list exposes `/work`, `/review`, `/autonomous`, and `/configure`;
+  command list exposes `/work`, `/review`, and `/configure`;
   the workflow
   skills' shared-round links resolve to the installed
   `skills/work/references/rounds.md`;
-- the install state is `.autonomous-mode-install.json` (schema 7; a 41-file
-  inventory by default, up to 44 files when the config lists both optional
-  workers and the coordinator); the installed `work/references/` carries the shared
+- the install state is `.agenticale-install.json` with package `opencode-agenticale`. The installed
+  `work/references/` carries the shared
   `rounds.md`, the runtime bindings, the task contracts, and the
   `outcome-evaluation.md` reference, and `work/scripts/` carries the
   `session-stats.mjs` helper; uninstall removes the recorded copy and its
@@ -142,8 +141,6 @@ throwaway repository beneath `workspaceRoot`/`workspace_root` and try:
   exactly one fresh reviewer dispatch, and a findings report returned to the
   user without an implementation remediation round, re-review, or any commit,
   push, or branch change.
-- `/autonomous` with a small goal: confirm durable handoff creation and resume
-  from its next action, including persistence of read-only findings.
 
 Use a disposable remote and an explicitly authorized PR for a live `/work --pr`
 check. Verify branch creation/reuse, coherent commits after review, task-only

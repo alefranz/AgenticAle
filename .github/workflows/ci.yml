@@ -33,13 +33,13 @@ jobs:
       - name: Test session usage stats
         run: node scripts/test-session-stats.mjs
 
-      - name: Test autonomous OpenCode loop runner
+      - name: Test checkout OpenCode loop runner
         run: node scripts/test-opencode-loop.mjs
 
-      - name: Test installers (OpenCode + standalone)
+      - name: Test installers (OpenCode + Qwen Code + standalone)
         run: node scripts/test-installer.mjs
 
-      - name: Test multi-client build (plugin + standalone + OpenCode)
+      - name: Test multi-client build (plugin + standalone + OpenCode + Qwen Code)
         run: node scripts/test-build.mjs
 
       - name: Check published plugin and catalogs

@@ -347,10 +347,10 @@ try {
     check(packagedCoordinator.includes(`model: ${defaultModels.coordinator}`), "default build: the coordinator renders the packaged model line");
     check(packagedCoordinator.includes("mode: primary"), "default build: the coordinator is a visible primary agent");
 
-    // With the packaged coordinator the three workflow commands bind it in
+    // With the packaged coordinator the two workflow commands bind it in
     // the current session; the configure command stays a caller-session
     // launcher.
-    for (const name of ["work", "review", "autonomous"]) {
+    for (const name of ["work", "review"]) {
       const text = await readText(join(fixture.openCodeRoot, "commands", `${name}.md`));
       check(/^agent: agenticale\/coordinator$/m.test(text) && /^subagent: false$/m.test(text), `default build: ${name} command binds agenticale/coordinator with subagent: false`);
       check(text.includes(`\`${name}\``) && text.includes("$ARGUMENTS"), `default build: ${name} command keeps the exact skill load and $ARGUMENTS`);
@@ -371,7 +371,7 @@ try {
     }
 
     // Fragment splicing: the authored fragment is the final top-level section
-    // of the plugin and standalone work/review/autonomous SKILL.md copies only,
+    // of the plugin and standalone work/review SKILL.md copies only,
     // verbatim, and carries the preference-format content contract.
     const title = "## Model configuration (this installation)";
     const fragmentSource = await readText(join(repository, "adapters", "plugin", "model-configuration.md"));
@@ -379,10 +379,8 @@ try {
     const fragmentTargets = [
       ["plugin work", join(fixture.pluginRoot, "skills", "work", "SKILL.md")],
       ["plugin review", join(fixture.pluginRoot, "skills", "review", "SKILL.md")],
-      ["plugin autonomous", join(fixture.pluginRoot, "skills", "autonomous", "SKILL.md")],
       ["standalone work", join(fixture.standaloneRoot, "work", "SKILL.md")],
       ["standalone review", join(fixture.standaloneRoot, "review", "SKILL.md")],
-      ["standalone autonomous", join(fixture.standaloneRoot, "autonomous", "SKILL.md")],
     ];
     for (const [label, path] of fragmentTargets) {
       const text = await readText(path);
@@ -395,7 +393,6 @@ try {
     const fragmentAbsence = [
       ["opencode work", join(fixture.openCodeRoot, "skills", "work", "SKILL.md")],
       ["opencode review", join(fixture.openCodeRoot, "skills", "review", "SKILL.md")],
-      ["opencode autonomous", join(fixture.openCodeRoot, "skills", "autonomous", "SKILL.md")],
       ["opencode configure", join(fixture.openCodeRoot, "skills", "configure", "SKILL.md")],
       ["plugin pull-request-description", join(fixture.pluginRoot, "skills", "pull-request-description", "SKILL.md")],
       ["plugin source-code-lookup", join(fixture.pluginRoot, "skills", "source-code-lookup", "SKILL.md")],
@@ -466,7 +463,7 @@ try {
     // current session while keeping the exact skill load and $ARGUMENTS; the
     // configure command stays a caller-session launcher (setup is not a
     // workflow round).
-    for (const name of ["work", "review", "autonomous"]) {
+    for (const name of ["work", "review"]) {
       const text = await readText(join(example.openCodeRoot, "commands", `${name}.md`));
       check(/^agent: agenticale\/coordinator$/m.test(text), `example build: ${name} command binds agent: agenticale/coordinator`);
       check(/^subagent: false$/m.test(text), `example build: ${name} command forces the current session (subagent: false)`);
@@ -493,7 +490,7 @@ try {
       const text = await readText(join(noModel.openCodeRoot, "agents", "agenticale", `${role}.md`));
       check(!/^model:/m.test(text) && !/^reasoningEffort:/m.test(text), `--no-model build: ${role} profile has no model/effort lines`);
     }
-    for (const name of ["work", "review", "autonomous", "configure"]) {
+    for (const name of ["work", "review", "configure"]) {
       const text = await readText(join(noModel.openCodeRoot, "commands", `${name}.md`));
       check(!/^agent:/m.test(text) && !/^subagent:/m.test(text), `--no-model build: ${name} command has no agent/subagent binding`);
     }
@@ -524,7 +521,7 @@ try {
     check(!/^model:/m.test(consult) && !/^reasoningEffort:/m.test(consult), "caller build: an unlisted role inherits (no model line)");
     const agentsRel = await listRelative(join(caller.openCodeRoot, "agents", "agenticale"));
     check(JSON.stringify(agentsRel) === JSON.stringify(BASE_ROLES.map((role) => `${role}.md`).sort()), "caller build: unlisted optional roles and the coordinator do not render");
-    for (const name of ["work", "review", "autonomous", "configure"]) {
+    for (const name of ["work", "review", "configure"]) {
       const text = await readText(join(caller.openCodeRoot, "commands", `${name}.md`));
       check(!/^agent:/m.test(text) && !/^subagent:/m.test(text), `caller build: ${name} command stays a caller-session launcher without a coordinator`);
     }
@@ -542,7 +539,7 @@ try {
     check(JSON.stringify(agentsRel) === JSON.stringify([...BASE_ROLES, "coordinator"].map((role) => `${role}.md`).sort()), "coordinator-only build: six inheriting workers plus the coordinator render");
     const coordinator = await readText(join(caller.openCodeRoot, "agents", "agenticale", "coordinator.md"));
     check(coordinator.includes("model: acme/session#medium") && coordinator.includes("mode: primary"), "coordinator-only build: the coordinator renders its model and primary mode");
-    for (const name of ["work", "review", "autonomous"]) {
+    for (const name of ["work", "review"]) {
       const text = await readText(join(caller.openCodeRoot, "commands", `${name}.md`));
       check(/^agent: agenticale\/coordinator$/m.test(text) && /^subagent: false$/m.test(text), `coordinator-only build: ${name} command binds the coordinator in the current session`);
     }
@@ -584,7 +581,7 @@ try {
     const replaced = installRun(target, ["--no-model", "--replace"]);
     check(replaced.exit === 0 && replaced.out.includes("backup created:"), "installer smoke: --replace exits 0 and backs up the edit");
     check((await readText(profile)) === generated, "installer smoke: --replace restores the generated profile content");
-    const backups = join(target, ".autonomous-mode-backups");
+    const backups = join(target, ".agenticale-backups");
     const backupFiles = (await listRelative(backups)).filter((p) => p.endsWith("agents/agenticale/consult.md"));
     check(backupFiles.length === 1, "installer smoke: the backup directory carries the modified profile");
   }
@@ -602,10 +599,10 @@ try {
     // contract assertions.
     const prose = async (path) => (await readText(path)).replace(/\s+/g, " ");
     const binding = await prose(join(repository, "skills", "work", "references", "runtimes", "opencode.md"));
-    check(binding.includes(".autonomous-mode-install.json"), "intent lookup: the binding names the installer ownership manifest");
+    check(binding.includes(".agenticale-install.json"), "intent lookup: the binding names the installer ownership manifest");
     check(binding.includes("Establishing configured-route intent from install evidence"), "intent lookup: the binding carries the intent-lookup procedure section");
     check(binding.includes("<root>/skills/work/references/runtimes/opencode.md"), "intent lookup: the binding anchors the install root at its own installed path");
-    check(binding.includes("<root>/.autonomous-mode-install.json") && binding.includes("<root>/agents/agenticale/"), "intent lookup: the manifest and profiles are install-relative to the same root");
+    check(binding.includes("<root>/.agenticale-install.json") && binding.includes("<root>/agents/agenticale/"), "intent lookup: the manifest and profiles are install-relative to the same root");
     check(binding.includes("Effective install root"), "intent lookup: the binding documents effective-install-root selection");
     check(binding.includes(".opencode/agents/") && binding.includes("takes precedence over global"), "intent lookup: the binding documents project/global profile precedence");
     check(binding.includes("Never borrow a manifest from another root"), "intent lookup: the manifest must match the effective install root");
@@ -614,7 +611,6 @@ try {
     check(binding.includes("Entry absent from a valid current (schema 7) state"), "intent lookup: a valid schema-7 state without the entry establishes omission");
     check(binding.includes("even when a preserved leftover profile file still exists"), "intent lookup: omission holds even with a preserved leftover file");
     check(binding.includes("the leftover is never dispatched and never automatically assigned"), "intent lookup: the preserved leftover is unowned and never dispatches");
-    check(binding.includes("legacy schemas 1–6"), "intent lookup: legacy schema absence logically means omitted");
     check(binding.includes("Manifest absent, invalid JSON, failing validation, or ambiguous ownership"), "intent lookup: missing, unreadable, and ambiguous evidence leave intent unestablished");
     check(binding.includes("Read-only, once at activation"), "intent lookup: the manifest read is read-only and activation-fixed");
     check(binding.includes("never write the manifest or resolve models from it"), "intent lookup: the workflow never writes or resolves models from the manifest");
@@ -626,14 +622,12 @@ try {
     check(rounds.includes("not from profile files alone"), "intent lookup: the shared policy forbids deciding intent from the profile catalog alone");
     check(rounds.includes("when unavailable or ambiguous, the binding's conservative limitation handling applies"), "intent lookup: the shared policy defers unavailable/ambiguous evidence to the binding");
 
-    for (const skill of ["work", "autonomous"]) {
-      const text = await prose(join(repository, "skills", skill, "SKILL.md"));
-      check(text.includes("install-ownership manifest"), `intent lookup: the ${skill} skill permits the binding-documented install-ownership manifest`);
-      check(text.includes("read-only") && text.includes("once at activation"), `intent lookup: the ${skill} skill's manifest read is read-only and activation-fixed`);
-      check(text.includes("optional route") || text.includes("optional-route"), `intent lookup: the ${skill} skill scopes the manifest read to optional routes`);
-      check(text.includes("leftover profile"), `intent lookup: the ${skill} skill's manifest read covers present leftover profiles`);
-      check(text.includes("never resolving models from it") || text.includes("never resolves models from that manifest"), `intent lookup: the ${skill} skill forbids model resolution from the manifest`);
-    }
+    const text = await prose(join(repository, "skills", "work", "SKILL.md"));
+    check(text.includes("install-ownership manifest"), `intent lookup: the work skill permits the binding-documented install-ownership manifest`);
+    check(text.includes("read-only") && text.includes("once at activation"), `intent lookup: the work skill's manifest read is read-only and activation-fixed`);
+    check(text.includes("optional route") || text.includes("optional-route"), `intent lookup: the work skill scopes the manifest read to optional routes`);
+    check(text.includes("leftover profile"), `intent lookup: the work skill's manifest read covers present leftover profiles`);
+    check(text.includes("never resolving models from it") || text.includes("never resolves models from that manifest"), `intent lookup: the work skill forbids model resolution from the manifest`);
   }
 } finally {
   await rm(scratch, { recursive: true, force: true });

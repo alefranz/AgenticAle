@@ -4,7 +4,7 @@ Dispatch rules live in [the OpenCode runtime binding](../../../work/references/r
 
 ## Detection
 
-Detect from the tool surface (never the session model name): OpenCode session/agent tools (including any `opencode` MCP server), installed `agenticale/*` profiles, and `/work`, `/review`, `/autonomous` commands.
+Detect from the tool surface (never the session model name): OpenCode session/agent tools (including any `opencode` MCP server), installed `agenticale/*` profiles, and `/work` and `/review` commands.
 
 ## Live model enumeration — confirmed
 
@@ -37,7 +37,7 @@ Add `--replace` when generated profiles differ (backs up modified profiles inste
 
 ## Current install evidence (read-only)
 
-Read `.autonomous-mode-install.json` at the effective install root (read-only) if needed to report whether optional routes are currently installed; never modify it or resolve models from it.
+Read `.agenticale-install.json` at the effective install root (read-only) if needed to report whether optional routes are currently installed; never modify it or resolve models from it.
 
 ## Verification and limitations
 

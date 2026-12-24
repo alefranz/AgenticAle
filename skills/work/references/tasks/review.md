@@ -9,7 +9,7 @@ Independently verify the assigned changes against acceptance criteria, regressio
 - **Decomposed slices:** check current slice acceptance and interactions with prior accepted work without demanding deferred functionality or ignoring regressions; for combined ranges, verify end-to-end acceptance.
 - **Re-reviews:** track every prior finding by ID as `fixed`, `partially fixed`, `still open`, or `regressed`, separating new defects from consequences of unresolved ones. For recovery/interruption changes, test the real user entry/command path and side-effect boundaries, not only unit helpers. Run targeted slice checks (full suites belong at integration boundaries).
 
-Read-only for product code (no edits, commits, pushes, or PRs). Write a verdict note to the working tree only if the supplied state policy explicitly requires durable state (coordinator handles commits/pushes); otherwise report only.
+Read-only. Report findings in the session without writing files, committing, pushing or modifying PRs.
 
 ## Report format
 

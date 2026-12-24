@@ -11,7 +11,7 @@ metadata:
 
 User-initiated setup skill for per-role model routing and the `## Work` worker-round allowance. It writes only configuration the user explicitly confirms, adds no scaffold command or packaged model inventory, and keeps no persistent state.
 
-Explicit-only: run only when the user asks to configure AgenticAle (e.g., `/configure`). Never start it automatically or from inside a `work`, `review`, or `autonomous` round.
+Explicit-only: run only when the user asks to configure AgenticAle (e.g., `/configure`). Never start it automatically or from inside a `work` or `review` round.
 
 ## Safety rules
 
@@ -60,7 +60,7 @@ Follow the host discovery reference ([OpenCode](references/discovery/opencode.md
 
 ## The Work worker-round allowance (all hosts)
 
-Under a top-level `## Work` section in the selected preference file, `- worker rounds: N` (a positive integer) sets an exact cap for Work tasks (default is 24 worker rounds). It changes only the available Work worker rounds (not consultation, scope, permissions, or Autonomous Mode).
+Under a top-level `## Work` section in the selected preference file, `- worker rounds: N` (a positive integer) sets an exact cap for Work tasks (default is 24 worker rounds). It changes only the available Work worker rounds (not consultation, scope, or permissions).
 
 A Work-only allowance edit needs no model evidence and skips discovery. Apply the same Safety rules (exact path, full content or minimal diff, explicit confirmation, re-read before write, preserve routing lines). Reject invalid values with an actionable error instead of clamping or defaulting. Editing the file applies to future invocations only; it does not alter an active Work run.
 

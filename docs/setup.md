@@ -6,22 +6,25 @@ reader entry point. Live runtime behavior is tracked separately in
 [runtime compatibility](runtime-compatibility.md), and is **not tested** until
 live evidence is recorded.
 
-The package exposes three public workflows, all explicit-only skills:
+The package exposes two public workflows, all explicit-only skills:
 
 - `/work [task]` (optionally `/work --pr <task>`) for a reviewed everyday task;
 - `/review [base or criteria]` (optionally `/review --deep` and
   `/review --profile NAME`) for an independent review of the current branch's
-  net changes up to the working-tree result;
-- `/autonomous [--task | --milestone] [goal]` for a durable project in bounded
-  task or milestone sessions.
+  net changes up to the working-tree result.
+
+For long-running projects, [Autonomous](skills/autonomous/index.md) runs only
+with OpenCode. Start the standalone Node.js app from an AgenticAle checkout
+with `node autonomous/run.mjs`. None of the installation options below
+provides an Autonomous skill or command.
 
 The other three skills are supporting: `source-code-lookup` and
 `pull-request-description` are loaded by the workflows when their tasks
 arise, and `configure` is the user-invoked setup skill for model routing and
 the Work worker-round allowance (`/configure` on OpenCode). The session
 you invoke a skill in is the coordinator. On OpenCode you may optionally
-configure a coordinator model at install time: the `/work`, `/review`, and
-`/autonomous` command entries then run in the current session on the generated
+configure a coordinator model at install time. The `/work` and `/review`
+command entries then run in the current session on the generated
 `agenticale/coordinator` profile from the first turn; without it they stay
 caller-session launchers. The `/configure` command entry always stays a
 caller-session launcher. There is no `commands/` entry in the authored core.
@@ -95,8 +98,8 @@ copilot plugin uninstall agenticale
 
 ### Codex plugin (CLI, VS Code extension, and ChatGPT desktop app)
 
-The published `plugins/agenticale` package contains all six skills, including
-`agents/openai.yaml` metadata for the `work`, `review`, `autonomous`, and
+The published `plugins/agenticale` package contains all five skills, including
+`agents/openai.yaml` metadata for the `work`, `review`, and
 `configure` skills. The
 repository also contains a Codex marketplace at
 `.agents/plugins/marketplace.json`. Install it with the Codex CLI:
@@ -112,7 +115,7 @@ GitHub source. Then install with
 the same `codex plugin add` command. You can also open Plugins in the ChatGPT
 desktop app, select the AgenticAle marketplace, and install the plugin there.
 Start a new chat or session afterward. In CLI and VS Code, use `/skills` or
-mention `$work`, `$review`, or `$autonomous`; in the desktop app, open Skills
+mention `$work` or `$review`; in the desktop app, open Skills
 or mention the skill in your prompt.
 
 Refresh a Git-backed marketplace with
@@ -123,7 +126,7 @@ commands](https://learn.chatgpt.com/docs/developer-commands#codex-plugin).
 
 ### Alternative: standalone Codex skills
 
-Installs the six skill folders directly under a `.agents/skills` directory.
+Installs the five skill folders directly under a `.agents/skills` directory.
 Codex CLI, the official VS Code extension, and Codex mode in the ChatGPT
 desktop app can discover these standalone skills. The installer requires no
 native agent or plugin.
@@ -155,9 +158,8 @@ already carries the other layout's
 marker.
 
 After installation, start a new chat or session in the chosen client. In Codex
-CLI and the VS Code extension, type `$work Fix the date filtering bug`,
-`$review main`, or `$autonomous --milestone Improve the export workflow`; `/skills` also
-lists available
+CLI and the VS Code extension, type `$work Fix the date filtering bug`
+or `$review main`. The `/skills` command also lists available
 skills. In the ChatGPT desktop app's Codex mode, open Skills in the sidebar or
 mention the skill in your prompt. Use one install scope for the same machine
 unless you intentionally want separate copies: Codex may show both skills if
@@ -168,13 +170,13 @@ invocation details.
 
 ### OpenCode V2 (generated profiles)
 
-Installs the *generated* OpenCode binding: the six skills, the six base
+Installs the *generated* OpenCode binding: the five skills, the six base
 worker profiles under `agents/agenticale/` (plus the optional
 `consult-hard` worker profile and the optional primary
-`coordinator` profile when your model config lists them), and the four
+`coordinator` profile when your model config lists them), and the three
 command entries `commands/work.md`, `commands/review.md`,
-`commands/autonomous.md`, and `commands/configure.md` that expose `/work`,
-`/review`, `/autonomous`, and `/configure` in the OpenCode TUI. It copies into
+and `commands/configure.md` that expose `/work`,
+`/review`, and `/configure` in the OpenCode TUI. It copies into
 the OpenCode configuration directory and does not link to the repository
 source. The default target is
 `$XDG_CONFIG_HOME/opencode` when set, otherwise `~/.config/opencode`.
@@ -276,14 +278,8 @@ node scripts/install.mjs
 With no model selection the installer uses the packaged default model config
 (`adapters/opencode/models.json`); pass `--no-model` to make every role
 inherit the session model instead. This installer is copy-only: it no longer
-offers a link mode. On install it migrates older copy installs (state schema
-1-4), older link installs (schema 1-4), and older generated installs
-(schema 5-6, including the pre-rename `deep-review` profile) to the current
-generated copy layout (state `.autonomous-mode-install.json`, schema 7, a
-48-file inventory under `--no-model` and a 50-file inventory with the
-packaged default, which lists seven worker roles and the coordinator). A pre-configure schema-7 state (five skills, three command
-entries) validates and gains the configure skill and command entry on the
-next install. The manifest is also the workflow's read-only evidence
+offers a link mode. The ownership manifest (`.agenticale-install.json`)
+is also the workflow's read-only evidence
 for configured-route intent: its current inventory distinguishes an optional
 route omitted at install time from a configured profile that later went
 missing, even when a preserved modified file is left behind (see the
@@ -297,12 +293,12 @@ two installs were meant to be a single one.
 
 ### Qwen Code (flat agent profiles)
 
-Installs the *generated* Qwen Code binding: the six skills, plus the flat
+Installs the *generated* Qwen Code binding: the five skills, plus the flat
 `agents/agenticale-<role>.md` worker profiles — the six base roles, the
 optional `consult-hard` role, and a flat
 `agents/agenticale-coordinator.md` agent file when your model config assigns
 a Qwen-direct `coordinator` value. Qwen Code exposes the installed skills as
-the slash commands `/work`, `/review`, `/autonomous`, and `/configure`
+the slash commands `/work`, `/review`, and `/configure`
 directly, so no separate command entries are installed.
 
 From a clone or your current checkout, run the installer from the repository
@@ -320,7 +316,7 @@ project-scoped install). With neither `--models` nor `--no-model`, the
 packaged Qwen Code install default (`adapters/qwen-code/models.json`) is
 used. The install owns only the `agenticale-*` agent files and the AgenticAle
 skill files: other agents, skills, or settings in the directory are never
-touched, and the install state (`.autonomous-mode-install.json`, Qwen
+touched, and the install state (`.agenticale-install.json`, Qwen
 package) is the workflow's read-only evidence for configured-route intent.
 `qwen-uninstall` removes only owned, unmodified files; a modified owned file
 is preserved and reported.
@@ -431,8 +427,7 @@ the per-role model intent.
 
 ### OpenCode permissions
 
-See the [OpenCode permissions guidance](guides/troubleshooting.md#opencode-permissions) and the
-[detailed Autonomous guide](https://github.com/alefranz/AgenticAle/blob/main/docs/autonomous.md#permissions-for-unattended-runs).
+See the [OpenCode permissions guidance](guides/troubleshooting.md#opencode-permissions).
 
 ## Source lookup configuration
 

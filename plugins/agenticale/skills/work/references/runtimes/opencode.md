@@ -2,7 +2,7 @@
 
 ## Invocation surface
 
-The installer ships four OpenCode command entries (`commands/work.md`, `review.md`, `autonomous.md`, `configure.md`), each loading its skill by exact ID and passing `$ARGUMENTS` (OpenCode does not interpret `slash`). When a `coordinator` model is configured, workflow commands bind `agent: agenticale/coordinator` (`subagent: false`) to run in the caller session on that model; `configure` sets `bindCoordinator: false` and stays a plain caller-session launcher. The installer never modifies `default_agent` or `opencode.jsonc`.
+The installer ships three OpenCode command entries (`commands/work.md`, `review.md`, `configure.md`), each loading its skill by exact ID and passing `$ARGUMENTS` (OpenCode does not interpret `slash`). When a `coordinator` model is configured, workflow commands bind `agent: agenticale/coordinator` (`subagent: false`) to run in the caller session on that model; `configure` sets `bindCoordinator: false` and stays a plain caller-session launcher. The installer never modifies `default_agent` or `opencode.jsonc`.
 
 ## Child dispatch and role profiles
 
@@ -20,13 +20,13 @@ Configured optional profiles with missing/unreadable files block only that role 
 
 ## Establishing configured-route intent from install evidence
 
-Available profile files alone cannot distinguish an omitted optional route from a deleted configured one, or from a `preserve-modified` leftover kept during an omitting reinstall. Establish configured-route intent from the installer's ownership manifest (`.autonomous-mode-install.json`) at the effective install root:
+Available profile files alone cannot distinguish an omitted optional route from a deleted configured one, or from a `preserve-modified` leftover kept during an omitting reinstall. Establish configured-route intent from the installer's ownership manifest (`.agenticale-install.json`) at the effective install root:
 
-- **Effective install root:** anchored install-relative to `<root>/skills/work/references/runtimes/opencode.md` (`<root>/.autonomous-mode-install.json` and `<root>/agents/agenticale/`). Project `.opencode/agents/` takes precedence over global (`$XDG_CONFIG_HOME/opencode` or `~/.config/opencode`). Never borrow a manifest from another root; if another scope defines `agenticale/*` or the effective root lacks a matching manifest, intent is unestablished.
+- **Effective install root:** anchored install-relative to `<root>/skills/work/references/runtimes/opencode.md` (`<root>/.agenticale-install.json` and `<root>/agents/agenticale/`). Project `.opencode/agents/` takes precedence over global (`$XDG_CONFIG_HOME/opencode` or `~/.config/opencode`). Never borrow a manifest from another root; if another scope defines `agenticale/*` or the effective root lacks a matching manifest, intent is unestablished.
 - **Read-only, once at activation:** inspect the manifest only when a needed optional route must be checked, whether its profile is missing, unreadable, or present; keep the result fixed for the activation and never write the manifest or resolve models from it.
 - **Entry presence in `entries`:**
   - `agents/agenticale/consult-hard.md` present → configured (a missing/unreadable profile blocks that role; never substitute the base route).
-  - Entry absent from a valid current (schema 7) state (or legacy schemas 1–6) → omitted, so base-route fallback applies even when a preserved leftover profile file still exists — the leftover is never dispatched and never automatically assigned.
+  - Entry absent from a valid current (schema 7) state → omitted, so base-route fallback applies even when a preserved leftover profile file still exists — the leftover is never dispatched and never automatically assigned.
   - Manifest absent, invalid JSON, failing validation, or ambiguous ownership → intent unestablished: fail conservatively (do not dispatch the optional route even if present, and do not claim omission fallback; unrelated base roles continue normally).
 
 ## Refresh procedure and overrides

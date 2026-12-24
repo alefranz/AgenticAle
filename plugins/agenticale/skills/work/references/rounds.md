@@ -1,6 +1,6 @@
 # Shared round contract
 
-Both `work` and `autonomous` use this contract. The invoking workflow supplies state storage, user interaction rules, Git policy, and budget limits; never infer durable files or Git rights from a role name.
+Follow the invoking Work task's scope, interaction and delivery rules throughout every round. Never infer Git rights from a role name.
 
 ## Bundled skill use
 
@@ -18,8 +18,8 @@ Give each fresh child everything needed for one bounded round without sending th
 - Relevant file paths, facts, and useful failed approaches.
 - `source-code-lookup` trigger above so the child loads it if external code becomes relevant.
 - Starting state with content evidence and exact commit/diff scope, naming any pre-existing changes to preserve.
-- Git policy and authorization; state policy (session = report only, no operational files; autonomous = specified snapshot/handoff rules).
-- Remaining worker-round allowance (in `work`; omitted in `autonomous`).
+- Git policy and authorization, including any tighter invocation limits. Keep operational state in session and report only.
+- Remaining worker-round allowance.
 - Verification commands, prior blocking findings by ID (for re-review/fix), and the expected report format.
 
 For reviews, include original acceptance criteria and label worker claims as unverified.
@@ -34,7 +34,7 @@ Keep the original goal and overall acceptance criteria stable. Define only the u
 
 After every substantive child result, checkpoint before the next dispatch: what is verified vs. unverified, whether assumptions or scope changed, whether a local fix suffices or the plan needs adjustment, and remaining budget.
 
-Before each substantive dispatch (including the first), give the user a short 1–3 sentence plain-language **progress narration**: what was learned, what comes next, and why. Avoid stock labels ("Checkpoint", "Dispatching"), internal chain-of-thought, or reciting routine dispatch logs. Distinguish child claims from verified evidence, and omit model IDs unless diagnosing a limitation or asked. Skip duplicate narration when the result ends the task.
+For interactive invocations, before each substantive dispatch (including the first), give the user a short 1–3 sentence plain-language **progress narration**: what was learned, what comes next, and why. Avoid stock labels ("Checkpoint", "Dispatching"), internal chain-of-thought, or reciting routine dispatch logs. Distinguish child claims from verified evidence, and omit model IDs unless diagnosing a limitation or asked. Skip duplicate narration when the result ends the task.
 
 Every incomplete stop (exhausted budget, stall, oscillation, quota exhaustion, unresolved blocker, or blocked delivery) must include a self-contained, copyable **continuation prompt**: outcome and blockers with evidence, actual repo/branch/commit/working-tree state and what to preserve, next recommended action, remaining checks/review, and exact delivery target and Git permissions. A fresh session must re-inspect the checkout rather than trusting the prompt blindly.
 
@@ -49,15 +49,15 @@ End an unproductive child round after two failed hypotheses or a repeated failur
 
 ## Budgets and loop continuation
 
-- **Single clean worker allowance (`work`) vs. session/remediation caps (`autonomous`):** `work` uses a default **24 worker rounds** per task (explicit invocation cap or preference overrides it; `explore`, `implement`, `implement-hard` consume the allowance while `review`, `review-deep`, and `consult` do not; replanning or decomposition never resets consumed counts). `autonomous` omits cross-run worker-round counters and instead bounds work via per-task/acceptance remediation caps and fresh-session handoffs (see `skills/autonomous/SKILL.md`).
+- **Worker allowance:** use the [Work budget](../SKILL.md#budgets-stops-and-quota-exhaustion). Reviews consume no worker rounds. Replanning and decomposition never reset consumed counts.
 - **Justified reviews only:** every `review` or `review-deep` round must be justified by changed diff evidence, a required slice or progressive acceptance review, interrupted-review recovery, or an explicit user request — never a review-only loop over unchanged code.
 - **Continue productive remediation loops within workflow caps:** never stop an implement → verify → re-review loop prematurely before reaching the workflow's cap/allowance while each cycle is closing genuine defects (closing prior blocking findings, turning failing checks green, or settling concrete blockers).
-- **Periodic reassessment (every 4 worker rounds in `work`, or sooner on clear stall/oscillation):** instead of stopping on fixed review counts or burning budget on a failing approach, pause at every 4th worker round on the same task/slice in `work` (and sooner in either workflow if 2 consecutive cycles make no verified progress, hit the same blocker, or flip-flop between findings across 2 cycles) to evaluate without asking the user unless stuck:
+- **Periodic reassessment (every 4 worker rounds, or sooner on clear stall/oscillation):** instead of stopping on fixed review counts or burning budget on a failing approach, pause at every 4th worker round on the same task/slice (and sooner if 2 consecutive cycles make no verified progress, hit the same blocker, or flip-flop between findings across 2 cycles) to evaluate without asking the user unless stuck:
   1. **Progress:** are we genuinely converging, or stalling, oscillating, or seeing **reviewer style drift** (all functional/correctness checks pass and no genuine defect remains, yet reviews keep opening purely stylistic or wording blockers)?
   2. **Complexity & routing:** reassess the remaining work and any capability evidence against the shared [Routing policy](#routing-policy).
   3. **Strategy & consultation:** when the same root-cause invariant or design flaw repeats, change strategy (replan, re-slice, or run a bounded read-only `consult` / `consult-hard` within the consultation allowance) instead of applying another local patch.
-  4. **Settlement or stop:** settle pure style/wording drift once functional checks pass by classifying purely stylistic items as non-blocking nits (confirm once with the user in `work` if ambiguous; in `autonomous`, optionally `consult` once first, then close accepted with documented nits/residuals). Stop incomplete and escalate to the user only when reassessment (and any warranted `consult`) cannot restore forward progress or on repeated unrecovered child interruption.
-- **Budget exhaustion & incomplete safety stops:** when worker allowance hits 0, dispatch no further worker rounds, still run any pending required slice or acceptance review of the last allowed worker, and if work or blocking findings remain, stop incomplete with a continuation prompt and offer either a simple `+N` additional rounds or stopping. Any limit, stall, oscillation, or unresolved-blocker stop is always an incomplete stop, never a successful completion.
+  4. **Settlement or stop:** settle pure style/wording drift once functional checks pass by classifying purely stylistic items as non-blocking nits and documenting them. If ambiguous, follow the invocation’s decision rules. Stop incomplete and report the blocker only when reassessment (and any warranted `consult`) cannot restore forward progress or on repeated unrecovered child interruption.
+- **Budget exhaustion & incomplete safety stops:** when worker allowance hits 0, dispatch no further worker rounds, still run any pending required slice or acceptance review of the last allowed worker, and if work or blocking findings remain, stop incomplete with a continuation prompt and, when interactive, offer either a simple `+N` additional rounds or stopping. Any limit, stall, oscillation, or unresolved-blocker stop is always an incomplete stop, never a successful completion.
 
 ## Routing policy
 
@@ -90,4 +90,4 @@ Review correctness, regressions, acceptance checks, scope, conventions, and Git/
     - Tier 2 (`review-deep`) already required during implementation → acceptance review stays at **Tier 2 (`review-deep`)** (no escalation beyond the highest configured tier).
   - **Reuse when already satisfied:** reuse only a passing prior independent review that covers the complete unchanged deliverable at the required acceptance tier. It must not have been invalidated by any later product change. A complete passing independent review may be reused, so acceptance normally runs once per PR or final delivery; any later product edit, including a mechanical remediation, invalidates that coverage.
   - **Acceptance loop-back:** all acceptance findings return through the same implementation routing: mechanical, routine, or straightforward findings to `implement`; complex remediation to `implement-hard`. Use consultation first when the approach is unclear; when the design fundamentally failed, settle a new direction and freshly reimplement the affected scope. A coordinator may close an iterative mechanical finding with its deterministic check. After an initial full-deliverable acceptance pass finds blocking issues and remediation lands, follow-up acceptance runs as a **scoped confirmation pass** at the acceptance tier verifying only: (1) each cited blocking finding by ID is resolved, (2) targeted regression checks on the remediation diff and touched invariants, and (3) deterministic acceptance checks still pass — without reopening unchanged areas or launching fresh adversarial sweeps over historical notes (unless a fundamental redesign replaced the approach). Preserve the acceptance high-water tier and raise it if new evidence reveals greater risk, including findings discovered during acceptance; never downgrade it because a remediation patch is small.
-- **Closure:** delivery still requires the coordinator to verify the final diff/checks and satisfy the invoking workflow's Git/persistence rules.
+- **Closure:** delivery still requires the coordinator to verify the final diff/checks and satisfy the invocation's Git and delivery rules.

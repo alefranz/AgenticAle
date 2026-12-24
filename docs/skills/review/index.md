@@ -7,7 +7,7 @@ branch review — the commits your branch has advanced past the base. Invoke it
 when you want a fresh reviewer to inspect the result and return findings —
 without implementing, fixing, or publishing anything.
 
-Review runs the same shared review contract that Work and Autonomous use,
+Review follows the same review contract as Work,
 on a recorded comparison instead of a completed worker slice: no worker
 report, accepted-slice history, or implementation history is needed, and the
 reviewer inspects the comparison and verifies its evidence itself.

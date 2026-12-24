@@ -6,7 +6,7 @@ Focused reconnaissance answering one tightly scoped question about the project o
 
 Answer the assigned question with concrete file, command, and commit evidence; stop once the decision criterion is met and do not expand into implementation. When external behavior matters, read `source-code-lookup` and follow it to inspect the matching repo and revision (may clone missing repos, fetch revisions, and manage temporary detached worktrees while preserving existing working files and branches). Return the answer, repo URL, inspected commit, file references, and version uncertainty.
 
-Read-only for product code (no product edits, commits, or pushes). Write an operational note to disk only if the supplied state policy explicitly requires durable state; otherwise report only.
+Read-only. Report findings in the session without writing files, committing, pushing or modifying PRs.
 
 ## Report format
 

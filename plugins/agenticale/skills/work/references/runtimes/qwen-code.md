@@ -2,7 +2,7 @@
 
 ## Invocation surface and child dispatch
 
-Qwen Code natively exposes each skill's `slash` field (`/work`, `/review`, `/autonomous`, `/configure`); no separate command files are shipped. Qwen Code has no session-primary agent switch, so the workflow runs in the caller session.
+Qwen Code natively exposes each skill's `slash` field (`/work`, `/review`, `/configure`); no separate command files are shipped. Qwen Code has no session-primary agent switch, so the workflow runs in the caller session.
 
 Qwen Code 0.28.6's Agent tool has no per-call model parameter by default (`model` only selects `agents.modelGrades` for unpinned direct agents). Child models (and Codex effort) are baked into flat `.qwen/agents/agenticale-<role>.md` (or `~/.qwen/agents/`) files at install time, dispatched via `subagent_type: "agenticale-<role>"`:
 
@@ -17,13 +17,13 @@ Qwen Code 0.28.6's Agent tool has no per-call model parameter by default (`model
 
 ## Establishing configured-route intent & coordinator adoption
 
-Establish optional-route intent read-only once at activation from `<root>/.autonomous-mode-install.json` at the effective agent root (project `.qwen/` or `~/.qwen/`; never borrow across roots or resolve models from it). A valid `qwen-code-autonomous-mode` manifest is required:
+Establish optional-route intent read-only once at activation from `<root>/.agenticale-install.json` at the effective agent root (project `.qwen/` or `~/.qwen/`; never borrow across roots or resolve models from it). A valid `qwen-code-agenticale` manifest is required:
 
 - Entry present (`agents/agenticale-consult-hard.md`) → configured (missing/unreadable blocks only that role).
 - Entry absent in valid current state → omitted (base-route fallback applies even with a leftover file; leftover never dispatches).
 - Absent/invalid/ambiguous or foreign-package manifest → intent unestablished; fail conservatively without dispatching the optional route or claiming omission fallback.
 
-**Coordinator adoption:** when `agents/agenticale-coordinator.md` is owned in a valid `qwen-code-autonomous-mode` manifest, read it read-only once at activation and adopt its posture body for the caller session (never dispatch it as a child or edit `settings.json`; users change session models via `/model <id>`).
+**Coordinator adoption:** when `agents/agenticale-coordinator.md` is owned in a valid `qwen-code-agenticale` manifest, read it read-only once at activation and adopt its posture body for the caller session (never dispatch it as a child or edit `settings.json`; users change session models via `/model <id>`).
 
 ## Refresh, effective settings, and limitations
 

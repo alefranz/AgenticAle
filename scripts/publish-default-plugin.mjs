@@ -57,7 +57,7 @@ function openaiMarketplaceManifest() {
     name: "agenticale",
     owner: { name: "Ale Franz" },
     metadata: {
-      description: "AgenticAle workflows for reviewed coding tasks and autonomous projects.",
+      description: "AgenticAle workflows for reviewed coding tasks.",
       version: pluginManifest.version,
     },
     plugins: [{
@@ -71,7 +71,7 @@ function openaiMarketplaceManifest() {
       license: pluginManifest.license,
       keywords: pluginManifest.keywords,
       category: "development",
-      tags: ["autonomous", "coding", "review"],
+      tags: ["coding", "review"],
       policy: {
         installation: "INSTALLED_BY_DEFAULT",
         authentication: "ON_USE",
@@ -86,7 +86,7 @@ function marketplaceManifest() {
     name: "agenticale",
     owner: { name: "Ale Franz" },
     metadata: {
-      description: "AgenticAle workflows for reviewed coding tasks and autonomous projects.",
+      description: "AgenticAle workflows for reviewed coding tasks.",
       version: pluginManifest.version,
     },
     plugins: [{
@@ -100,7 +100,7 @@ function marketplaceManifest() {
       license: pluginManifest.license,
       keywords: pluginManifest.keywords,
       category: "development",
-      tags: ["autonomous", "coding", "review"],
+      tags: ["coding", "review"],
       strict: true,
     }],
   };

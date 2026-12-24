@@ -2,7 +2,7 @@
 
 `pull-request-description` prepares or revises a pull request body that
 explains the change, reviewer-relevant context, risks, and meaningful
-validation. Work and Autonomous load it when a task includes PR writing. You
+validation. Work loads it when a task includes PR writing. You
 can also ask an assistant to draft or revise a PR body directly; implementation
 does not have to be part of that request. The skill does not open or publish a
 pull request by itself.
@@ -11,7 +11,6 @@ Examples:
 
 - `/work --pr Add CSV export to the report table`
 - `/work Open a PR for this branch and explain the migration tradeoffs`
-- `/autonomous Prepare a PR description after the approved project changes`
 - `Draft a pull request description for the change summary and checks below`
 
 The slash form is conceptual; use the invocation supported by your client in

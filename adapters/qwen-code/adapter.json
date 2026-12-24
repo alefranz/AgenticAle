@@ -107,7 +107,6 @@
     "outputSkillsRoot": "skills",
     "skills": [
       { "name": "work", "source": "skills/work" },
-      { "name": "autonomous", "source": "skills/autonomous" },
       { "name": "review", "source": "skills/review" },
       { "name": "configure", "source": "skills/configure" },
       { "name": "pull-request-description", "source": "skills/pull-request-description", "kind": "support" },

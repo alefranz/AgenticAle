@@ -4,7 +4,7 @@ Read this reference only when splitting a bounded task into multiple sequential 
 
 ## Running slices sequentially
 
-Keep a compact ordered outline in the workflow's existing state (session context in `work`; `BACKLOG.md`/snapshot in `autonomous`) — accepted outcomes with evidence, current slice, tentative next slices, and assumptions to watch. Do not create a second planning system.
+Keep a compact ordered outline in the session — accepted outcomes with evidence, current slice, tentative next slices, and assumptions to watch. Do not create a second planning system.
 
 1. **Assign one slice at a time.** Detail only the current slice: observable outcome, boundary check, starting boundary/diff evidence (so review isolates the slice delta even on dirty files), and explicit exclusions. Never leave a regression for "the next step." If a worker hits a bad boundary, it returns evidence and a proposed next action instead of expanding scope.
 2. **Gate before advancing.** Verify and close the slice's gate (review or deterministic check for clearly mechanical changes) before starting the next slice. Do not demand deferred functionality at an early boundary, and do not ignore regressions.

@@ -14,7 +14,13 @@ Complete the user's task with focused, fresh subagents. The coordinator owns sco
 
 ## Entry and arguments
 
-Consume the invoking user's text directly (never treat a placeholder arguments token as input). Leading options combine in any order; remaining text is the task:
+When a coordinator explicitly instructs Work to run one bounded task unattended, the following rules override interactive and delivery defaults throughout this skill and its references:
+
+- Handle only the supplied task and acceptance criteria. Never infer missing scope from session history or the checkout, or select another task. Keep state in session. Allow scoped working-tree edits only, with no Git writes or PR actions by Work or its children. Pass these limits to every child.
+- Apply the normal Work budget, review gates and stop rules to this invocation. Keep progress in session. Never ask questions or wait for input. If the task is missing or a decision requires user input, stop incomplete and report the blocker.
+- On every exit return exactly one JSON object in the caller's requested format, without fences or surrounding prose. Include completion status, changes, verification and review evidence, remaining budget and blockers, with continuation details for incomplete stops. Keep child reports internal.
+
+For interactive invocations, consume the invoking user's text directly (never treat a placeholder arguments token as input). Leading options combine in any order; remaining text is the task:
 
 - **`--pr` / `--pr=<PR-URL>`** (or unambiguous request to commit and push updates to a PR): selects PR delivery — read [pr-delivery.md](references/pr-delivery.md) before implementation. Bare `--pr` never consumes task text as a URL; `--pr=<PR-URL>` targets that exact PR. Mentioning a PR or asking to address PR feedback alone does not authorize publishing.
 - **`--stats`**: include the binding's session usage summary verbatim at the end of the final report (does not affect scope, budget, or permissions).
@@ -22,7 +28,7 @@ Consume the invoking user's text directly (never treat a placeholder arguments t
 - **`--outcome`**: explicit opt-in for measurable optimization tasks — read [outcome-evaluation.md](references/outcome-evaluation.md) before implementation. Never enter on inference without `--outcome`.
 - **Initial deep review (explicit natural-language request only):** e.g., "First perform a deep review of the current branch changes" selects [review-deep](references/tasks/review-deep.md) as the first round over merge-base..working-tree (or the user-named range) before any implementation. Clean results manufacture no work; honor explicit conditional delivery instructions as written.
 
-With empty arguments, select the task using the precedence below (ask if ambiguous; never implicitly resume an autonomous handoff). Empty invocation with `--pr` authorizes PR delivery for the selected existing work. Investigation-only requests stay investigation-only.
+With empty arguments, select the task using the precedence below (ask if ambiguous). Empty invocation with `--pr` authorizes PR delivery for the selected existing work. Investigation-only requests stay investigation-only.
 
 ## Start from the requested outcome
 

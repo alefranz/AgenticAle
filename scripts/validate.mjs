@@ -32,11 +32,11 @@ const taskContracts = [
 
 const profileNames = ["consult", "consult-hard", "explore", "implement", "implement-hard", "review", "review-deep"];
 const optionalProfileNames = new Set(["consult-hard"]);
-const skillNames = ["work", "review", "autonomous", "pull-request-description", "source-code-lookup", "configure"];
-const retiredSkillNames = ["work-mode", "autonomous-mode"];
-// The four adapter-owned OpenCode command templates (thin launchers for the
+const skillNames = ["work", "review", "pull-request-description", "source-code-lookup", "configure"];
+const retiredSkillNames = ["work-mode"];
+// The three adapter-owned OpenCode command templates (thin launchers for the
 // explicit-only skills; OpenCode does not interpret the skills' `slash` field).
-const commandNames = ["autonomous", "configure", "review", "work"];
+const commandNames = ["configure", "review", "work"];
 
 // OpenCode's hard host limit: skill loads and whole-file reads truncate at
 // 50 KiB (51,200 bytes), cut at line boundaries. The committed plugin is
@@ -66,12 +66,6 @@ const requiredPaths = [
   "skills/work/scripts/session-stats.mjs",
   "skills/review/SKILL.md",
   "skills/review/agents/openai.yaml",
-  "skills/autonomous/SKILL.md",
-  "skills/autonomous/agents/openai.yaml",
-  "skills/autonomous/references/escalation.md",
-  "skills/autonomous/references/persistence.md",
-  "skills/autonomous/references/recovery.md",
-  "skills/autonomous/scripts/opencode-loop.mjs",
   "skills/pull-request-description/SKILL.md",
   "skills/source-code-lookup/SKILL.md",
   "skills/configure/SKILL.md",
@@ -86,7 +80,6 @@ const requiredPaths = [
   "adapters/opencode/adapter.json",
   "adapters/opencode/coordinator.md",
   "adapters/opencode/README.md",
-  "adapters/opencode/commands/autonomous.md",
   "adapters/opencode/commands/configure.md",
   "adapters/opencode/commands/review.md",
   "adapters/opencode/commands/work.md",
@@ -101,9 +94,7 @@ const requiredPaths = [
 // The RETIRED layout that must be gone from the authored source tree.
 const retiredPaths = [
   "commands",
-  "agents/autonomous",
   "skills/work-mode",
-  "skills/autonomous-mode",
   "plugins/agenticale/com.github.copilot",
 ];
 
@@ -246,29 +237,6 @@ function validateSkillWork() {
   }
   if (!body.includes("references/tasks/")) {
     fail(path, "body must reference references/tasks/", "keep the task-contract routing reference");
-  }
-}
-
-function validateSkillAutonomous() {
-  const path = "skills/autonomous/SKILL.md";
-  const { fields, metadata, body } = parseFrontmatter(path, readText(path));
-  requireExactKeys(path, fields, ["name", "description", "slash", "disable-model-invocation", "metadata"]);
-  if (fields.has("version")) fail(path, "must not declare a version key", "remove the version key");
-  if (fields.get("name") !== "autonomous") fail(path, "name must be 'autonomous'", "set name: autonomous");
-  if (!fields.get("description")) fail(path, "description must not be empty", "add the skill routing description");
-  if (fields.get("slash") !== "true") fail(path, "slash must be true", "set slash: true");
-  if (fields.get("disable-model-invocation") !== "true") {
-    fail(path, "disable-model-invocation must be true (explicit-only)", "set disable-model-invocation: true");
-  }
-  requireMetadataFlags(path, metadata);
-  if (!body.includes("](../work/references/rounds.md)")) {
-    fail(path, "body must link the shared round contract ../work/references/rounds.md", "link the shared round contract");
-  }
-  if (!body.includes("Asking the user (anti-ask gate)")) {
-    fail(path, "body must keep the anti-ask gate section", "restore the Asking the user (anti-ask gate) heading");
-  }
-  if (!body.includes("--task") || !body.includes("--milestone") || !body.includes("STOP_REASON")) {
-    fail(path, "body must document --task, --milestone, and STOP_REASON handoff contract", "restore --task, --milestone, and STOP_REASON documentation");
   }
 }
 
@@ -675,18 +643,17 @@ function validateQwenCodeAdapter() {
     fail(path, "adapter must include a skillDiscovery entry", "add the skillDiscovery entry");
   } else {
     if (skillDiscovery.outputSkillsRoot !== "skills") fail(skillDiscoveryPath, "skillDiscovery outputSkillsRoot must be 'skills'", "restore outputSkillsRoot: skills");
-    // The build copies its own fixed six-skill list, so the declared inventory
+    // The build copies its own fixed five-skill list, so the declared inventory
     // must match it exactly, kind flags and all.
     const expectedSkills = [
       { name: "work", source: "skills/work" },
-      { name: "autonomous", source: "skills/autonomous" },
       { name: "review", source: "skills/review" },
       { name: "configure", source: "skills/configure" },
       { name: "pull-request-description", source: "skills/pull-request-description", kind: "support" },
       { name: "source-code-lookup", source: "skills/source-code-lookup", kind: "support" },
     ];
     if (JSON.stringify(skillDiscovery.skills) !== JSON.stringify(expectedSkills)) {
-      fail(skillDiscoveryPath, "skillDiscovery must list exactly the six skills the build copies (work, autonomous, review, configure, and the two support skills with kind: support)", "restore the exact six skill entries");
+      fail(skillDiscoveryPath, "skillDiscovery must list exactly the five skills the build copies (work, review, configure, and the two support skills with kind: support)", "restore the exact five skill entries");
     }
   }
   const adapterText = readText(path);
@@ -784,7 +751,7 @@ function validateBundleSurface() {
       fail(path, "required source-of-truth file is missing", "restore it from the skills-first layout");
     }
   }
-  for (const policy of ["skills/work/agents/openai.yaml", "skills/review/agents/openai.yaml", "skills/autonomous/agents/openai.yaml", "skills/configure/agents/openai.yaml"]) {
+  for (const policy of ["skills/work/agents/openai.yaml", "skills/review/agents/openai.yaml", "skills/configure/agents/openai.yaml"]) {
     if (existsSync(join(repositoryRoot, policy))) validateOpenaiPolicy(policy);
   }
   for (const path of retiredPaths) {
@@ -804,7 +771,7 @@ function validateBundleSurface() {
   }
 
   // Positive check on the committed shared package: it should contain plugin.json
-  // and the six skills, and none of the retired paths.
+  // and the five skills, and none of the retired paths.
   const packageRoot = "plugins/agenticale";
   if (existsSync(join(repositoryRoot, packageRoot))) {
     if (!existsSync(join(repositoryRoot, packageRoot, "plugin.json"))) {
@@ -815,7 +782,7 @@ function validateBundleSurface() {
         fail(`${packageRoot}/skills/${name}/SKILL.md`, "committed package is missing a public skill", "restore the generated skill");
       }
     }
-    for (const name of ["work", "review", "autonomous"]) {
+    for (const name of ["work", "review"]) {
       const generated = join(packageRoot, "skills", name, "SKILL.md");
       if (!existsSync(join(repositoryRoot, generated))) continue;
       const { fields } = parseFrontmatter(generated, readText(generated));
@@ -839,7 +806,6 @@ function validateBundleSurface() {
     // it is rendered into the agent profiles at build/install time).
     for (const extra of [
       "skills/work/scripts/session-stats.mjs",
-      "skills/autonomous/scripts/opencode-loop.mjs",
       "skills/configure/references/preferences.example.md",
     ]) {
       if (!existsSync(join(repositoryRoot, packageRoot, extra))) {
@@ -1336,7 +1302,6 @@ validateEndpointDetectorContract();
 validateBundleSurface();
 validateSkillWork();
 validateSkillReview();
-validateSkillAutonomous();
 validateSkillSourceLookup();
 validateSkillPullRequest();
 validateSkillConfigure();

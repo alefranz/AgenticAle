@@ -6,7 +6,7 @@ exposes, proposes the exact configuration content with you, and writes only
 after you confirm the exact target path and content. It is explicit-only: it
 runs when you ask to configure AgenticAle — on OpenCode through `/configure`,
 on the other hosts through your client's explicit skill invocation — and never
-starts on its own or inside a `work`, `review`, or `autonomous` round.
+starts on its own or inside a `work` or `review` round.
 
 Examples:
 

@@ -11,7 +11,7 @@ not invoke its workflow.
 | --- | --- |
 | Everyday task workflow | `skills/work/SKILL.md` |
 | Standalone branch review | `skills/review/SKILL.md` |
-| Durable autonomous workflow | `skills/autonomous/SKILL.md` |
+| Standalone OpenCode app (checkout only) | `autonomous/run.mjs` |
 | Shared rounds, task packets, review and fix rules | `skills/work/references/rounds.md` |
 | Specialist behavior | `skills/work/references/tasks/*.md` |
 | Supporting capabilities | `skills/source-code-lookup/SKILL.md`, `skills/pull-request-description/SKILL.md`, `skills/configure/SKILL.md` (with `references/discovery/`), `examples/preferences.example.md` |
@@ -31,7 +31,8 @@ source. Do not search duplicate copies to understand core behavior.
 ## Keep discovery focused
 
 - Start searches in the relevant `skills/<name>/` directory. Follow shared
-  references only as needed; `autonomous` shares resources from `work`.
+  references only as needed. Keep the OpenCode app outside every skill and
+  command distribution. Its public guide is `docs/skills/autonomous/index.md`.
 - Read the relevant sections of `docs/architecture.md` for context. Setup,
   compatibility matrices, historical plans, reviews, and development handoffs
   are task-specific context, not required reading for every skill improvement.

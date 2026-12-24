@@ -10,7 +10,7 @@ metadata:
 
 # Standalone branch review
 
-Give the current branch's net changes an independent review against a local base using one fresh reviewer. This skill only reviews — it never implements, fixes, commits, or publishes, and does not activate `work` or `autonomous`.
+Give the current branch's net changes an independent review against a local base using one fresh reviewer. This skill only reviews — it never implements, fixes, commits, or publishes, and does not activate `work`.
 
 ## Entry and arguments
 
