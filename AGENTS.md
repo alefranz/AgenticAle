@@ -53,9 +53,15 @@ and whole-file reads at 50 KiB — and the installed skill file (entry plus
 appended preference fragment) stays under that band; `scripts/validate.mjs`
 enforces the budget and the skills' link and anchor integrity.
 
-Backward compatibility (such as legacy state layouts, deprecated config formats,
-or retired paths) does not need to be preserved in this project unless
-explicitly requested.
+## Prefer one current design
+
+Backward compatibility and migration are project-wide non-goals unless
+explicitly requested. Choose the simplest design that meets current needs,
+even when it breaks previous behavior. When replacing a workflow, state layout,
+config format, or path, remove the superseded code and update its callers,
+tests, and documentation together. Avoid compatibility flags, aliases,
+fallbacks, dual readers, and migration scripts kept solely for older versions.
+During review, ask what current use case requires each retained alternative.
 
 ## Public and repository-only documentation
 
