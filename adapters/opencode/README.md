@@ -6,7 +6,7 @@ OpenCode output under `dist/opencode/`.
 
 ## 1. What the OpenCode binding is, and why it is the only mandatory shim
 
-The skills-first core (`skills/work` and `skills/autonomous`) is authored
+The skills-first core (`skills/work` and `skills/review`) is authored
 runtime-neutral: the neutral task contracts under
 `skills/work/references/tasks/<role>.md` carry only the role's instructions and
 nothing host-specific. On Copilot and Codex the runtime can select a model at
@@ -42,13 +42,12 @@ From this adapter plus the flat model config, the build emits:
   `mode: primary` agent with the normal ability to dispatch children (no
   `subagent` denial, no step ceiling) and the adapter-owned workflow-neutral
   body `adapters/opencode/coordinator.md`.
-- `dist/opencode/skills/` — the six public skills copied with their discovery
+- `dist/opencode/skills/` — the five public skills copied with their discovery
   metadata (see §6).
-- `dist/opencode/commands/work.md`, `dist/opencode/commands/review.md`,
-  `dist/opencode/commands/autonomous.md`, and
-  `dist/opencode/commands/configure.md` — the four OpenCode command entries
+- `dist/opencode/commands/work.md`, `dist/opencode/commands/review.md`, and
+  `dist/opencode/commands/configure.md` — the three OpenCode command entries
   copied from `adapters/opencode/commands/` (see §7). They are what make
-  `/work`, `/review`, `/autonomous`, and `/configure` available in the OpenCode
+  `/work`, `/review`, and `/configure` available in the OpenCode
   TUI; OpenCode does not interpret the skills' `slash` field.
 
 The build renders exactly the worker profiles named in `adapter.json` and
@@ -57,7 +56,7 @@ profile per role; optional `consult-hard` renders only when the config lists it.
 `implement` and `implement-hard` are separate profiles that
 render the same implementation task contract with different dispatch context;
 `consult` and `consult-hard` likewise share the consult contract. The
-coordinator is the session that runs the `work`, `review`, or `autonomous`
+coordinator is the session that runs the `work` or `review`
 skill; it becomes a profile only when explicitly configured, and it is never a
 `mode: subagent` worker.
 
@@ -142,12 +141,12 @@ apply the metadata:
 
 - `outputSkillsRoot`: `skills` — i.e. the skills land under
   `dist/opencode/skills/`.
-- Four explicit-only skills, `work`, `review`, `autonomous`, and `configure`,
+- Three explicit-only skills, `work`, `review`, and `configure`,
   each copied from its `skills/<name>` source with frontmatter:
   - `slash: true` — a portability field for the runtimes that expose skills as
     direct slash invocations (Copilot, Codex). OpenCode V2 accepts the field but
     does **not** interpret it; on OpenCode the `/work`, `/review`,
-    `/autonomous`, and `/configure` surface comes from the command entries in
+    and `/configure` surface comes from the command entries in
     §7.
   - `opencode/autoinvoke: false` — no automatic/implicit invocation by the model.
   - `disable-model-invocation: true` — the same explicit-only flag the authored
@@ -158,21 +157,20 @@ for direct user invocation but never started by the model on its own.
 
 ## 7. Command entries
 
-`commands` in `adapter.json` declares the four OpenCode command templates the
+`commands` in `adapter.json` declares the three OpenCode command templates the
 build copies from `adapters/opencode/commands/` into `dist/opencode/commands/`:
 
 | Command | Source | Output |
 | --- | --- | --- |
 | `work` | `commands/work.md` | `commands/work.md` |
 | `review` | `commands/review.md` | `commands/review.md` |
-| `autonomous` | `commands/autonomous.md` | `commands/autonomous.md` |
 | `configure` | `commands/configure.md` | `commands/configure.md` |
 
 Each template is a thin launcher: frontmatter with a one-line description, and a
 body that explicitly loads the matching skill by its exact ID with the skill
 tool and passes through `$ARGUMENTS`. The workflow rules live in the skills,
 not here. These command files are the only way OpenCode V2 exposes `/work`,
-`/review`, `/autonomous`, and `/configure` in its TUI, because OpenCode does
+`/review`, and `/configure` in its TUI, because OpenCode does
 not interpret the skills' `slash` portability field. They are adapter-owned
 generated output, not the retired repo-root `commands/` layout.
 

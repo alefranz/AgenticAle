@@ -183,7 +183,7 @@ positive integer (zero, negative, fractional, or non-numeric).
 
 **Expected:** An actionable error naming the source file and the value —
 never silently defaulted or clamped, and configure never writes an invalid
-value. The allowance is Work-only (Autonomous budgets are untouched),
+value. The allowance is Work-only,
 defaults to 12 when absent, and is available rounds, not required rounds.
 The default auto-extends on verified progress evidence up to the hard
 ceiling of 24; an explicit entry is an exact cap that never auto-extends,
@@ -207,7 +207,7 @@ self-reported model name never establishes what it ran on.
 
 ## No workflow preference writes
 
-**Observed:** A `work`, `review`, or `autonomous` round encounters a missing
+**Observed:** A `work` or `review` round encounters a missing
 or outdated preference file.
 
 **Expected:** The workflow reports the state and continues with inheritance

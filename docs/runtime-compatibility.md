@@ -67,7 +67,7 @@ provide narrow evidence; everything else is **not tested**.
 
 | Capability | What it checks | Status |
 | --- | --- | --- |
-| Skill discovery | The six public skills (`work`, `review`, `autonomous`, `source-code-lookup`, `pull-request-description`, `configure`) are found and invocable on the target | **limited** — OpenCode V2: the `/work` command entry and `work` skill ran from a temporary install, and the implement/review profiles dispatched; the other skills and hosts are **not tested** |
+| Skill discovery | The five public skills (`work`, `review`, `source-code-lookup`, `pull-request-description`, `configure`) are found and invocable on the target | **limited** — OpenCode V2: the `/work` command entry and `work` skill ran from a temporary install, and the implement/review profiles dispatched; the other skills and hosts are **not tested** |
 | Model enumeration (configure discovery) | The host's live read-only model listing surface the `configure` skill may use for proposals | **limited** — OpenCode V2: the models tool and `opencode models` CLI listing shapes recorded 2026-11-16; every other host's listing surface is **not tested** (unconfirmed) |
 | Raw child-tool input schema | The child-dispatch tool's actual input fields for model, effort, and context on the target | **not tested** |
 | Requested model | The model the role configuration (generated profile or preference file) asked the child to use | **limited** — OpenCode V2: coordinator, implement, and review selections in the recorded pass; other roles and hosts **not tested** |
@@ -76,7 +76,7 @@ provide narrow evidence; everything else is **not tested**.
 | Effective effort | The reasoning effort the host actually applied | **limited** — OpenCode V2: variants recorded in native metadata in the recorded pass; other roles and hosts **not tested** |
 | Isolation behavior | Each round runs in a fresh child context; nested delegation is restricted | **limited** — OpenCode V2: fresh implement and review child sessions observed; the nested-delegation restriction was not exercised |
 | Unsupported-role behavior | An unavailable model or unsupported effort is reported, not silently inherited; a missing selected preference file is an actionable error, never a silent fallback | **not tested** |
-| Explicit skill invocation | `/work`, `/review`, `/autonomous`, `/configure`, `/work --pr` run only when the user invokes them | **limited** — OpenCode V2 `/work` invoked explicitly in the recorded pass; `/review`, `/autonomous`, `/configure`, `/work --pr` and other hosts **not tested** |
+| Explicit skill invocation | `/work`, `/review`, `/configure`, `/work --pr` run only when the user invokes them | **limited** — OpenCode V2 `/work` invoked explicitly in the recorded pass; `/review`, `/configure`, `/work --pr` and other hosts **not tested** |
 | Negative activation | The workflows do not start from an ordinary prompt with no invocation | **not tested** |
 | Resource loading without the checkout | Installed skill references (task contracts, `rounds.md`, runtime bindings) resolve from the install location, not this repository | **not tested** — the recorded pass ran from a temporary install, but install-relative resolution was not independently inspected |
 
@@ -112,7 +112,7 @@ flat config, and changed no personal profile. Every other row remains
 | Google Antigravity (App and CLI) | Preference-file interpretation and direct child dispatch of role assignments | **not tested** (live); deterministic model-config validation is covered by `scripts/test-models.mjs` |
 | All surfaces | Install/update/uninstall preservation of user-owned preference files | **not tested** live; deterministic evidence in `scripts/test-installer.mjs` |
 | All surfaces | `--profile NAME` selection of `preferences.NAME.md`, including the missing-file error | **not tested** live; the workflow interprets the file itself, with no deterministic coverage |
-| OpenCode V2 | Autonomous `--task` / `--milestone` fresh-session loop and overnight schedule runner (`skills/autonomous/scripts/opencode-loop.mjs`) | **not tested** live; deterministic coverage in `scripts/test-opencode-loop.mjs` against OpenCode v2.3.0 `run --format json` / `provider.quota` shapes |
+| OpenCode V2 | [Standalone Autonomous app](skills/autonomous/index.md) via `node autonomous/run.mjs` from a checkout | OpenCode 2.6.6 completed planning, task and assessment in three distinct sessions against an isolated mock provider. Real model and specialist routing remain unverified. |
 
 Live interpretation and dispatch
 checks follow the same per-capability recording rules as the matrix above:

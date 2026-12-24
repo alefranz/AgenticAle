@@ -3,13 +3,12 @@
 `source-code-lookup` helps when a task depends on how another codebase,
 dependency, service, or API behaves. It locates the relevant source, checks the
 applicable revision, and returns focused evidence with file references. Work
-and Autonomous load it when that investigation is needed.
+loads it when that investigation is needed.
 
 Typical requests include:
 
 - `/work Check how our HTTP client retries timeouts before changing this code`
 - `/work Find where this event is produced in the companion service`
-- `/autonomous Verify the upstream API contract before planning the migration`
 
 The slash form is conceptual; invoke the workflow through the syntax your
 client supports in [installation and client setup](../../setup.md). You do not

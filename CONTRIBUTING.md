@@ -8,8 +8,11 @@ focused changes with clear verification are easiest to review.
 - Follow [AGENTS.md](AGENTS.md) for focused core development and the explicit
   core-only scope. Read the relevant skill source and architecture sections;
   defer packaging and cross-client convergence when requested.
-- Keep the authored source of truth under the skills-first layout. The three
-  workflow skills are `skills/work`, `skills/review`, and `skills/autonomous`;
+- Keep the standalone Node.js app in `autonomous/`. Run `node /path/to/AgenticAle/autonomous/run.mjs`
+  from the target project root with OpenCode. See the [app guide](docs/skills/autonomous/index.md).
+  Check all four build outputs for accidental inclusion of the app, an
+  Autonomous skill, or a command launcher.
+- The two workflow skills are `skills/work` and `skills/review`;
   the three supporting skills are `skills/pull-request-description`,
   `skills/source-code-lookup`, and the user-invoked `skills/configure` setup
   skill. The OpenCode adapter lives under
@@ -53,15 +56,16 @@ node scripts/check-plugin-version.mjs --base public/main
 git diff --check
 ```
 
-- `validate.mjs` checks the authored source of truth: 39 source-of-truth files
+- `validate.mjs` checks the authored source of truth: 43 source-of-truth files
   (including the flat model config at `adapters/opencode/models.json`, the
   model-configuration fragment at `adapters/plugin/model-configuration.md`,
   the adapter-owned coordinator body, the `session-stats.mjs` helper, the
   configure skill's five discovery references, and the authored root
-  preferences starter at `examples/preferences.example.md`), 6
+  preferences starter at `examples/preferences.example.md`), 5
   capability-neutral task contracts, 7 OpenCode adapter worker profiles plus
-  the conditional coordinator entry, 4 OpenCode
+  the conditional coordinator entry, 3 OpenCode
   command templates, the absence of the retired layout, and sanitation.
+- `test-opencode-loop.mjs` exercises the checkout app with disposable Git repositories, simulated OpenCode events, scheduling and recovery tests.
 - `test-models.mjs` covers the flat model configuration
   (`scripts/model-config.mjs`) and its build/installer behavior: validation of
   the flat role map (seven worker roles plus the optional coordinator session
@@ -75,10 +79,6 @@ git diff --check
   absence of
   any routing artifact in build output, and the installer's ownership
   semantics for generated profiles.
-- `test-opencode-loop.mjs` covers the autonomous skill's OpenCode milestone-loop
-  runner: argument parsing, overnight schedule windows, checkpoint/steering
-  parsing, `provider.quota` error classification, fail-closed stop decisions,
-  lockfile contention, and mocked `opencode run --format json` runs.
 - `test-session-stats.mjs` covers the work skill's session usage stats
   helper: the paginated session tree walk with the cycle guard, normalization
   of null and missing fields, totals (reasoning excluded from total), the
@@ -86,14 +86,10 @@ git diff --check
   `--live` additionally exercises the CLI against the running OpenCode server
   for the calling session, and skips cleanly when it is unavailable.
 - `test-installer.mjs` covers the OpenCode and standalone
-  installers, including old copy, link, and generated-state (schema 5-6)
-  migration, pre-configure schema-7 and standalone five-skill reconciliation,
-  schema-7 OpenCode and Qwen retirement of unchanged `fix`/`implement-easy`
-  profiles and preservation of modified ones, uninstall directory cleanup,
-  and per-role model
+  installers, including ownership, uninstall directory cleanup, and per-role model
   selection (`--models PATH|PRESET` or `--no-model`) rendered into the
   generated profiles, in isolated temporary directories.
-- `test-build.mjs` covers the three build output roots, per-role model
+- `test-build.mjs` covers the four build output roots, per-role model
   rendering from the flat model config, argument behavior, and artifact drift.
 - `publish-default-plugin.mjs --check` verifies the committed plugin and both
   catalogs are current.

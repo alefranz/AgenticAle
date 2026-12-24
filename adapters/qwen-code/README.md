@@ -6,7 +6,7 @@ generated output under `dist/qwen-code/`.
 
 ## 1. What the Qwen Code binding is, and why it is a shim
 
-The skills-first core (`skills/work` and `skills/autonomous`) is authored
+The skills-first core (`skills/work` and `skills/review`) is authored
 runtime-neutral: the neutral task contracts under
 `skills/work/references/tasks/<role>.md` carry only the role's instructions and
 nothing host-specific. On Copilot and Codex the runtime can select a model at
@@ -67,7 +67,7 @@ From this adapter plus the flat model config, the build emits:
   rejection. Qwen Code has no session-primary
   agent concept: the runtime binding tells the session to adopt this file's
   body. The coordinator file is never dispatched as a worker child.
-- `dist/qwen-code/skills/` — the four explicit-only skills plus the two
+- `dist/qwen-code/skills/` — the three explicit-only skills plus the two
   supporting skills the work/review references link to (`pull-request-
   description`, `source-code-lookup`) (§7).
 
@@ -79,7 +79,7 @@ implementation task contract with different dispatch context; `consult` and
 `consult-hard` likewise share the consult contract.
 
 **No command entries are rendered.** Qwen Code exposes skills as slash
-commands (`/work`, `/review`, `/autonomous`, `/configure`) directly; unlike
+commands (`/work`, `/review`, `/configure`) directly; unlike
 OpenCode there is no separate command surface, so shipping command files would
 duplicate names.
 
@@ -238,12 +238,12 @@ generated profiles: to change a role's model you reinstall with a different
 skills/` for install into `.qwen/skills/` (project) or `~/.qwen/skills/`
 (user):
 
-- The four **explicit-only** skills, `work`, `autonomous`, `review`, and
+- The three **explicit-only** skills, `work`, `review`, and
   `configure`, copied from their `skills/<name>` sources. The authored skills
   already carry the explicit-only semantics; Qwen Code's
   `disable-model-invocation: true` frontmatter keeps them model-uninvocable
   while the skill name itself is the user's slash invocation surface —
-  `/work`, `/review`, `/autonomous`, `/configure` — with no separate command
+  `/work`, `/review`, `/configure` — with no separate command
   entries.
 - The two **support** skills, `pull-request-description` and
   `source-code-lookup`, copied like the OpenCode build does: the work and
@@ -264,8 +264,8 @@ qwen-install` / `qwen-uninstall`: a copy-only install of the generated
 `qwen-code/` build root into the Qwen Code configuration directory
 (`--target PATH`, default `~/.qwen`), reusing the OpenCode installer's
 ownership, backup, collision, rollback, and reconciliation mechanics under
-its own package identifier (`qwen-code-autonomous-mode`, state schema 1,
-`.autonomous-mode-install.json`), so the ownership manifest it writes is
+its own package identifier (`qwen-code-agenticale`, state schema 1,
+`.agenticale-install.json`), so the ownership manifest it writes is
 the configured-route intent evidence the work binding reads. The default
 model config is this adapter's `models.json`; `--models PATH|PRESET` and
 `--no-model` override it, and a codex-routed `coordinator` value is

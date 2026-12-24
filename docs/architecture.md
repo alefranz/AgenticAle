@@ -3,7 +3,7 @@
 AgenticAle is a set of portable coding skills with per-role model
 configuration, distributed as one Agent Plugins 1.0 package. It carries
 everyday reviewed task work (`work`), standalone branch review (`review`),
-durable autonomous project work (`autonomous`), and three supporting skills
+and three supporting skills
 (`source-code-lookup`, `pull-request-description`, and the user-invoked
 `configure` setup skill). Runtime specifics are kept
 out of the skills, and the workflow never resolves a model at activation:
@@ -23,25 +23,24 @@ Four concerns are separated so each can change independently:
 
 | Concern | Where |
 | --- | --- |
-| Workflow skills | `skills/work/SKILL.md`, `skills/review/SKILL.md`, `skills/autonomous/SKILL.md` |
+| Workflow skills | `skills/work/SKILL.md`, `skills/review/SKILL.md` |
 | Task contracts | `skills/work/references/tasks/<role>.md` (five: `explore`, `implement`, `review`, `review-deep`, `consult`) |
 | Flat model config | `adapters/opencode/models.json` (role → `"provider/model[#variant]"`, plus the optional top-level `coordinator` session key; unlisted roles inherit) |
 | Plugin preference fragment | `adapters/plugin/model-configuration.md` (appended to the workflow skills in plugin and standalone outputs) |
 | Runtime bindings | `skills/work/references/runtimes/<host>.md` (six: `copilot`, `copilot-local`, `codex`, `opencode`, `qwen-code`, `antigravity`) |
 | Outcome-evaluation protocol (opt-in) | `skills/work/references/outcome-evaluation.md` (Work only; loaded only when invoked with `--outcome`) |
 | Work conditional references | `skills/work/references/pr-delivery.md` (`--pr`), `skills/work/references/decomposition.md` (multi-slice/experiment) |
-| Autonomous cold-path references | `skills/autonomous/references/{persistence,escalation,recovery}.md` (loaded only when triggered) |
 
-The three workflow skills and the `configure` setup skill are explicit-only:
+The two workflow skills and the `configure` setup skill are explicit-only:
 each sets `disable-model-invocation: true` and `opencode/autoinvoke: false`,
 and the OpenAI metadata (`agents/openai.yaml`) disables implicit invocation.
 The invoking session is the coordinator, and there is no `commands/` entry in
-the authored core (the OpenCode binding ships four thin command entries — see
+the authored core (the OpenCode binding ships three thin command entries — see
 the generated binding below). On OpenCode the flat config may optionally
 assign a `coordinator` session model: the build then generates one visible
 primary `agenticale/coordinator` profile and binds the workflow command
 entries to it, so the workflow runs in the current session on that model from
-the first turn (including an autonomous resume); the `configure` command
+the first turn; the `configure` command
 entry always stays a caller-session launcher. Without a configured
 coordinator the invoking session coordinates on its own model. The session
 owns its own model and effort, and it dispatches fresh children using the
@@ -61,7 +60,7 @@ Work can start from a requested outcome, existing changes, or a same-session
 preceding review's findings, entering at the first necessary step.
 
 `skills/work/references/rounds.md` is the shared round contract loaded by
-`work` and `autonomous`: the child task packet, compact reports, reset criteria,
+`work`. It defines the child task packet, compact reports, reset criteria,
 the shared routing policy, the review/fix gate with progressive independent
 assurance, and the simplified **24-round** task worker budget. Slices converge
 at the lowest sufficient tier (Tier 0 deterministic check, Tier 1 `review`, or
@@ -69,7 +68,7 @@ Tier 2 `review-deep` standing in for high-risk slices), and before delivery any
 code/config/test/behavior changeset passes a fresh-context acceptance review
 stepped up one tier above implementation (never past `review-deep`, and reused
 if an un-invalidated review already covers the complete changeset at that
-    tier). Both workflows continue productive implementation → verify → re-review loops
+tier). Work continues productive implementation → verify → re-review loops
 unattended while worker budget remains, running a periodic reassessment every 4
 worker rounds (or sooner on stall/oscillation) to evaluate progress, route or
 complexity upgrades, strategy shifts or `consult`, and style-drift settlement,
@@ -117,40 +116,11 @@ at `examples/preferences.example.md`. Configure adds no scaffold command, no
 profile management, and no persistent state; the workflows never invoke it
 and never write preference files themselves.
 
-`skills/autonomous/SKILL.md` adds durable backlog (`BACKLOG.md`), an
-exception/handoff-only checkpoint (`.agenticale/active.md`, ≤ 2 KiB, written
-only on handoffs or incomplete stops), optional human-owned steering
-(`.agenticale/steering.md`), three on-demand cold-path references
-(`persistence.md`, `escalation.md`, `recovery.md`), and the dependency-free
-OpenCode session-loop runner (`scripts/opencode-loop.mjs`), composing concise
-round packets directly from `rounds.md` and `tasks/<role>.md`. Multi-task
-goals group into right-sized milestones (`M1`, `M2`, …) with explicit milestone
-acceptance items: `--task` (default for `opencode-loop.mjs`) executes one task
-or milestone acceptance review per fresh session (`STOP_REASON: task-handoff`,
-`milestone-acceptance`, or `milestone-handoff`), `--milestone` unconditionally
-rotates at milestone close (`STOP_REASON: milestone-handoff`), and incomplete
-stops record machine-readable `STOP_REASON:` markers (while final close deletes
-`.agenticale/active.md`). Durable state stays compact via single-source-of-truth
-ownership — 1-line completed receipts and collapsed prior-milestone summaries in
-`BACKLOG.md`, with Git history as the audit trail.
+[Autonomous](skills/autonomous/index.md) is a standalone Node.js app targeting
+OpenCode only. Its entry point is `autonomous/run.mjs` in the repository
+checkout. All four build outputs exclude the app, and no client receives
+an Autonomous skill or command.
 
-Instead of cross-run worker-round arithmetic in Markdown, Autonomous bounds
-work through per-task and acceptance remediation caps (**3** cycles per task,
-**2** remediation + scoped-confirmation cycles per milestone acceptance) and
-outer-loop session/time guardrails in `opencode-loop.mjs` (`--max-sessions`
-default **30**, `--max-session-minutes`, `--no-new-after`, `--hard-stop`).
-Follow-up acceptance reviews run as scoped confirmation passes over cited
-finding IDs and touched regressions, and blocking findings require real code,
-behavior, test, contract, packaging/CI, or user-recipe defects rather than
-non-functional design-note polish. The anti-ask gate limits user questions to
-irreversible/reserved actions, ambiguous preferences, blocked persistence, and
-unresolved non-convergence, and headless/non-interactive runs fail closed with
-`STOP_REASON: needs-user` instead of overriding unavailable question tools.
-The default Git persistence policy commits and pushes each completed task
-through coherent task commits and one bounded state-only finalization commit
-before handoff or the next task, keeping `.agenticale/active.md` only for
-handoffs, WIP stops, or incomplete stops until final close cleanup is
-confirmed. Blocked or failed pushes stop local-only for a reconciling resume.
 Everyday `work` uses session state and its 24-round worker allowance for task
 coordination.
 
@@ -160,28 +130,18 @@ verified account mapping. The optional worker route (`consult-hard`) renders onl
 `coordinator` key assigns the coordinating session's model on OpenCode.
 Fresh-agent review can use the same model as the
 worker. Work stops and reports explicit provider quota exhaustion without
-durable recovery; only Autonomous applies the cooldown and recovery policy
-below.
-
-Autonomous mode also persists provider-quota cooldown and retry state in its
-compact snapshot. It can resume long work from verified partial progress
-after a supported wait or a later activation; it does not promise an automatic
-wake when the host exposes no such capability. See the
-[quota recovery examples](https://github.com/alefranz/AgenticAle/blob/main/docs/autonomous-quota-fixtures.md) for the behavior
-boundaries.
+durable recovery.
 
 The authored source-of-truth layout is what `scripts/validate.mjs` asserts
-exists: the three workflow skills plus their `agents/openai.yaml`, the shared
+exists: the two workflow skills plus their `agents/openai.yaml`, the shared
 `rounds.md`, `pr-delivery.md`, `decomposition.md`, and `outcome-evaluation.md`
-references, the three on-demand autonomous references (`persistence.md`,
-`escalation.md`, `recovery.md`), the shared `session-stats.mjs` and
-`opencode-loop.mjs` helpers, the six
+references, the `session-stats.mjs` helper, the six
 runtime bindings, the six task contracts, the `adapters/opencode/` metadata, the
 `adapters/qwen-code/` metadata, the plugin preference fragment
 (`adapters/plugin/model-configuration.md`), the three supporting skills
 (including `configure` with its `agents/openai.yaml` and six discovery
-references), and `examples/preferences.example.md`, for 51 source-of-truth
-files. The retired layout (`commands/`, `agents/autonomous/`,
+references), and `examples/preferences.example.md`.
+The retired layout (`commands/`, `agents/autonomous/`,
 `skills/work-mode`, `skills/autonomous-mode`) and the retired routing paths
 (`ROUTING.md`, `routing.json`, `preferences.example.md`, and
 `scripts/routing.mjs` under `skills/work/`) must be absent.
@@ -275,12 +235,12 @@ variant rides on the model line; there is no separate effort field); a role
 with no entry omits the `model:` line so the profile inherits the session
 model.
 
-The binding also carries four command entries, `commands/work.md`,
-`commands/review.md`, `commands/autonomous.md`, and `commands/configure.md`,
+The binding also carries three command entries, `commands/work.md`,
+`commands/review.md`, and `commands/configure.md`,
 rendered from the adapter-owned templates in `adapters/opencode/commands/`.
 Each is a thin launcher that explicitly loads the matching skill by its exact
 ID and passes through `$ARGUMENTS`; they are the only way OpenCode V2 exposes
-`/work`, `/review`, `/autonomous`, and `/configure`, because OpenCode does not
+`/work`, `/review`, and `/configure`, because OpenCode does not
 interpret the skills' `slash` portability field. When the config assigns the
 coordinator, each workflow command additionally binds
 `agent: agenticale/coordinator` with `subagent: false`, running the workflow
@@ -313,7 +273,7 @@ unreadable blocks only that role's dispatch and is reported with the installer
 rerun rather than silently substituted; an optional route that is simply
 unconfigured falls back to its base route by the shared routing policy.
 Whether an optional route is configured is established from the installer's
-ownership manifest (`.autonomous-mode-install.json`) at the effective install
+ownership manifest (`.agenticale-install.json`) at the effective install
 root — read-only, at most once per activation — not from the available
 profiles alone: the latest successful install inventory is authoritative,
 so an omitted route has no entry even when a modified file was preserved
@@ -323,7 +283,7 @@ unrelated base roles.
 
 ## Distribution
 
-One modern Agent Plugins 1.0 package carries the six public skills, their
+One modern Agent Plugins 1.0 package carries the five public skills, their
 task and reference resources, and optional OpenAI presentation metadata
 (`agents/openai.yaml`). Package identity: name `agenticale`, author
 "Ale Franz", MIT license, schema
@@ -347,10 +307,10 @@ adapters and writes four output roots beneath `--output` (default `dist`):
 
 | Output root | Contents |
 | --- | --- |
-| `<output>/plugin/agenticale` | Agent Plugins 1.0 package (45 files: `plugin.json` + the six skills and their resources, with the preference fragment appended to the workflow skills) |
-| `<output>/standalone/.agents/skills` | the six standalone skills (44 files), no plugin dependency, with the preference fragment appended to the workflow skills |
-| `<output>/opencode` | the six base worker profiles (plus optional `consult-hard` and `coordinator` profiles when configured — eight with the packaged default), the same skills, and the four command entries (50 files with the packaged default) |
-| `<output>/qwen-code` | the flat `agents/agenticale-<role>.md` worker profiles (six base roles, optional `consult-hard`, and the flat coordinator when configured — eight profiles with the packaged default), the same six skills (46 files with the packaged default); codex-routed model values render a pinned codex executor block instead of a model line |
+| `<output>/plugin/agenticale` | Agent Plugins 1.0 package (`plugin.json` + the five skills and their resources, with the preference fragment appended to the workflow skills) |
+| `<output>/standalone/.agents/skills` | the five standalone skills, no plugin dependency, with the preference fragment appended to the workflow skills |
+| `<output>/opencode` | the six base worker profiles (plus optional `consult-hard` and `coordinator` profiles when configured — eight with the packaged default), the same skills, and the three command entries |
+| `<output>/qwen-code` | the flat `agents/agenticale-<role>.md` worker profiles (six base roles, optional `consult-hard`, and the flat coordinator when configured — seven profiles with the shared build default and eight with the Qwen installer default), the same five skills; codex-routed model values render a pinned codex executor block instead of a model line |
 
 The build writes `.agenticale-build.json` (schemaVersion 3) describing the
 package, the model config source, the no-model flag, the rendered profiles,
@@ -369,20 +329,13 @@ reported; replacements are backed up.
 | --- | --- | --- |
 | `scripts/install-copilot.mjs` | the modern shared plugin, via `copilot plugin install` | managed by the Copilot plugin store |
 | `codex plugin marketplace add` + `codex plugin add` | the shared plugin from `.agents/plugins/marketplace.json` | managed by the Codex plugin store |
-| `scripts/install-standalone.mjs` | the six standalone skills to project scope (`<cwd>/.agents/skills`, default) or user scope (`~/.agents/skills`) | `.agenticale-standalone-install.json` (schema 1) |
-| `scripts/install.mjs` | the generated OpenCode output (skills + six base worker profiles + optional profiles + four command entries) | `.autonomous-mode-install.json` (schema 7, a 48-file inventory under `--no-model` and a 50-file inventory with the packaged default) |
-| `scripts/install.mjs qwen-install` | the generated Qwen Code output (skills + flat `agenticale-*` agent profiles) | `.autonomous-mode-install.json` (schema 1, package `qwen-code-autonomous-mode`, 46 files with the packaged default roles and coordinator) |
+| `scripts/install-standalone.mjs` | the five standalone skills to project scope (`<cwd>/.agents/skills`, default) or user scope (`~/.agents/skills`) | `.agenticale-standalone-install.json` (schema 1) |
+| `scripts/install.mjs` | generated OpenCode skills, worker and optional profiles, and three command entries | `.agenticale-install.json` (package `opencode-agenticale`) |
+| `scripts/install.mjs qwen-install` | generated Qwen Code skills and flat `agenticale-*` profiles | `.agenticale-install.json` |
 
 The OpenCode installer is copy-only. It builds to a temporary root and copies the
 generated output into the OpenCode configuration directory; it does not link to
-the repository source. On install it migrates older copy installs (state schema
-1-4), older link installs (schema 1-4), and older generated installs (schema
-5-6, retiring the owned pre-rename `deep-review` profile) to the current
-generated copy layout. Same-schema updates reconcile the historical complete
-skill sets: a pre-configure schema-7 state (five skills, three command
-entries) validates and gains the configure skill and command entry without
-`--replace`, and the standalone installer refreshes its pre-configure
-five-skill `sourceLayout` the same way.
+the repository source.
 The standalone installer provides an alternative local skill install for Codex
 CLI, the VS Code extension, and Codex in the ChatGPT desktop app.
 The Qwen Code installer is copy-only with no legacy migrations. It reuses the
@@ -393,16 +346,9 @@ written by a different AgenticAle package.
 ## Safety and state boundaries
 
 The coordinator is intentionally thin: children receive compact packets and
-return reports. Autonomous Mode persists their relevant content as compact
-task evidence in the target repository; everyday work keeps them in session
-context. Git operations follow the user's
-requested endpoint and applicable repository instructions: everyday work's
-default delivery is uncommitted, while a new Autonomous run defaults to
-coherent task commits and a confirmed ordinary push per completed task, with
-explicit restrictions winning and resumes keeping the recorded policy. A
-restricted Autonomous policy requires a concrete cited prohibition — a
-conditional "unless explicitly asked" guard is satisfied by the invocation,
-and another workflow's default or a role boundary is not a restriction.
+return reports. Work keeps task evidence in session context and leaves
+changes uncommitted by default. Git operations follow the requested endpoint
+and applicable repository instructions.
 
 Before implementation, the coordinator runs a brief material-risk assessment
 — which independently mutable sources the request would touch (local working
@@ -411,24 +357,10 @@ caches) and which of them other actors can also mutate, external side effects
 that would survive an interruption, concurrent humans, ownership-sensitive
 cleanup, and compatibility surfaces — and inspects only as much as the
 request's concrete uncertainties require. Everyday work may answer
-small questions with direct reads; Autonomous Mode keeps the main loop thin and
-sends needed source evidence to a focused explore round. When the run ceiling
-or another allowance is exhausted, no further worker round is dispatched, but
-the required review of the last allowed worker still runs at zero worker
-budget: the workflow reports the exhausted allowance, the completed and
-blocked state, and recent verified progress, and recommends a bounded
-correction, a bounded replan, or a stop. A limit reached with eligible work
-remaining — and any stop leaving blocked or exhausted tasks — is an
-INCOMPLETE safety stop, never a successful completion. An exhausted task
-allowance in Autonomous Mode defers that task — verification and the
-permitted review of its completed changes still run, and another truly
-independent ready task may be selected with a fresh allowance — while a
-steering pause or the absence of safe ready work stops the run. Every
-incomplete stop carries a self-contained, copyable continuation prompt;
-everyday work keeps it in the session only, while Autonomous Mode persists
-it, with allowance usage and any granted or evidence-backed progress
-extension, in the compact snapshot so a resume or a renamed target cannot
-evade the unresolved-target limits. See the
+small questions with direct reads. Once the worker allowance is exhausted,
+Work still runs any required review of the last worker's changes. If work
+remains, it reports verified progress, blockers, and a continuation prompt.
+See the
 [work-coordination examples](https://github.com/alefranz/AgenticAle/blob/main/docs/work-coordination-fixtures.md)
 for the expected decisions.
 

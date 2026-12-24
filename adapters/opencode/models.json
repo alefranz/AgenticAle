@@ -1,10 +1,10 @@
 {
-  "coordinator": "alibaba-token-plan/qwen4-max#high",
-  "explore": "local-llama/qwen3.8-27b#low",
-  "implement": "local-llama/qwen3.8-27b#medium",
-  "implement-hard": "alibaba-token-plan/qwen3.8-flash#medium",
-  "review": "alibaba-token-plan/qwen4-max#high",
-  "review-deep": "openai/gpt-6.2-sol#high",
-  "consult": "alibaba-token-plan/qwen4-max#high",
-  "consult-hard": "openai/gpt-6.2-sol#high"
+  "coordinator": "openai/gpt-6.3-astra#high",
+  "explore": "local-llama/muse-glimmer-1.5",
+  "implement": "local-llama/muse-glimmer-1.5",
+  "implement-hard": "openai/gpt-6.2-sol#high",
+  "review": "openai/gpt-6.2-sol#medium",
+  "review-deep": "openai/gpt-6.3-astra#high",
+  "consult": "openai/gpt-6.2-sol#medium",
+  "consult-hard": "openai/gpt-6.3-astra#high"
 }

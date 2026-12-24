@@ -11,7 +11,7 @@ not invoke its workflow.
 | --- | --- |
 | Everyday task workflow | `skills/work/SKILL.md` |
 | Standalone branch review | `skills/review/SKILL.md` |
-| Durable autonomous workflow | `skills/autonomous/SKILL.md` |
+| Standalone OpenCode app (checkout only) | `autonomous/run.mjs` |
 | Shared rounds, task packets, review and fix rules | `skills/work/references/rounds.md` |
 | Specialist behavior | `skills/work/references/tasks/*.md` |
 | Supporting capabilities | `skills/source-code-lookup/SKILL.md`, `skills/pull-request-description/SKILL.md`, `skills/configure/SKILL.md` (with `references/discovery/`), `examples/preferences.example.md` |
@@ -31,7 +31,8 @@ source. Do not search duplicate copies to understand core behavior.
 ## Keep discovery focused
 
 - Start searches in the relevant `skills/<name>/` directory. Follow shared
-  references only as needed; `autonomous` shares resources from `work`.
+  references only as needed. Keep the OpenCode app outside every skill and
+  command distribution. Its public guide is `docs/skills/autonomous/index.md`.
 - Read the relevant sections of `docs/architecture.md` for context. Setup,
   compatibility matrices, historical plans, reviews, and development handoffs
   are task-specific context, not required reading for every skill improvement.
@@ -53,9 +54,15 @@ and whole-file reads at 50 KiB — and the installed skill file (entry plus
 appended preference fragment) stays under that band; `scripts/validate.mjs`
 enforces the budget and the skills' link and anchor integrity.
 
-Backward compatibility (such as legacy state layouts, deprecated config formats,
-or retired paths) does not need to be preserved in this project unless
-explicitly requested.
+## Prefer one current design
+
+Backward compatibility and migration are project-wide non-goals unless
+explicitly requested. Choose the simplest design that meets current needs,
+even when it breaks previous behavior. When replacing a workflow, state layout,
+config format, or path, remove the superseded code and update its callers,
+tests, and documentation together. Avoid compatibility flags, aliases,
+fallbacks, dual readers, and migration scripts kept solely for older versions.
+During review, ask what current use case requires each retained alternative.
 
 ## Public and repository-only documentation
 

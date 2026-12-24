@@ -85,12 +85,12 @@ try {
   const standaloneRel = await listRelative(fixture.standaloneRoot);
   const openCodeRel = await listRelative(fixture.openCodeRoot);
 
-  check(pluginRel.length === 38, "plugin bundle has 38 files (manifest + 37 skill files)");
-  check(standaloneRel.length === 37, "standalone bundle has 37 skill files");
-  check(openCodeRel.length === 49, "OpenCode bundle has 49 files (8 profiles + 4 commands + 37 skill files)");
+  check(pluginRel.length === 32, "plugin bundle has 32 files (manifest + 31 skill files)");
+  check(standaloneRel.length === 31, "standalone bundle has 31 skill files");
+  check(openCodeRel.length === 42, "OpenCode bundle has 42 files (8 profiles + 3 commands + 31 skill files)");
   const qwenRel = await listRelative(fixture.qwenCodeRoot);
-  check(qwenRel.length === 45, "Qwen Code bundle has 45 files (8 flat profiles + 37 skill files)");
-  check(JSON.stringify(await listRelative(join(fixture.qwenCodeRoot, "skills"))) === JSON.stringify(standaloneRel), "Qwen Code bundle ships the exact six-skill inventory (file set identical to the standalone bundle)");
+  check(qwenRel.length === 38, "Qwen Code bundle has 38 files (7 flat profiles + 31 skill files)");
+  check(JSON.stringify(await listRelative(join(fixture.qwenCodeRoot, "skills"))) === JSON.stringify(standaloneRel), "Qwen Code bundle ships the exact five-skill inventory (file set identical to the standalone bundle)");
 
   // No routing artifact ships in any output root (the flat model config is a
   // build-time input only; nothing routing-shaped is materialized). The
@@ -118,24 +118,22 @@ try {
     check(!configureSkill.includes("](../../examples/preferences.example.md)"), `${label} configure skill carries no source-checkout starter link`);
   }
 
-  // Plugin root: manifest + six skills.
+  // Plugin root: manifest + five skills.
   check(pluginRel.includes("plugin.json"), "plugin bundle has plugin.json");
-  for (const name of ["work", "review", "autonomous", "pull-request-description", "source-code-lookup", "configure"]) {
+  for (const name of ["work", "review", "pull-request-description", "source-code-lookup", "configure"]) {
     check(pluginRel.includes(`skills/${name}/SKILL.md`), `plugin bundle ships ${name}/SKILL.md`);
   }
   check(pluginRel.includes("skills/work/scripts/session-stats.mjs"), "plugin bundle ships skills/work/scripts/session-stats.mjs");
-  check(pluginRel.includes("skills/autonomous/scripts/opencode-loop.mjs"), "plugin bundle ships skills/autonomous/scripts/opencode-loop.mjs");
   const manifest = JSON.parse(await readText(join(fixture.pluginRoot, "plugin.json")));
   check(manifest.name === "agenticale", "plugin manifest name is agenticale");
   check(typeof manifest.$schema === "string" && manifest.$schema.length > 0, "plugin manifest declares a schema");
-  check(!pluginRel.some((path) => path.includes("/skills/work-mode/") || path.includes("/skills/autonomous-mode/")), "plugin bundle ships no retired skills");
+  check(!pluginRel.some((path) => path.includes("/skills/work-mode/")), "plugin bundle ships no retired skills");
 
-  // Standalone root: the six skill folders only, no agents/ or commands/.
+  // Standalone root: the five skill folders only, no agents/ or commands/.
   const standaloneTop = new Set(standaloneRel.map((path) => path.split("/")[0]));
-  check(JSON.stringify([...standaloneTop].sort()) === JSON.stringify(["autonomous", "configure", "pull-request-description", "review", "source-code-lookup", "work"]), "standalone bundle has exactly the six skill folders");
+  check(JSON.stringify([...standaloneTop].sort()) === JSON.stringify(["configure", "pull-request-description", "review", "source-code-lookup", "work"]), "standalone bundle has exactly the five skill folders");
   check(!standaloneRel.some((path) => ["agents", "commands"].includes(path.split("/")[0])), "standalone bundle has no top-level agents/ or commands/");
   check(standaloneRel.includes("work/scripts/session-stats.mjs"), "standalone bundle ships work/scripts/session-stats.mjs");
-  check(standaloneRel.includes("autonomous/scripts/opencode-loop.mjs"), "standalone bundle ships autonomous/scripts/opencode-loop.mjs");
 
   // OpenCode root: all seven worker profiles plus the coordinator — the
   // packaged default config lists every role and assigns the coordinator.
@@ -145,21 +143,18 @@ try {
   check(openCodeRel.includes("agents/agenticale/consult-hard.md") && !openCodeRel.includes("agents/agenticale/implement-easy.md"), "default OpenCode bundle renders the optional worker profiles the packaged config lists");
 
   // OpenCode command entries: thin launchers for the explicit-only skills.
-  check(openCodeRel.includes("commands/work.md") && openCodeRel.includes("commands/review.md") && openCodeRel.includes("commands/autonomous.md") && openCodeRel.includes("commands/configure.md"), "OpenCode bundle has the four command entries");
+  check(openCodeRel.includes("commands/work.md") && openCodeRel.includes("commands/review.md") && openCodeRel.includes("commands/configure.md"), "OpenCode bundle has the three command entries");
   check(openCodeRel.includes("skills/work/scripts/session-stats.mjs"), "OpenCode bundle ships skills/work/scripts/session-stats.mjs");
-  check(openCodeRel.includes("skills/autonomous/scripts/opencode-loop.mjs"), "OpenCode bundle ships skills/autonomous/scripts/opencode-loop.mjs");
   const workCommand = await readText(join(fixture.openCodeRoot, "commands", "work.md"));
   check(workCommand.includes("`work`") && workCommand.includes("$ARGUMENTS"), "work command loads the work skill by exact ID and passes $ARGUMENTS");
   const reviewCommand = await readText(join(fixture.openCodeRoot, "commands", "review.md"));
   check(reviewCommand.includes("`review`") && reviewCommand.includes("$ARGUMENTS"), "review command loads the review skill by exact ID and passes $ARGUMENTS");
-  const autonomousCommand = await readText(join(fixture.openCodeRoot, "commands", "autonomous.md"));
-  check(autonomousCommand.includes("`autonomous`") && autonomousCommand.includes("$ARGUMENTS"), "autonomous command loads the autonomous skill by exact ID and passes $ARGUMENTS");
   const configureCommand = await readText(join(fixture.openCodeRoot, "commands", "configure.md"));
   check(configureCommand.includes("`configure`") && configureCommand.includes("$ARGUMENTS"), "configure command loads the configure skill by exact ID and passes $ARGUMENTS");
-  // The packaged default config assigns the coordinator: the three workflow
+  // The packaged default config assigns the coordinator: the two workflow
   // commands bind it in the current session; the configure command stays a
   // caller-session launcher.
-  for (const [name, text] of [["work", workCommand], ["review", reviewCommand], ["autonomous", autonomousCommand]]) {
+  for (const [name, text] of [["work", workCommand], ["review", reviewCommand]]) {
     check(/^agent: agenticale\/coordinator$/m.test(text) && /^subagent: false$/m.test(text), `default ${name} command binds agenticale/coordinator with subagent: false`);
   }
   check(!/^agent:/m.test(configureCommand) && !/^subagent:/m.test(configureCommand), "default configure command stays a caller-session launcher despite the packaged coordinator");
@@ -195,13 +190,11 @@ try {
   const reviewProfile = await readText(join(fixture.openCodeRoot, "agents", "agenticale", "review.md"));
   check(stripFrontmatter(reviewProfile).trim() === reviewContract.trim(), "review profile body is verbatim the review task contract");
 
-  // Qwen Code root: flat agents/agenticale-<role>.md for all seven worker
-  // roles plus the Qwen-direct coordinator — the packaged default config
-  // lists every role and assigns a Qwen-direct coordinator; each body is the
-  // same neutral task contract as the OpenCode profile.
+  // The shared build uses the OpenCode map. Qwen cannot use an OpenAI
+  // coordinator. Its dedicated installer config is covered separately below.
   const qwenProfileNames = qwenRel.filter((path) => path.startsWith("agents/agenticale-")).map((path) => path.slice("agents/agenticale-".length).replace(".md", ""));
-  check(JSON.stringify([...qwenProfileNames].sort()) === JSON.stringify([...ALL_ROLES, "coordinator"].sort()), "Qwen Code bundle has exactly eight flat profiles (seven workers plus the packaged coordinator)");
-  check(qwenRel.includes("agents/agenticale-coordinator.md"), "default Qwen Code bundle renders the flat coordinator profile");
+  check(JSON.stringify(qwenProfileNames.sort()) === JSON.stringify([...ALL_ROLES].sort()), "shared build includes seven Qwen workers");
+  check(!qwenRel.includes("agents/agenticale-coordinator.md"), "shared build skips the OpenAI coordinator for Qwen");
   check(qwenRel.includes("agents/agenticale-consult-hard.md") && !qwenRel.includes("agents/agenticale-implement-easy.md"), "default Qwen Code bundle renders the optional worker profiles the packaged config lists");
   const qwenReviewProfile = await readText(join(fixture.qwenCodeRoot, "agents", "agenticale-review.md"));
   check(stripFrontmatter(qwenReviewProfile).trim() === reviewContract.trim(), "Qwen Code review profile body is verbatim the review task contract");
@@ -212,8 +205,8 @@ try {
   // routing info, never rendered), openai/ values render ONLY the codex
   // executor block with the model and effort pinned as -c TOML overrides (the
   // host rejects model/maxTurns/tools on external agents).
-  const qwenDirect = ["explore", "implement", "implement-hard", "review", "consult"];
-  const qwenCodex = ["review-deep", "consult-hard"];
+  const qwenDirect = ["explore", "implement"];
+  const qwenCodex = ["implement-hard", "review", "consult", "review-deep", "consult-hard"];
   for (const role of qwenDirect) {
     const text = await readText(join(fixture.qwenCodeRoot, "agents", `agenticale-${role}.md`));
     check(text.includes("background: false"), `${role} Qwen profile declares background: false`);
@@ -237,7 +230,7 @@ try {
     check(!/^tools:/m.test(text) && !/^mcpServers:/m.test(text) && !/^hooks:/m.test(text), `${role} Qwen profile carries no other host-rejected external-agent keys`);
   }
   const qwenReviewDeep = await readText(join(fixture.qwenCodeRoot, "agents", "agenticale-review-deep.md"));
-  check(qwenReviewDeep.includes('    - "model=\\"gpt-6.2-sol\\""'), "review-deep Qwen executor pins the bare model as a -c TOML override");
+  check(qwenReviewDeep.includes('    - "model=\\"gpt-6.3-astra\\""'), "review-deep Qwen executor pins the bare model as a -c TOML override");
   check(qwenReviewDeep.includes('    - "model_reasoning_effort=\\"high\\""'), "review-deep Qwen executor passes the effort through verbatim");
   // Effort forwarding is value-driven, not hard-coded: a scratch worker
   // assignment with an xhigh effort must render the xhigh effort in the
@@ -256,7 +249,7 @@ try {
   check(state.modelsSource === "adapters/opencode/models.json", "build state modelsSource is the packaged flat model config");
   check(state.noModel === false, "build state noModel is false for the default build");
   check(JSON.stringify(state.profiles.map((p) => p.name).sort()) === JSON.stringify([...ALL_ROLES].sort()), "build state records the seven worker profiles");
-  check(state.profiles.every((p) => p.mode === "explicit" && typeof p.model === "string" && p.model.includes("#") && p.reasoningEffort === undefined), "build state profiles all carry one explicit provider/model#variant value for the packaged defaults");
+  check(state.profiles.every((p) => p.mode === "explicit" && typeof p.model === "string" && p.model === defaultModels[p.name] && p.reasoningEffort === undefined), "build state profiles all carry one exact configured model value for the packaged defaults");
   check(state.coordinator !== null && state.coordinator.name === "coordinator" && state.coordinator.model === defaultModels.coordinator, "default build state records the packaged coordinator assignment");
   check(state.outputs.includes("qwen-code"), "build state outputs include the qwen-code root");
   const qwenStateModes = Object.fromEntries(state.qwenCode.profiles.map((p) => [p.name, p.mode]));
@@ -264,7 +257,7 @@ try {
   check(state.qwenCode.profiles.every((p) => typeof p.maxTurns === "number" && p.mode !== "inherit"), "build state qwenCode profiles carry maxTurns and an explicit or codex mode");
   check(qwenDirect.every((role) => qwenStateModes[role] === "explicit"), "build state qwenCode direct roles are explicit");
   check(qwenCodex.every((role) => qwenStateModes[role] === "codex"), "build state qwenCode openai/-routed roles are codex");
-  check(state.qwenCode.coordinator !== null && state.qwenCode.coordinator.model === defaultModels.coordinator && state.qwenCode.coordinatorSkipped === null, "default build state records the Qwen-direct qwenCode coordinator and no skip");
+  check(state.qwenCode.coordinator === null && state.qwenCode.coordinatorSkipped, "shared build records why Qwen skips the OpenAI coordinator");
 
   // --no-model renders profiles without model/effort lines and records the
   // model-neutral source in the build state.
@@ -286,10 +279,10 @@ try {
     check(text.includes("maxTurns:") && text.includes("disallowedTools:"), `${name} Qwen profile keeps the direct-form shape under --no-model`);
   }
   const noModelQwenRel = await listRelative(noModel.qwenCodeRoot);
-  check(noModelQwenRel.length === 43, "--no-model Qwen Code bundle has 43 files (6 base workers + 37 skill files; optional routes and coordinator do not render without a model config)");
+  check(noModelQwenRel.length === 37, "--no-model Qwen Code bundle has 37 files (6 base workers + 31 skill files; optional routes and coordinator do not render without a model config)");
   check(!noModelQwenRel.some((path) => path.endsWith("agenticale-coordinator.md")), "--no-model Qwen Code bundle generates no coordinator profile");
   check(noModelState.qwenCode.profiles.every((p) => p.mode === "inherit" && p.model === undefined), "--no-model build state qwenCode profiles all inherit");
-  for (const name of ["work", "review", "autonomous", "configure"]) {
+  for (const name of ["work", "review", "configure"]) {
     const text = await readText(join(noModel.openCodeRoot, "commands", `${name}.md`));
     check(!/^agent:/m.test(text) && !/^subagent:/m.test(text), `--no-model ${name} command stays a caller-session launcher`);
   }
@@ -327,14 +320,14 @@ try {
   const callerRel = await listRelative(callerFixture.openCodeRoot);
   check(!callerRel.some((path) => path.endsWith("coordinator.md") || path.endsWith("consult-hard.md")), "caller file: unlisted optional roles and the coordinator do not render");
 
-  // The exact example preset: 1 primary coordinator + 7 workers (49 files),
+  // The exact example preset: 1 primary coordinator + 7 workers (42 files),
   // exact model values, and the workflow commands bound to the coordinator in
   // the current session with the skill load and $ARGUMENTS retained; the
   // configure command stays a caller-session launcher even with a coordinator.
   {
     const exampleFixture = await buildFixture("example-preset", ["--models", "example"]);
     const exampleRel = await listRelative(exampleFixture.openCodeRoot);
-    check(exampleRel.length === 49, "example preset OpenCode bundle has 49 files (8 profiles + 4 commands + 37 skill files)");
+    check(exampleRel.length === 42, "example preset OpenCode bundle has 42 files (8 profiles + 3 commands + 31 skill files)");
     const exampleProfiles = exampleRel.filter((path) => path.startsWith("agents/agenticale/")).map((path) => path.split("/").pop().replace(".md", ""));
     check(JSON.stringify(exampleProfiles.sort()) === JSON.stringify([...ALL_ROLES, "coordinator"].sort()), "example preset renders exactly 1 primary + 7 worker profiles");
     for (const role of ALL_ROLES) {
@@ -345,7 +338,7 @@ try {
     const exampleCoordinator = await readText(join(exampleFixture.openCodeRoot, "agents", "agenticale", "coordinator.md"));
     check(exampleCoordinator.includes("mode: primary") && exampleCoordinator.includes(`model: ${EXAMPLE_ASSIGNMENTS.coordinator}`), "example preset: the coordinator is a primary agent with its exact model");
     check(!/- action: subagent/.test(exampleCoordinator), "example preset: the coordinator can dispatch children (no subagent denial)");
-    for (const name of ["work", "review", "autonomous"]) {
+    for (const name of ["work", "review"]) {
       const text = await readText(join(exampleFixture.openCodeRoot, "commands", `${name}.md`));
       check(/^agent: agenticale\/coordinator$/m.test(text) && /^subagent: false$/m.test(text), `example preset: ${name} command binds agenticale/coordinator with subagent: false`);
       check(text.includes(`\`${name}\``) && text.includes("$ARGUMENTS"), `example preset: ${name} command keeps the exact skill load and $ARGUMENTS`);
@@ -359,7 +352,7 @@ try {
     // Qwen Code: the same seven workers render flat; the Qwen-direct
     // coordinator value renders the flat coordinator agent alongside them.
     const exampleQwenRel = await listRelative(exampleFixture.qwenCodeRoot);
-    check(exampleQwenRel.length === 45, "example preset Qwen Code bundle has 45 files (8 flat profiles + 37 skill files)");
+    check(exampleQwenRel.length === 39, "example preset Qwen Code bundle has 39 files (8 flat profiles + 31 skill files)");
     const exampleQwenProfiles = exampleQwenRel.filter((path) => path.startsWith("agents/agenticale-")).map((path) => path.slice("agents/agenticale-".length).replace(".md", ""));
     check(JSON.stringify(exampleQwenProfiles.sort()) === JSON.stringify([...ALL_ROLES, "coordinator"].sort()), "example preset Qwen Code bundle renders the seven worker profiles plus the coordinator");
     check(exampleQwenRel.includes("agents/agenticale-coordinator.md"), "example preset Qwen Code bundle renders the flat coordinator profile (Qwen-direct value)");
@@ -386,7 +379,7 @@ try {
     const qwenDefaultState = JSON.parse(await readText(qwenDefaultFixture.buildState));
     check(qwenDefaultState.modelsSource === "--models adapters/qwen-code/models.json", "qwen-code default config build state records the --models path");
     const qwenDefaultRel = await listRelative(qwenDefaultFixture.qwenCodeRoot);
-  check(qwenDefaultRel.length === 45, "qwen-code default config bundle has 45 files (8 flat profiles + 37 skill files)");
+  check(qwenDefaultRel.length === 39, "qwen-code default config bundle has 39 files (8 flat profiles + 31 skill files)");
     check(qwenDefaultRel.includes("agents/agenticale-coordinator.md"), "qwen-code default config renders the flat coordinator agent");
     const qwenCoordinator = await readText(join(qwenDefaultFixture.qwenCodeRoot, "agents", "agenticale-coordinator.md"));
     check(qwenCoordinator.includes("name: agenticale-coordinator") && qwenCoordinator.includes("model: qwen4-max"), "qwen-code coordinator renders the bare alibaba-token-plan model id");

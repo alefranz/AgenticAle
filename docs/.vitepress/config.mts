@@ -49,7 +49,6 @@ export default withMermaid(defineConfig({
         items: [
           { text: 'Work', link: '/skills/work/' },
           { text: 'Review', link: '/skills/review/' },
-          { text: 'Autonomous', link: '/skills/autonomous/' },
           { text: 'Source code lookup', link: '/skills/source-code-lookup/' },
           { text: 'Pull request description', link: '/skills/pull-request-description/' },
           { text: 'Configure', link: '/skills/configure/' },
@@ -58,6 +57,7 @@ export default withMermaid(defineConfig({
       {
         text: 'Guides',
         items: [
+          { text: 'Autonomous app (OpenCode)', link: '/skills/autonomous/' },
           { text: 'Model configuration', link: '/guides/model-routing' },
           { text: 'Troubleshooting', link: '/guides/troubleshooting' },
         ],

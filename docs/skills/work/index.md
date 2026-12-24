@@ -191,7 +191,7 @@ flowchart TD
     AcceptDeep -->|passed| Checks
 ```
 
-Work and Autonomous share one [routing policy](https://github.com/alefranz/AgenticAle/blob/main/skills/work/references/rounds.md#routing-policy).
+Work uses the [shared routing policy](https://github.com/alefranz/AgenticAle/blob/main/skills/work/references/rounds.md#routing-policy).
 It routes mechanical, routine, straightforward work and remediation to
 `implement`, complex work to `implement-hard`, and unclear approaches through
 consultation before implementation. All implementation and remediation rounds
@@ -359,7 +359,7 @@ any supplied retry information. It preserves partial changes and does not
 automatically retry, wait, switch models, or create durable recovery state.
 Missing output or generic network, authentication, billing, or `429` errors
 alone do not establish quota exhaustion. This stop is separate from an
-allowance stop above and from Autonomous Mode's durable quota recovery. See
+allowance stop above. See
 [troubleshooting](../../guides/troubleshooting.md#provider-quota-exhaustion).
 
 ## What you receive

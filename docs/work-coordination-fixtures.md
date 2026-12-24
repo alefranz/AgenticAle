@@ -1,17 +1,10 @@
 # Work-coordination examples
 
-These examples are acceptance cases for interpreting the coordination rules in
-the [work skill](../skills/work/SKILL.md), the
-[shared round contract](../skills/work/references/rounds.md), and the
-[autonomous skill](../skills/autonomous/SKILL.md). They describe expected
-coordinator decisions; they are source-interpretation examples, not live host
-tests. The counter, switching, and recovery cases interpret the autonomous
-skill's [state and write discipline](../skills/autonomous/SKILL.md#state-files-and-write-discipline)
-and [recovery rules](../skills/autonomous/references/recovery.md), which govern
-the charge, settle, switch, reconcile, and finalize rules. The autonomous state
-is the compact snapshot `.agenticale/active.md`
-plus `BACKLOG.md`; the snapshot is the single counter authority, the
-coordinator is the only state writer, and there is no default archive.
+Use the [Work skill](../skills/work/SKILL.md) and the
+[shared round contract](../skills/work/references/rounds.md) for current Work
+cases. Examples about the retired Autonomous skill are historical records
+only. They do not specify behavior for Work or the [standalone OpenCode
+app](skills/autonomous/index.md).
 
 ## Coherent existing changes with an empty `/work --pr`
 
@@ -2467,7 +2460,7 @@ Expected behavior:
 
 A child is interrupted before a valid report and the snapshot is left stale —
 the pending-dispatch note is unresolved and the partial-progress evidence is
-missing. The user resumes through the real entry, plain `/autonomous`, not a
+missing. The user resumes through the real entry, plain not a
 normal reset report. Two variants share run 4/6 and T1 4/12: (a) a worker
 interrupted mid-slice with material partial edits in the tree; (b) a reviewer
 interrupted mid-verdict over a recorded range. The host evidence is not quota.
@@ -2840,7 +2833,7 @@ then omitted the route: the installer preserved the modified file
 Expected behavior:
 
 - The workflow establishes configured intent from the installer ownership
-  manifest (`.autonomous-mode-install.json`) at the effective install root —
+  manifest (`.agenticale-install.json`) at the effective install root —
   the root that supplies the installed skills and the dispatched profiles —
   read-only, at most once per activation, with the result fixed for the
   activation. The lookup happens whenever a needed optional assignment must

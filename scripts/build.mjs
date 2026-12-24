@@ -21,7 +21,7 @@ const buildStateName = ".agenticale-build.json";
 // workflow skills in the plugin and standalone outputs (not the opencode
 // output, not the three non-workflow skills).
 const modelConfigFragmentPath = join(repositoryRoot, "adapters", "plugin", "model-configuration.md");
-const workflowSkillNames = ["work", "review", "autonomous"];
+const workflowSkillNames = ["work", "review"];
 
 // The four output roots (relative to the build output directory) that the
 // build owns and regenerates on every run.
@@ -32,8 +32,8 @@ const LEGACY_OUTPUT_ROOTS = ["opencode", "copilot/agenticale"];
 // The schema-2 build predated the qwen-code output root.
 const SCHEMA_2_OUTPUT_ROOTS = ["plugin/agenticale", "standalone/.agents/skills", "opencode"];
 
-// The six public skills that ship in every output root.
-const SKILL_NAMES = ["work", "review", "autonomous", "pull-request-description", "source-code-lookup", "configure"];
+// The five public skills that ship in every output root.
+const SKILL_NAMES = ["work", "review", "pull-request-description", "source-code-lookup", "configure"];
 
 // The preferences starter is authored once at the repository root and copied
 // verbatim into every output at configure/references/preferences.example.md
@@ -47,13 +47,13 @@ const starterPackagedLink = "[preferences.example.md](references/preferences.exa
 export const pluginManifest = {
   $schema: "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   name: "agenticale",
-  version: "0.39.0",
-  description: "Reviewed coding tasks with focused specialist agents, optional PR delivery, and durable autonomous project work.",
+  version: "0.40.0",
+  description: "Reviewed coding tasks with focused specialist agents and optional PR delivery.",
   author: { name: "Ale Franz" },
   homepage: "https://github.com/alefranz/AgenticAle",
   repository: "https://github.com/alefranz/AgenticAle",
   license: "MIT",
-  keywords: ["autonomous", "development", "review", "subagents"],
+  keywords: ["development", "review", "subagents"],
 };
 
 function usage() {
@@ -245,10 +245,10 @@ function renderSourceRoot(text, sourceRoot) {
   return text.replace(marker, `Source root: ${JSON.stringify(sourceRoot)}`);
 }
 
-// Copy the six public skills into a skills root. When modelConfigSection is
+// Copy the five public skills into a skills root. When modelConfigSection is
 // given (the plugin and standalone outputs only), the authored
 // model-configuration fragment is appended as the final top-level section of
-// the work, review, and autonomous SKILL.md copies.
+// the work and review SKILL.md copies.
 async function populateSkillsRoot(skillsRoot, sourceRoot, modelConfigSection) {
   for (const name of SKILL_NAMES) {
     await copyDirTree(join(repositoryRoot, "skills", name), join(skillsRoot, name));
@@ -279,7 +279,7 @@ async function populateSkillsRoot(skillsRoot, sourceRoot, modelConfigSection) {
 // Copies the adapter-owned command templates (thin launchers that load the
 // explicit-only skills by exact ID) into the OpenCode output. OpenCode V2 does
 // not interpret the skills' `slash` portability field, so the /work, /review,
-// /autonomous, and /configure entries must be installed command files. When
+// and /configure entries must be installed command files. When
 // the config assigns a session coordinator, each workflow command additionally
 // binds the generated coordinator agent (`agent:`) and forces the current
 // session (`subagent: false`); the skill load and $ARGUMENTS body stay
@@ -711,7 +711,7 @@ async function main() {
     } else {
       console.log(`${result.modelCount} of ${result.profileCount} OpenCode worker profiles carry explicit model routes; the rest inherit the session model.`);
       if (result.coordinator) {
-        console.log("Coordinator profile generated; the /work, /review, and /autonomous commands bind agenticale/coordinator in the current session.");
+        console.log("Coordinator profile generated; the /work and /review commands bind agenticale/coordinator in the current session.");
       }
       if (result.qwenCoordinatorSkipped) {
         console.log(`Qwen Code coordinator skipped: ${result.qwenCoordinatorSkipped}.`);

@@ -4,15 +4,15 @@
     "name": "Ale Franz"
   },
   "metadata": {
-    "description": "AgenticAle workflows for reviewed coding tasks and autonomous projects.",
-    "version": "0.39.0"
+    "description": "AgenticAle workflows for reviewed coding tasks.",
+    "version": "0.40.0"
   },
   "plugins": [
     {
       "name": "agenticale",
       "source": "./plugins/agenticale",
-      "description": "Reviewed coding tasks with focused specialist agents, optional PR delivery, and durable autonomous project work.",
-      "version": "0.39.0",
+      "description": "Reviewed coding tasks with focused specialist agents and optional PR delivery.",
+      "version": "0.40.0",
       "author": {
         "name": "Ale Franz"
       },
@@ -20,14 +20,12 @@
       "repository": "https://github.com/alefranz/AgenticAle",
       "license": "MIT",
       "keywords": [
-        "autonomous",
         "development",
         "review",
         "subagents"
       ],
       "category": "development",
       "tags": [
-        "autonomous",
         "coding",
         "review"
       ],

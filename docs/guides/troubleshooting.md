@@ -1,6 +1,6 @@
 # Troubleshooting
 
-If `/work`, `/review`, or `/autonomous` is not found after installation, let
+If `/work` or `/review` is not found after installation, let
 the client pick up the installed entries. For OpenCode, a running server
 reloads installed agents, commands, and skills automatically after a save;
 use `/reload` to force a full reload — no app restart is needed. For Copilot,
@@ -14,8 +14,7 @@ If an OpenCode child stops for approval or cannot resume, review the configured
 permissions below. Child actions need preconfigured allow or deny rules so they
 can finish without an interactive prompt. Continue `/work` from its retained
 session — an incomplete stop report carries a copy-pasteable continuation
-prompt for a fresh session — or rerun `/autonomous` to resume its durable
-handoff; only Autonomous persists recovery state on disk.
+prompt for a fresh session.
 
 If a model cannot be found, check that its identifier is available in your
 account and that the installation's model configuration names it. On OpenCode
@@ -24,8 +23,8 @@ installer with a different `--models PATH|PRESET` (or `--no-model`)
 configuration; the running server reloads the refreshed profiles
 automatically (`/reload` forces a full reload), and the next fresh workflow
 invocation uses them. On other hosts the
-preference file can assign a model per role; edit it and start a new `/work`,
-`/review`, or `/autonomous` activation. See the [model configuration
+preference file can assign a model per role; edit it and start a new `/work` or
+`/review` activation. See the [model configuration
 guide](model-routing.md).
 
 ## Optional route reported missing on OpenCode
@@ -36,7 +35,7 @@ its profile is missing or unreadable: rerun the installer with the same
 automatically; `/reload` forces a full reload). That is different from the
 defined fallback when the route was never configured. If the workflow
 instead reports that configured intent could not be established, the
-ownership manifest (`.autonomous-mode-install.json`) is absent, unreadable,
+ownership manifest (`.agenticale-install.json`) is absent, unreadable,
 or ambiguous — for example after a manual profile copy, or with
 `agenticale/*` profiles defined in more than one configuration scope. Rerun
 the installer into the effective configuration directory to restore both
@@ -74,13 +73,13 @@ the working tree before resuming so partial changes are preserved. Work does
 not automatically wait, retry, switch models, or create durable cooldown
 state. Missing output, a generic `429`, or an authentication, network, billing,
 or account error alone does not confirm quota exhaustion; handle those through
-the ordinary error guidance. Autonomous has a separate durable recovery policy.
+the ordinary error guidance.
 
 ## OpenCode permissions
 
 The OpenCode installer leaves `opencode.jsonc` unchanged. The foreground agent
-needs permission to run the `/work`, `/review`, and `/autonomous` command
-entries, load the `work`, `review`, and `autonomous` skills, and launch the
+needs permission to run the `/work` and `/review` command
+entries, load the `work` and `review` skills, and launch the
 generated `agenticale/*` profiles. Those profile IDs are shared by the
 workflows. Child sessions
 cannot ask the user questions or launch nested agents, so configure the actions
@@ -90,9 +89,7 @@ to the task and your environment.
 A denied child action must be reported to the coordinator as a blocker. Do not
 bypass the denial or retry the action with broader permissions. See the
 [OpenCode V2 permissions guide](https://opencode.ai/v2/docs/permissions) for
-permission syntax and the detailed
-[Autonomous guide](https://github.com/alefranz/AgenticAle/blob/main/docs/autonomous.md#permissions-for-unattended-runs)
-for unattended runs.
+permission syntax.
 
 If the issue concerns client capability, check the
 [runtime compatibility matrix](../runtime-compatibility.md), whose entries

@@ -16,7 +16,7 @@ is optional and appears only when configured:
 | `consult` | Task-framing consultation and second opinions on one bounded focused decision |
 | `consult-hard` | Optional: a focused decision with conflicting evidence, interacting constraints, or a costly reversal |
 
-Work and Autonomous use the [shared routing policy](https://github.com/alefranz/AgenticAle/blob/main/skills/work/references/rounds.md#routing-policy). It sends mechanical, routine, straightforward work and findings to `implement`, and complex work or findings to `implement-hard`. Unclear approaches go through bounded consultation before implementation; fundamental design failures get a fresh implementation assignment after the direction is settled. Initial work and remediation share the current worker budget.
+Work uses the [shared routing policy](https://github.com/alefranz/AgenticAle/blob/main/skills/work/references/rounds.md#routing-policy). It sends mechanical, routine, straightforward work and findings to `implement`, and complex work or findings to `implement-hard`. Unclear approaches go through bounded consultation before implementation; fundamental design failures get a fresh implementation assignment after the direction is settled. Initial work and remediation share the current worker budget.
 
 How a role gets its model depends on the host:
 
@@ -26,6 +26,23 @@ How a role gets its model depends on the host:
 - **Other hosts (Copilot, Codex, Antigravity)** — the workflows dispatch the
   role, and the role's model can come from one optional preference file you
   can edit at any time.
+
+## OpenCode installer defaults
+
+With no model flags, the OpenCode installer reads `adapters/opencode/models.json`.
+The [Autonomous app](../skills/autonomous/index.md) uses the coordinator for
+planning, task coordination and milestone assessment.
+
+| Roles | OpenCode model |
+| --- | --- |
+| Coordinator, `review-deep`, `consult-hard` | `openai/gpt-6.3-astra#high` |
+| `explore`, `implement` | `local-llama/muse-glimmer-1.5` |
+| `implement-hard` | `openai/gpt-6.2-sol#high` |
+| `review`, `consult` | `openai/gpt-6.2-sol#medium` |
+
+Glimmer uses the local server's settings. Check `opencode models` for these
+provider and model IDs before installing. Use a custom map if yours differ.
+Qwen Code has a separate installer default.
 
 ## Getting started: the configure skill
 
@@ -87,11 +104,10 @@ on your account; it is an example, not a verified account mapping.
 
 The top-level `coordinator` key is a session assignment, not a worker route.
 When it is present, the build generates one visible primary
-`agenticale/coordinator` profile and binds the `/work`, `/review`, and
-`/autonomous` command entries to it (`agent: agenticale/coordinator`,
+`agenticale/coordinator` profile and binds the `/work` and `/review`
+command entries to it (`agent: agenticale/coordinator`,
 `subagent: false`): the command then runs in the current session on the
-coordinator's configured model from the first turn — including a fresh
-`/autonomous` resume. The `/configure` command entry always stays a
+coordinator's configured model from the first turn. The `/configure` command entry always stays a
 caller-session launcher, even with a configured coordinator: setup is a user
 conversation, not a workflow round. Without a configured coordinator (or under
 `--no-model`) the commands stay caller-session launchers: the session you
@@ -127,7 +143,7 @@ fixed in the generated profiles — but its `## Work` section does.
 ### Optional routes: omitted versus missing
 
 The workflow establishes whether an optional route is configured by reading
-the installer's ownership manifest, `.autonomous-mode-install.json`, in the
+the installer's ownership manifest, `.agenticale-install.json`, in the
 same configuration directory — read-only, at most once per activation,
 whenever a needed optional assignment must be decided. The manifest records
 the latest successful install's profile inventory, so the available profiles
@@ -148,8 +164,6 @@ disk.
   workflow never dispatches it, and deleting it changes nothing about the
   omission. A reinstall that still lists the route keeps the entry; with
   `--replace` it backs your modification up and regenerates the profile.
-  Legacy schemas 1–6 never carried the schema-7 optional routes, so their
-  absence there means omitted too.
 - If the manifest is absent (for example a manually copied install),
   unreadable, or ambiguous — another configuration scope also defines
   `agenticale/*` profiles — configured intent is not established: the
@@ -204,7 +218,7 @@ can discover the names with you:
 - Nothing else is interpreted: no tiers, no runtime sections, and no merging
   of files.
 
-A leading `--profile NAME` on `/work`, `/review`, or `/autonomous` selects the
+A leading `--profile NAME` on `/work` or `/review` selects the
 file `preferences.NAME.md` at the same locations (project first, then
 personal) instead of `preferences.md`. A missing selected file is a concise,
 actionable error listing the files that exist at the checked locations —
@@ -231,9 +245,8 @@ many must run. The default is twenty-four; an explicit entry here — like an
 explicit invocation-time allowance — overrides the default. The project file
 wins over the personal file. An invalid value (not a positive integer) is an
 actionable error naming the file and the value — it is never silently defaulted
-and never clamped. The setting is Work-specific: Autonomous Mode keeps its own
-budget behavior (a run ceiling and a per-task allowance, neither set by this
-file). The [`configure`](../skills/configure/index.md) skill edits this section
+and never clamped. The setting applies only to Work. The
+[`configure`](../skills/configure/index.md) skill edits this section
 on every host — including OpenCode, where it is the only preference-file
 section that applies — and a Work-only allowance edit needs no model
 discovery.
@@ -253,6 +266,4 @@ are rejected with an error naming the new key (the flat-config loader points
 at `review-deep`), and the generated OpenCode profile is now
 `agenticale/review-deep`. The user-facing wording is unchanged — you still
 ask for a "deep review" and invoke `/review --deep`. Update any saved
-`--models` JSON or preference file to the new key; reinstall OpenCode
-profiles so the retired `agenticale/deep-review` profile is retired by the
-installer's normal migration.
+`--models` JSON or preference file to the new key and install the current profiles.

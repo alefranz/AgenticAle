@@ -29,39 +29,20 @@ import { DEFAULT_MODEL_CONFIG } from "./model-config.mjs";
 
 const scriptDirectory = dirname(fileURLToPath(import.meta.url));
 const repositoryRoot = resolve(scriptDirectory, "..");
-const stateName = ".autonomous-mode-install.json";
-const backupDirectoryName = ".autonomous-mode-backups";
-const packageName = "opencode-autonomous-mode";
+const stateName = ".agenticale-install.json";
+const backupDirectoryName = ".agenticale-backups";
+const packageName = "opencode-agenticale";
 const stateVersion = 7;
 // The Qwen Code install is a separate package (flat generated output, no
 // command entries) with its own state schema: schema 1 is the first — and so
 // far only — Qwen Code inventory shape. Both packages share the state file
 // NAME at their install root; the package identifier keeps the two apart.
-const qwenPackageName = "qwen-code-autonomous-mode";
+const qwenPackageName = "qwen-code-agenticale";
 const qwenStateVersion = 1;
 // The Qwen Code install default model config: carried as a config file in the
 // adapter (NOT the build default, which stays adapters/opencode/models.json).
 const qwenDefaultModelsConfig = join("adapters", "qwen-code", "models.json");
 const qwenGeneratedRoots = ["agents", "skills"];
-// Schema 5 was the first generated-copy schema, but it carried only the six
-// pre-`implement-hard` profiles. Schema 6 added the seventh `implement-hard`
-// profile. Schema 7 renames `deep-review` to `review-deep` and adds the
-// optional `implement-easy`/`consult-hard` worker profiles and the optional
-// `coordinator` profile. Schema 7 installations also included the now-retired
-// `fix` and `implement-easy` profiles. Current-schema reconciliation accepts
-// those tracked entries so unchanged files retire and user-edited files are
-// preserved under the existing ownership rules.
-// Schema-5 and schema-6 generated states are
-// migrated like the older schemas: reconciliation retires the owned
-// `deep-review` profile (a modified one is preserved and reported). The
-// configure skill and its command entry joined the walked inventory within
-// schema 7; a pre-configure schema-7 state legally carries the five-skill
-// set, and reconciliation adds the configure files on the next install.
-const legacyGeneratedSchemas = new Map([
-  [5, new Set(["consult", "deep-review", "explore", "fix", "implement", "review"])],
-  [6, new Set(["consult", "deep-review", "explore", "fix", "implement", "implement-hard", "review"])],
-]);
-
 // The current (schema 7) copy inventory installs the GENERATED OpenCode output,
 // not the authored repo source. The destination layout is fixed; the exact set
 // of files is discovered by walking the build output so it always matches what
@@ -71,55 +52,11 @@ const generatedRoots = ["agents", "commands", "skills"];
 // The six current base worker profiles, plus optional consult-hard and coordinator.
 const profileNames = new Set(["consult", "explore", "implement", "implement-hard", "review", "review-deep"]);
 const optionalProfileNames = new Set(["consult-hard", "coordinator"]);
-const retiredProfileNames = new Set(["fix", "implement-easy"]);
-// The three command entries the workflow skills use, plus the configure
+// The two command entries the workflow skills use, plus the configure
 // support skill's entry (thin launchers for the explicit-only skills;
 // OpenCode does not interpret the skills' `slash` field).
-const commandNames = new Set(["autonomous", "configure", "review", "work"]);
-// The six public skills the current build installs. Two historical complete
-// sets stay legal so older states validate and migrate: the pre-configure
-// five (schema-7 states written before the configure skill joined the walked
-// inventory) and the pre-review four. Migration adds the missing skills'
-// files; a partial mix is rejected.
-const skillNames = new Set(["work", "review", "autonomous", "pull-request-description", "source-code-lookup", "configure"]);
-const preConfigureSkillNames = new Set(["work", "review", "autonomous", "pull-request-description", "source-code-lookup"]);
-const legacySkillNames = new Set(["work", "autonomous", "pull-request-description", "source-code-lookup"]);
-
-// Retired (old install) path inventories, kept so older states (schema 1-4) can
-// be validated and migrated. These are relative to the OpenCode target.
-const copyPaths = [
-  "agents/autonomous/consult.md",
-  "agents/autonomous/deep-review.md",
-  "agents/autonomous/explore.md",
-  "agents/autonomous/fix.md",
-  "agents/autonomous/implement-hard.md",
-  "agents/autonomous/implement.md",
-  "agents/autonomous/review.md",
-  "commands/autonomous.md",
-  "commands/work.md",
-  "skills/autonomous-mode/SKILL.md",
-  "skills/work-mode/SKILL.md",
-  "skills/work-mode/references/rounds.md",
-  "skills/pull-request-description/SKILL.md",
-  "skills/source-code-lookup/SKILL.md",
-];
-const versionThreeCopyPaths = copyPaths.filter((path) => path !== "commands/work.md" && !path.startsWith("skills/work-mode/"));
-const versionTwoCopyPaths = versionThreeCopyPaths.filter((path) => path !== "skills/pull-request-description/SKILL.md");
-const legacyCopyPaths = versionTwoCopyPaths.filter((path) => path !== "skills/source-code-lookup/SKILL.md");
-
-const linkPaths = [
-  "agents/autonomous",
-  "commands/autonomous.md",
-  "commands/work.md",
-  "skills/autonomous-mode",
-  "skills/work-mode",
-  "skills/pull-request-description",
-  "skills/source-code-lookup",
-];
-const versionThreeLinkPaths = linkPaths.filter((path) => !["commands/work.md", "skills/work-mode"].includes(path));
-const versionTwoLinkPaths = versionThreeLinkPaths.filter((path) => path !== "skills/pull-request-description");
-const legacyLinkPaths = versionTwoLinkPaths.filter((path) => path !== "skills/source-code-lookup");
-
+const commandNames = new Set(["configure", "review", "work"]);
+const skillNames = new Set(["work", "review", "pull-request-description", "source-code-lookup", "configure"]);
 function usage() {
   return `Usage:
   node scripts/install.mjs [install] [--target PATH] [--source-root PATH]
@@ -132,13 +69,12 @@ function usage() {
 
 Installs the GENERATED OpenCode bundle (built to a temp root, then copied) into
 the OpenCode configuration directory. It does not link or point at the authored
-repository source. Older copy installs (schema 1-4) and link installs are
-migrated to the generated copy layout on install. When neither --models nor
+repository source. When neither --models nor
 --no-model is given, the packaged default model config (adapters/opencode/
 models.json) is used.
 
 qwen-install copies the GENERATED Qwen Code bundle (flat agents/agenticale-<role>.md
-worker profiles plus the six skills) into a Qwen Code configuration directory
+worker profiles plus the five skills) into a Qwen Code configuration directory
 (default: ~/.qwen; a project .qwen directory is a valid --target). It owns only
 the agenticale-* agent files and the AgenticAle skill files: other agents,
 skills, or settings in the directory are never touched. When neither --models
@@ -291,7 +227,7 @@ function resolveSourceRoot(value) {
 // Build the OpenCode bundle into a TEMP root and return the copy entries for
 // every generated file. This installs generated output, never authored source:
 // the build renders the worker profiles (plus the coordinator when configured)
-// and copies the six public skills, and we walk the produced tree so the
+// and copies the five public skills, and we walk the produced tree so the
 // inventory always matches what the build made. File contents are read into
 // memory before the temp root is removed.
 async function buildOpenCodeEntries(options) {
@@ -432,20 +368,11 @@ async function physicalPath(path) {
   return resolve(physicalAncestor, ...missing);
 }
 
-async function selectPhysicalTarget(target, legacySources = [...copyPaths, ...linkPaths]) {
+async function selectPhysicalTarget(target) {
   const physicalTarget = await physicalPath(target);
   const physicalRepository = await realpath(repositoryRoot);
   if (pathIsWithin(physicalRepository, physicalTarget) || pathIsWithin(physicalTarget, physicalRepository)) {
     throw new Error(`The target and this checkout must not overlap: ${target}. Choose a separate configuration directory.`);
-  }
-  for (const sourcePath of new Set(legacySources)) {
-    const source = join(repositoryRoot, sourcePath);
-    const status = await pathStatus(source);
-    if (!status) continue;
-    const physicalSource = await realpath(source);
-    if (pathIsWithin(physicalSource, physicalTarget) || pathIsWithin(physicalTarget, physicalSource)) {
-      throw new Error(`The target and resolved bundle sources must not overlap: ${target}. Choose a separate configuration directory.`);
-    }
   }
   const status = await pathStatus(physicalTarget);
   if (status && !status.isDirectory()) {
@@ -454,7 +381,7 @@ async function selectPhysicalTarget(target, legacySources = [...copyPaths, ...li
   return physicalTarget;
 }
 
-async function assertManagedParentSafe(target, path, allowedLinkedAncestors = null) {
+async function assertManagedParentSafe(target, path) {
   if (!pathIsWithin(target, path)) {
     throw new Error(`Managed path escapes the selected profile: ${path}.`);
   }
@@ -467,12 +394,6 @@ async function assertManagedParentSafe(target, path, allowedLinkedAncestors = nu
     const status = await pathStatus(current);
     if (!status) break;
     if (status.isSymbolicLink()) {
-      // F11: an owned link that this run's migration/retirement removes is
-      // exempt. It will be replaced by a real directory inside the profile, so
-      // it is not an external confinement hazard the way a foreign junction is.
-      if (allowedLinkedAncestors && allowedLinkedAncestors.has(normalizedPath(current))) {
-        continue;
-      }
       throw new Error(`Managed path has a linked ancestor outside the physical profile boundary: ${current}.`);
     }
     if (!status.isDirectory()) {
@@ -485,21 +406,6 @@ async function assertManagedParentSafe(target, path, allowedLinkedAncestors = nu
   }
 }
 
-// Collect the normalized path of `path` and every ancestor down to (and
-// including) `target`. Used to exempt the retirement of an owned link: once
-// the link is removed, a real directory replaces it, so a plan writing
-// THROUGH it is safe as long as the run removes that link first.
-async function linkedAncestorExemptions(target, path) {
-  const exemptions = new Set();
-  let current = target;
-  const difference = relative(target, path);
-  for (const component of difference.split(/[\\/]/)) {
-    current = join(current, component);
-    exemptions.add(normalizedPath(current));
-  }
-  return exemptions;
-}
-
 async function assertPhysicalTargetStable(target) {
   const status = await pathStatus(target);
   if (!status?.isDirectory() || status.isSymbolicLink() || normalizedPath(await realpath(target)) !== normalizedPath(target)) {
@@ -507,34 +413,15 @@ async function assertPhysicalTargetStable(target) {
   }
 }
 
-function normalizedLinkTarget(path) {
-  const withoutExtendedPrefix = process.platform === "win32" && path.startsWith("\\\\?\\")
-    ? path.slice(4)
-    : path;
-  const normalized = resolve(withoutExtendedPrefix);
-  return process.platform === "win32" ? normalized.toLowerCase() : normalized;
-}
-
-async function currentLinkTarget(destination) {
-  const value = await readlink(destination);
-  return normalizedLinkTarget(resolve(dirname(destination), value));
-}
-
 async function entryMatches(entry) {
   const destinationStatus = await pathStatus(entry.destination);
   if (!destinationStatus) return false;
-  if (entry.kind === "file") {
-    if (!destinationStatus.isFile() || destinationStatus.isSymbolicLink()) return false;
-    return digest(await readFile(entry.destination)) === entry.digest;
-  }
-  if (!destinationStatus.isSymbolicLink()) return false;
-  return await currentLinkTarget(entry.destination) === normalizedLinkTarget(entry.linkTarget);
+  if (!destinationStatus.isFile() || destinationStatus.isSymbolicLink()) return false;
+  return digest(await readFile(entry.destination)) === entry.digest;
 }
 
 function storedEntry(entry) {
-  return entry.kind === "file"
-    ? { path: entry.path, kind: entry.kind, digest: entry.digest }
-    : { path: entry.path, kind: entry.kind, linkTarget: entry.linkTarget };
+  return { path: entry.path, kind: entry.kind, digest: entry.digest };
 }
 
 // Write a generated file exclusively (O_EXCL). A destination that reappears
@@ -568,20 +455,7 @@ function safeStatePath(path) {
     && !path.split("/").some((part) => part === "." || part === "..");
 }
 
-// The generated-output installs (schemas 5-7) have a dynamic file set because
-// the skill files are walked from the build. They are still fully constrained:
-// only the rendered profiles plus only the six public skill directories, all
-// as regular files with a digest. Schema 7 requires the six current base worker
-// profiles, accepts current optional profiles, and reads old fix/easy entries
-// for retirement; the legacy
-// schemas require their exact historical profile sets. The skill set must be
-// exactly one of the complete historical sets — the current six skills, the
-// pre-configure five, or the pre-review four: migration adds the missing
-// skills' files, and a partial mix is rejected. Entries under commands/ must
-// be one of the four known command entries, but a pre-command state (older
-// release installs) legally lacks them: migration adds the entries, so
-// validation only checks shape, not presence.
-function validateGeneratedEntries(entries, statePath, requiredProfiles, optionalProfiles = new Set(), acceptedRetiredProfiles = new Set()) {
+function validateGeneratedEntries(entries, statePath) {
   if (!Array.isArray(entries) || entries.length === 0) {
     throw new Error(`Install state does not contain the generated entry set: ${statePath}. Move it aside and retry.`);
   }
@@ -598,14 +472,9 @@ function validateGeneratedEntries(entries, statePath, requiredProfiles, optional
     }
     const parts = entry.path.split("/");
     if (parts[0] === "agents") {
-      // The generated profile namespace was renamed; states written before the
-      // rename still carry the old namespace directory. Accept both so those
-      // states validate and refresh retires the old profile paths, installing
-      // the new ones under the current namespace.
       const profileName = parts[2]?.replace(/\.md$/, "");
-      if (parts.length !== 3 || !["agenticale", "autonomous"].includes(parts[1]) || !parts[2].endsWith(".md")
-          || (!requiredProfiles.has(profileName) && !optionalProfiles.has(profileName)
-            && !acceptedRetiredProfiles.has(profileName))) {
+      if (parts.length !== 3 || parts[1] !== "agenticale" || !parts[2].endsWith(".md")
+          || (!profileNames.has(profileName) && !optionalProfileNames.has(profileName))) {
         throw new Error(`Install state has an unexpected generated profile: ${statePath}. Move it aside and retry.`);
       }
       if (profiles.has(profileName)) throw new Error(`Install state duplicates generated profile: ${statePath}.`);
@@ -625,15 +494,17 @@ function validateGeneratedEntries(entries, statePath, requiredProfiles, optional
       throw new Error(`Install state has a generated path outside the bundle: ${statePath}.`);
     }
   }
-  for (const name of requiredProfiles) {
+  if (commands.size !== commandNames.size) {
+    throw new Error(`Install state does not contain all expected commands: ${statePath}.`);
+  }
+  for (const name of profileNames) {
     if (!profiles.has(name)) {
       throw new Error(`Install state does not contain all expected generated profiles: ${statePath}. Move it aside and retry.`);
     }
   }
   const sortedSkillSet = [...skills].sort().join(",");
-  const completeSkillSets = [skillNames, preConfigureSkillNames, legacySkillNames].map((set) => [...set].sort().join(","));
-  if (!completeSkillSets.includes(sortedSkillSet)) {
-    throw new Error(`Install state does not contain a complete generated skill set (exactly the current six, the pre-configure five, or the pre-review four skills): ${statePath}. Move it aside and retry.`);
+  if (sortedSkillSet !== [...skillNames].sort().join(",")) {
+    throw new Error(`Install state does not contain a complete generated skill set (exactly the five current skills): ${statePath}. Move it aside and retry.`);
   }
 }
 
@@ -641,59 +512,19 @@ function validateState(value, statePath) {
   const topLevelKeys = ["entries", "installedAt", "mode", "package", "schema"];
   if (!value || typeof value !== "object" || Array.isArray(value)
       || JSON.stringify(Object.keys(value).sort()) !== JSON.stringify(topLevelKeys)
-      || ![1, 2, 3, 4, ...legacyGeneratedSchemas.keys(), stateVersion].includes(value.schema) || value.package !== packageName
-      || !["copy", "link"].includes(value.mode) || !Array.isArray(value.entries)
+      || value.schema !== stateVersion || value.package !== packageName
+      || value.mode !== "copy" || !Array.isArray(value.entries)
       || typeof value.installedAt !== "string" || !Number.isFinite(Date.parse(value.installedAt))) {
     throw new Error(`Install state is invalid: ${statePath}. Move it aside and retry, or restore a valid package state file.`);
   }
-  if (value.schema === stateVersion) {
-    if (value.mode !== "copy") {
-      throw new Error(`Schema ${stateVersion} install state must be a copy install: ${statePath}. Move it aside and retry.`);
-    }
-    validateGeneratedEntries(value.entries, statePath, profileNames, optionalProfileNames, retiredProfileNames);
-    return value;
-  }
-  const legacyProfiles = legacyGeneratedSchemas.get(value.schema);
-  if (legacyProfiles) {
-    if (value.mode !== "copy") {
-      throw new Error(`Schema ${value.schema} install state must be a copy install: ${statePath}. Move it aside and retry.`);
-    }
-    validateGeneratedEntries(value.entries, statePath, legacyProfiles);
-    return value;
-  }
-
-  const expectedPaths = value.mode === "copy"
-    ? value.schema === 1 ? legacyCopyPaths : value.schema === 2 ? versionTwoCopyPaths : value.schema === 3 ? versionThreeCopyPaths : copyPaths
-    : value.schema === 1 ? legacyLinkPaths : value.schema === 2 ? versionTwoLinkPaths : value.schema === 3 ? versionThreeLinkPaths : linkPaths;
-  const expectedKind = value.mode === "copy" ? "file" : "link";
-  if (value.entries.length !== expectedPaths.length) {
-    throw new Error(`Install state does not contain the exact ${value.mode} entry set: ${statePath}. Move it aside and retry.`);
-  }
-  const seen = new Set();
-  for (const entry of value.entries) {
-    const expectedKeys = expectedKind === "file" ? ["digest", "kind", "path"] : ["kind", "linkTarget", "path"];
-    const validPayload = expectedKind === "file"
-      ? typeof entry?.digest === "string" && /^[0-9a-f]{64}$/.test(entry.digest)
-      : typeof entry?.linkTarget === "string" && isAbsolute(entry.linkTarget)
-        && resolve(entry.linkTarget) === entry.linkTarget;
-    if (!entry || typeof entry !== "object" || Array.isArray(entry)
-        || JSON.stringify(Object.keys(entry).sort()) !== JSON.stringify(expectedKeys)
-        || !safeStatePath(entry.path) || entry.kind !== expectedKind || !expectedPaths.includes(entry.path)
-        || seen.has(entry.path) || !validPayload) {
-      throw new Error(`Install state contains an invalid entry: ${statePath}. Move it aside and retry, or restore a valid package state file.`);
-    }
-    seen.add(entry.path);
-  }
-  if (expectedPaths.some((path) => !seen.has(path))) {
-    throw new Error(`Install state does not contain the exact ${value.mode} entry set: ${statePath}. Move it aside and retry.`);
-  }
+  validateGeneratedEntries(value.entries, statePath);
   return value;
 }
 
-// The Qwen Code state (schema 1, package qwen-code-autonomous-mode, copy mode)
+// The Qwen Code state (schema 1, package qwen-code-agenticale, copy mode)
 // carries the walked flat inventory: agents/agenticale-<name>.md worker and
 // coordinator profiles (two path components under agents/, never nested) plus
-// files under the six public skill directories.
+// files under the five public skill directories.
 function validateQwenState(value, statePath) {
   const topLevelKeys = ["entries", "installedAt", "mode", "package", "schema"];
   if (!value || typeof value !== "object" || Array.isArray(value)
@@ -724,8 +555,7 @@ function validateQwenState(value, statePath) {
       const profileName = parts[1]?.replace(/\.md$/, "");
       if (parts.length !== 2 || !parts[1].startsWith("agenticale-") || !parts[1].endsWith(".md")
           || !(profileNames.has(profileName.slice("agenticale-".length))
-            || optionalProfileNames.has(profileName.slice("agenticale-".length))
-            || retiredProfileNames.has(profileName.slice("agenticale-".length)))) {
+            || optionalProfileNames.has(profileName.slice("agenticale-".length)))) {
         throw new Error(`Install state has an unexpected generated profile: ${statePath}. Move it aside and retry.`);
       }
       if (profiles.has(profileName)) throw new Error(`Install state duplicates generated profile: ${statePath}.`);
@@ -751,7 +581,7 @@ function validateQwenState(value, statePath) {
     }
   }
   if (skills.size !== skillNames.size) {
-    throw new Error(`Install state does not contain the complete generated skill set (the current six skills): ${statePath}. Move it aside and retry.`);
+    throw new Error(`Install state does not contain the complete generated skill set (the current five skills): ${statePath}. Move it aside and retry.`);
   }
   for (const name of skillNames) {
     if (!skillFiles.get(name)?.has(`skills/${name}/SKILL.md`)) {
@@ -899,18 +729,10 @@ async function detectDuplicateSource(target) {
   return null;
 }
 
-// Reconcile an existing (owned) install with the new inventory. This runs for
-// BOTH schema migrations and same-schema updates: an owned, UNMODIFIED entry
-// that is no longer present in the new inventory is retired (removed), and an
-// owned entry whose content or link target changed is preserved and reported.
-// For links, ownership is verified by comparing the live link target to the
-// stored one before anything is removed. The `inNew` flag is retained for
-// reporting; removals are safe to perform for every retired entry because the
-// new inventory is written over them.
+// Retire unchanged owned files and preserve user modifications.
 async function planMigration(options, existingState, entries) {
   const newInventoryPaths = new Set(entries.map((entry) => entry.path));
   const newDigests = new Map(entries.map((entry) => [entry.path, entry.digest]));
-  const newLinkTargets = new Map(entries.map((entry) => [entry.path, entry.linkTarget]).filter(([, value]) => value !== undefined));
   const removes = [];
   const preserved = [];
   for (const stored of existingState.entries) {
@@ -918,19 +740,6 @@ async function planMigration(options, existingState, entries) {
     const inNew = newInventoryPaths.has(stored.path);
     const status = await pathStatus(destination);
     if (!status) continue; // already gone
-
-    if (existingState.mode === "link") {
-      const ownedLink = status.isSymbolicLink()
-        && (await currentLinkTarget(destination)) === normalizedLinkTarget(stored.linkTarget);
-      if (!ownedLink) {
-        preserved.push({ path: stored.path, destination, inNew });
-        continue;
-      }
-      if (!inNew || (newLinkTargets.get(stored.path) !== undefined && normalizedLinkTarget(newLinkTargets.get(stored.path)) !== normalizedLinkTarget(stored.linkTarget))) {
-        removes.push({ path: stored.path, destination, inNew, link: true });
-      }
-      continue;
-    }
 
     if (!status.isFile() || status.isSymbolicLink()) {
       // A link or directory where an owned file was tracked: we cannot prove
@@ -947,22 +756,18 @@ async function planMigration(options, existingState, entries) {
       removes.push({ path: stored.path, destination, inNew });
     }
   }
-  return { removes, preserved, linkConverted: existingState.mode === "link" };
+  return { removes, preserved };
 }
 
 async function installBundle(options) {
   options.target = await selectPhysicalTarget(options.target);
   const existingState = await readState(options.target);
-  const migrated = existingState !== null && existingState.schema !== stateVersion;
   const entries = await buildOpenCodeEntries(options);
   for (const entry of entries) entry.destination = join(options.target, entry.path);
 
-  // Reconcile the existing install with the new inventory for BOTH schema
-  // migrations and same-schema updates (R12): unmodified owned files no longer
-  // present are retired, modified ones are preserved.
   const migration = existingState !== null
     ? await planMigration(options, existingState, entries)
-    : { removes: [], preserved: [], linkConverted: false };
+    : { removes: [], preserved: [] };
   const duplicate = existingState === null ? await detectDuplicateSource(options.target) : null;
   const removedSet = migration.removes.map(({ path }) => path);
 
@@ -989,35 +794,19 @@ async function installBundle(options) {
   // output-side decision, so a foreign linked ancestor refuses the whole run
   // before the first mutation (and before a dry run reports success). Keep
   // entries are included: a kept file under a linked ancestor would be
-  // recorded into the ownership manifest as owned. An owned link the
-  // migration removes is exempt: it is replaced by a real directory in the
-  // profile, so a plan writing through it is safe (it is removed first).
-  const allowedLinkedAncestors = new Set();
-  for (const { destination, link } of migration.removes) {
-    // An owned LINK this run retires: the link itself and every ancestor up
-    // to the target are exempt, because the removal loop replaces the link
-    // with a real directory before any plan writes through it. A retired
-    // file exempts nothing (it is not an ancestor of anything).
-    if (link) {
-      for (const exemption of await linkedAncestorExemptions(options.target, destination)) {
-        allowedLinkedAncestors.add(exemption);
-      }
-    }
+  // recorded into the ownership manifest as owned.
+  for (const { destination } of migration.removes) {
     await assertManagedParentSafe(options.target, destination);
   }
   for (const { entry } of plans) {
-    await assertManagedParentSafe(options.target, entry.destination, allowedLinkedAncestors);
+    await assertManagedParentSafe(options.target, entry.destination);
   }
 
   console.log(`${options.dryRun ? "Dry-run " : ""}Install (copy, generated) -> ${options.target}`);
-  if (migrated) console.log(`  migrating from schema ${existingState.schema} ${existingState.mode} install`);
-  if (migration.linkConverted) {
-    console.log("  converted: the previous link install was converted to a copy install of the generated bundle.");
-  }
   if (duplicate) {
     console.log(`  notice: another AgenticAle install appears present (${duplicate}).`);
     console.log("    This installer owns the generated OpenCode bundle; the plugin/standalone installers own their own copies.");
-    console.log("    Installing both can duplicate the six skills. Pick one source of truth and uninstall the other if that is not intended.");
+    console.log("    Installing both can duplicate the five skills. Pick one source of truth and uninstall the other if that is not intended.");
   }
   for (const { path } of migration.removes) console.log(`  migrate-remove: ${path}`);
   for (const { path, inNew } of migration.preserved) {
@@ -1035,19 +824,14 @@ async function installBundle(options) {
   // F10: "up to date" also requires the stored inventory to equal the new one.
   // A stale owned entry whose file is already absent schedules no removal, so the
   // file checks alone would falsely report up-to-date and skip reconciliation.
-  const upToDate = !migrated
-    && migration.removes.length === 0
+  const upToDate = migration.removes.length === 0
     && plans.every(({ action }) => action === "keep")
     && equivalentState(existingState, "copy", entries);
   if (upToDate) {
-    // Sweep here too: an already-migrated upgrader re-runs the installer and
-    // takes this early return, but a pre-rename empty agents/autonomous left
-    // behind by an earlier release is not in the state and no plan touches
-    // it — only this pass can retire the now-empty directory.
     await removeEmptyPackageDirectories(options.target);
     console.log("Already up to date.");
-    console.log("Next: use the /work, /review, and /autonomous commands in OpenCode; a running server reloads the installed profiles automatically (/reload forces a full reload), so no app restart is needed. This installer leaves opencode.jsonc unchanged.");
-    console.log("See docs/setup.md for child-session permissions and docs/autonomous.md for unattended /autonomous runs.");
+    console.log("Next: use the /work and /review commands in OpenCode; a running server reloads the installed profiles automatically (/reload forces a full reload), so no app restart is needed. This installer leaves opencode.jsonc unchanged.");
+    console.log("See docs/setup.md for child-session permissions.");
     return;
   }
 
@@ -1103,12 +887,9 @@ async function installBundle(options) {
   try {
     for (const { path, destination } of migration.removes) {
       await assertManagedParentSafe(options.target, destination);
-      // Only a regular file or the owned link being retired is removed, by
-      // unlink — never a recursive delete. A directory where a tracked entry
-      // was cannot be proven owned (the reconciliation preserves those).
       const retiredStatus = await pathStatus(destination);
-      if (!retiredStatus || (!retiredStatus.isFile() && !retiredStatus.isSymbolicLink())) {
-        throw new Error(`Refusing to retire ${destination}: it is not the file or owned link the install state records.`);
+      if (!retiredStatus?.isFile()) {
+        throw new Error(`Refusing to retire ${destination}: it is not the file the install state records.`);
       }
       await unlink(destination);
       mutatedPaths.add(path);
@@ -1235,16 +1016,11 @@ async function installBundle(options) {
     }
   }
 
-  // Sweep empty retired package directories after a successful install, not
-  // only on uninstall: a 0.7.x -> 0.8.x rename leaves an empty
-  // agents/autonomous on disk that no plan schedules for removal, and users
-  // should not have to uninstall just to clean it up. Runs after the
-  // try/catch so a rolled-back install is never swept.
   await removeEmptyPackageDirectories(options.target);
   console.log("Installation complete.");
-  console.log("Next: use the /work, /review, and /autonomous commands in OpenCode; a running server reloads the installed profiles automatically (/reload forces a full reload), so no app restart is needed. This installer leaves opencode.jsonc unchanged.");
+  console.log("Next: use the /work and /review commands in OpenCode; a running server reloads the installed profiles automatically (/reload forces a full reload), so no app restart is needed. This installer leaves opencode.jsonc unchanged.");
   console.log(`Verify your model configuration after install (and after any reinstall with a different model configuration) by pasting this prompt into an OpenCode session: ${verifyPromptFor(options.target)}`);
-  console.log("See docs/setup.md for child-session permissions and docs/autonomous.md for unattended /autonomous runs.");
+  console.log("See docs/setup.md for child-session permissions.");
 }
 
 // Qwen Code install: same generated-copy, ownership, backup, and rollback
@@ -1252,7 +1028,7 @@ async function installBundle(options) {
 // There are no Qwen legacy layouts to migrate; an invalid or foreign state
 // is refused, not reconciled.
 async function installQwenCode(options) {
-  options.target = await selectPhysicalTarget(options.target, []);
+  options.target = await selectPhysicalTarget(options.target);
   const existingState = await readState(options.target, false, {
     packageLabel: "Qwen Code",
     expectedPackage: qwenPackageName,
@@ -1273,7 +1049,7 @@ async function installQwenCode(options) {
   // modified one is preserved and reported.
   const migration = existingState !== null
     ? await planMigration(options, existingState, entries)
-    : { removes: [], preserved: [], linkConverted: false };
+    : { removes: [], preserved: [] };
   const removedSet = migration.removes.map(({ path }) => path);
 
   await assertManagedParentSafe(options.target, join(options.target, backupDirectoryName, "entry"));
@@ -1299,24 +1075,12 @@ async function installQwenCode(options) {
   // output-side decision, so a foreign linked ancestor refuses the whole run
   // before the first mutation (and before a dry run reports success). Keep
   // entries are included: a kept file under a linked ancestor would be
-  // recorded into the ownership manifest as owned. An owned link this run's
-  // reconciliation removes is exempt: it is replaced by a real directory, so
-  // a plan writing through it is safe (it is removed first).
-  const allowedLinkedAncestors = new Set();
-  for (const { destination, link } of migration.removes) {
-    // An owned LINK this run retires: the link itself and every ancestor up
-    // to the target are exempt, because the removal loop replaces the link
-    // with a real directory before any plan writes through it. A retired
-    // file exempts nothing (it is not an ancestor of anything).
-    if (link) {
-      for (const exemption of await linkedAncestorExemptions(options.target, destination)) {
-        allowedLinkedAncestors.add(exemption);
-      }
-    }
+  // recorded into the ownership manifest as owned.
+  for (const { destination } of migration.removes) {
     await assertManagedParentSafe(options.target, destination);
   }
   for (const { entry } of plans) {
-    await assertManagedParentSafe(options.target, entry.destination, allowedLinkedAncestors);
+    await assertManagedParentSafe(options.target, entry.destination);
   }
 
   console.log(`${options.dryRun ? "Dry-run " : ""}Install (copy, generated, Qwen Code) -> ${options.target}`);
@@ -1520,7 +1284,7 @@ async function installQwenCode(options) {
 }
 
 function qwenNextSteps(target) {
-  return `Next: start a fresh Qwen Code session (a running session does not hot-reload agent files) and use the /work, /review, /autonomous, and /configure skill commands. This installer leaves settings.json unchanged.
+  return `Next: start a fresh Qwen Code session (a running session does not hot-reload agent files) and use the /work, /review, and /configure skill commands. This installer leaves settings.json unchanged.
 Verify your model configuration after install (and after any reinstall with a different model configuration) by pasting this prompt into a Qwen Code session: ${qwenVerifyPromptFor(target)}`;
 }
 
@@ -1544,7 +1308,7 @@ async function hasLinkedAncestor(target, candidate) {
 }
 
 const openCodePackageDirectories = [
-  // Generated (schema 5) layout, leaf-first.
+  // Generated layout, leaf-first.
   "agents/agenticale",
   "skills/work/references/runtimes",
   "skills/work/references/tasks",
@@ -1554,9 +1318,6 @@ const openCodePackageDirectories = [
   "skills/work",
   "skills/review/agents",
   "skills/review",
-  "skills/autonomous/agents",
-  "skills/autonomous/scripts",
-  "skills/autonomous",
   "skills/pull-request-description",
   "skills/source-code-lookup",
   "skills/configure/references/discovery",
@@ -1566,9 +1327,7 @@ const openCodePackageDirectories = [
   // Retired (schema 1-4 and pre-rename generated) layout, leaf-first.
   "skills/work-mode/references",
   "skills/work-mode",
-  "skills/autonomous-mode",
   "commands",
-  "agents/autonomous",
 ];
 
 // The Qwen Code layout is flat: the agents/ directory holds the
@@ -1583,9 +1342,6 @@ const qwenPackageDirectories = [
   "skills/work",
   "skills/review/agents",
   "skills/review",
-  "skills/autonomous/agents",
-  "skills/autonomous/scripts",
-  "skills/autonomous",
   "skills/pull-request-description",
   "skills/source-code-lookup",
   "skills/configure/references/discovery",
@@ -1600,9 +1356,7 @@ async function removeEmptyPackageDirectories(target, directories = openCodePacka
   // Runs both on uninstall and after a successful install. Only empty
   // directories under the physical target are removed. A candidate that is
   // itself a symlink, or that sits beneath a symlinked/junctioned ancestor,
-  // is skipped, not deleted: an owned link is already handled by the removal
-  // plan, so any remaining link is user-owned and must survive (the R6
-  // invariant), and rmdir would otherwise follow the link into user state
+  // is skipped because rmdir would otherwise follow the link into user state
   // outside the target. On Windows rmdir on a junction REMOVES the junction,
   // so the lstat check is required, not just an optimization.
   for (const path of directories) {
@@ -1678,7 +1432,7 @@ async function uninstallBundle(options) {
 // state; modified owned files and everything the state does not own (user
 // agents, skills, settings) survive.
 async function uninstallQwenCode(options) {
-  options.target = await selectPhysicalTarget(options.target, []);
+  options.target = await selectPhysicalTarget(options.target);
   const state = await readState(options.target, true, {
     packageLabel: "Qwen Code",
     expectedPackage: qwenPackageName,

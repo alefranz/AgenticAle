@@ -4,8 +4,7 @@
 
 AgenticAle is a free, open-source collection of coding skills for AI assistants.
 Its everyday workflow coordinates implementation, independent review, and
-focused fixes. A durable workflow carries larger goals across multiple rounds
-and sessions.
+focused fixes. A separate Node.js app runs long projects on OpenCode.
 
 The workflow is designed to lower model cost by using fast, inexpensive, or
 local models for routine high-volume work, and stronger models for difficult
@@ -25,7 +24,6 @@ Other hosts keep the invoking session as the coordinator.
 /work Investigate why export is slow and recommend a fix
 /work --pr Add CSV export to the report table
 /review main check the migration commit for regressions
-/autonomous --task Migrate the report pipeline and verify the new behavior
 ```
 
 These examples use conceptual slash syntax. Select the skill or use the
@@ -44,8 +42,8 @@ and [contributing](https://github.com/alefranz/AgenticAle/blob/main/CONTRIBUTING
 ## Start here
 
 Choose the client setup in the [installation guide](https://alefranz.github.io/AgenticAle/setup.html).
-The six skills are `work`, `review`, `autonomous`, `source-code-lookup`,
-`pull-request-description`, and `configure`. The three workflow skills and
+The five skills are `work`, `review`, `source-code-lookup`,
+`pull-request-description`, and `configure`. The two workflow skills and
 `configure` are explicit-only; the other supporting skills are loaded when
 their tasks call for them.
 
@@ -107,10 +105,7 @@ Work completes a bounded task through focused implementation, lowest-sufficient-
 verification (deterministic checks for clearly mechanical slices, independent
 review for routine slices), focused fixes for blocking findings, and a stepped-up
 fresh-context acceptance review before delivery. When investigation is needed, it
-gathers evidence first. Autonomous applies the same progressive assurance and
-periodic every-4-rounds reassessment to long goals and saves a durable next
-action for a later session. Each workflow reports its checks and remaining
-limitations.
+gathers evidence first. Each workflow reports its checks and remaining limitations.
 
 Before dispatching implementation, the coordinator briefly assesses what the
 request would touch — which sources other actors can also mutate, which side
@@ -131,7 +126,7 @@ additional fix-and-review cycle — and a granted extension adds exactly the
 named rounds without resetting counters or granting extra rights; declining
 ends the stop. Every incomplete stop includes a copy-pasteable continuation
 prompt. Provider quota exhaustion is separate: Work stops without durable
-recovery, while Autonomous applies its own cooldown and recovery policy.
+recovery.
 
 ## Customize model configuration
 
@@ -146,40 +141,15 @@ exact content before anything is written. The details are in the
 ## Choose where the task finishes
 
 Work leaves changes ready for your review unless you ask it to prepare and open
-a pull request. Autonomous keeps a compact durable checkpoint in the target
-project and, by default, commits and pushes each completed task before the
-next one starts.
-The invocation itself is the explicit authorization, so a conditional "do not
-commit unless asked" repository guard is satisfied, not a restriction: only an
-actual prohibition selects a restricted policy, cited concretely, and the run
-states its policy and warns when accepted work stays uncommitted or unpushed.
-When a run stops, attributable unfinished work is checkpointed as explicit WIP
-commits under the same policy, never as completed tasks; if persistence is
-blocked, the run stops local-only and defers that persistence to a reconciling
-resume. Explicit user or
-repository restrictions win, and branch, pull request, merge, and force-push
-actions remain separate requests. See the
-[skill guides](https://alefranz.github.io/AgenticAle/skills/work/).
+a pull request. See the [Work guide](https://alefranz.github.io/AgenticAle/skills/work/).
 
-## Advanced: long-running autonomous projects
+## Long-running projects with OpenCode
 
-Use [Autonomous](https://alefranz.github.io/AgenticAle/skills/autonomous/) for
-a goal that spans multiple tasks, milestones, or fresh sessions. Pass `--task`
-to execute one ready task or pending milestone acceptance review per fresh
-session (the default for `opencode-loop.mjs`), `--milestone` to complete one
-milestone per session, or omit both to run continuously.
-
-Instead of tracking cross-run round counters in Markdown, Autonomous bounds
-work with per-task/acceptance remediation caps (**3** cycles per task, **2**
-remediation + scoped-confirmation cycles per milestone acceptance) and
-outer-loop session, wall-clock, and schedule limits in
-`skills/autonomous/scripts/opencode-loop.mjs` (`--max-sessions` default 30,
-`--max-session-minutes`, `--no-new-after`, `--hard-stop`). When a cap or
-non-convergence stop is reached, Autonomous persists WIP and stops cleanly with
-`STOP_REASON: needs-user` (failing closed in headless runs instead of overriding
-unavailable interactive prompts). Goal text supplied while a run is active
-steers it, and `.agenticale/steering.md` supports `mode: pause | continue` and
-`priority: T3, T2` controls across sessions.
+[Autonomous](https://alefranz.github.io/AgenticAle/skills/autonomous/) is a standalone
+Node.js app for OpenCode only. From your project root, run
+`node /path/to/AgenticAle/autonomous/run.mjs -- "Your goal"`. See the guide for arguments and setup. No plugin,
+standalone skill bundle, or client installer includes the app or exposes an
+Autonomous skill or command.
 
 ## Other included skills
 

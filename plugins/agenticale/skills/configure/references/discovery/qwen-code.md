@@ -4,7 +4,7 @@ Dispatch rules live in [the Qwen Code runtime binding](../../../work/references/
 
 ## Detection
 
-Detect from the tool surface (never the session model name): Qwen Code's Agent tool (no per-call model parameter), flat `agenticale-*` files under the install root's `agents/` directory, and `/work`, `/review`, `/autonomous`, `/configure` commands.
+Detect from the tool surface (never the session model name): Qwen Code's Agent tool (no per-call model parameter), flat `agenticale-*` files under the install root's `agents/` directory, and `/work`, `/review`, `/configure` commands.
 
 ## Live model evidence
 
@@ -35,7 +35,7 @@ node <AgenticAle-checkout>/scripts/install.mjs qwen-install --models <path|prese
 
 ## Current install evidence (read-only)
 
-Read `.autonomous-mode-install.json` at the effective install root (read-only) if needed to report installed optional-route intent (never edit it or resolve models from it; manual copies have no manifest).
+Read `.agenticale-install.json` at the effective install root (read-only) if needed to report installed optional-route intent (never edit it or resolve models from it; manual copies have no manifest).
 
 ## Verification and limitations
 
