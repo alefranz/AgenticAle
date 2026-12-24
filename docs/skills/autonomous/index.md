@@ -53,12 +53,20 @@ Pass new IDs to change them. Worker roles use the [installed profiles](../../gui
 1. A planner proposes up to eight tasks with acceptance criteria and
    dependencies. The supervisor rejects cycles and missing dependencies.
 2. The first ready task gets a new coordinator running [Work](../work/index.md)
-   unattended. The supervisor checks the task ID, reported evidence and exact
-   changed paths before staging and committing. Review and check results are
-   model reports. The supervisor does not rerun project tests itself.
+   unattended. The supervisor checks the task ID, exact changed paths and
+   explicit passing outcomes with evidence for checks and review before
+   staging and committing. An investigation with no changes can explain why
+   review was unnecessary. The supervisor relies on model reports for these
+   outcomes and does not rerun project tests itself.
 3. A fresh assessment compares the original goal with the results. It can
    close the goal, report a blocker or propose the next milestone. Repeating
    the same set of task titles stops the run.
+
+The console shows the current task, elapsed time on progress updates and a
+summary after acceptance. While a worker or reviewer runs in the background,
+the coordinator can end its turn with a short progress update and resume when
+the result arrives. Only the final report uses JSON. A blocker stops the run
+for intervention. Use `--quiet` to suppress progress and summaries.
 
 ## Inspect, pause and recover
 
@@ -70,7 +78,8 @@ cat "$state/state.json"
 ```
 
 The supervisor owns `state.json`. It holds the goal, backlog, receipts,
-session IDs, requested models, durations, reported tokens and costs. Missing
+session IDs, requested models, durations, reported tokens and costs. The
+supervisor records the active OpenCode session ID on its first event. Missing
 usage can be unknown. Session totals may exclude child usage. Keep this file
 private. Starting a new goal archives a completed ledger locally.
 
@@ -93,3 +102,19 @@ recorded clean revision. Resume with `--retry` to acknowledge the interruption.
 For a pending commit, ordinary resume checks the recorded tree and parent
 before retrying or recognising an already completed commit. Unexpected branch,
 revision or index changes stop recovery for inspection.
+
+## Inspect session timing and usage
+
+From the same worktree, run the read-only timeline against the current ledger
+and the local OpenCode V2 database.
+
+```sh
+node "$AGENTICALE/autonomous/timeline.mjs"
+```
+
+Use `--db PATH` for a custom database. The default is
+`$XDG_DATA_HOME/opencode/opencode.db` or `~/.local/share/opencode/opencode.db`.
+Compare child completion and result delivery times to see how long the
+coordinator waited. The report includes provider transport errors and token
+counts for each root and its descendants, including cache reads and writes.
+Keep the output private. It includes session IDs and model names.

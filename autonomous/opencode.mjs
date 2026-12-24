@@ -403,7 +403,7 @@ export function sleepAbortable(ms, signal) {
   });
 }
 
-export function runOpencodeSession({ opencodeBin, args, cwd, quiet, hardStopAt, maxSessionMinutes = null, signal }) {
+export function runOpencodeSession({ opencodeBin, args, cwd, quiet, hardStopAt, maxSessionMinutes = null, signal, onSession }) {
   return new Promise((resolvePromise, rejectPromise) => {
     const child = spawn(opencodeBin, args, {
       cwd,
@@ -424,6 +424,9 @@ export function runOpencodeSession({ opencodeBin, args, cwd, quiet, hardStopAt, 
       abortedBySignal: false,
     };
 
+    const started = Date.now();
+    let sessionSaved;
+    let saveError;
     let stdoutBuffer = "";
     let escalationTimer = null;
     let hardStopTimer = null;
@@ -460,14 +463,25 @@ export function runOpencodeSession({ opencodeBin, args, cwd, quiet, hardStopAt, 
       sessionTimeoutTimer.unref?.();
     }
 
+    const progress = (message) => {
+      if (!quiet && message) process.stdout.write(`[+${Math.floor((Date.now() - started) / 1000)}s] ${message}\n`);
+    };
+
     const handleLine = (line) => {
       const event = parseJsonLine(line);
       if (!event) return;
-      if (!telemetry.sessionID && typeof event.sessionID === "string") {
+      if (!telemetry.sessionID && typeof event.sessionID === "string" && event.sessionID) {
         telemetry.sessionID = event.sessionID;
+        sessionSaved = Promise.resolve().then(() => onSession?.(event.sessionID)).catch(error => {
+          saveError = error;
+          terminateChild("signal");
+        });
       }
       if (event.sessionID && telemetry.sessionID !== event.sessionID) return;
-      if (event.type === "step_finish" && event.part?.type === "step-finish") {
+      if (event.type === "step_start") {
+        telemetry.finished = false;
+        telemetry.text = "";
+      } else if (event.type === "step_finish" && event.part?.type === "step-finish") {
         telemetry.finished = event.part.reason === "stop";
         telemetry.steps += 1;
         if (typeof event.part.cost === "number" && Number.isFinite(event.part.cost)) {
@@ -475,11 +489,16 @@ export function runOpencodeSession({ opencodeBin, args, cwd, quiet, hardStopAt, 
         }
         const promptTokens = extractPromptTokens(event.part.tokens);
         if (promptTokens > 0) telemetry.tokens = (telemetry.tokens ?? 0) + promptTokens;
+      } else if (event.type === "tool_use" && event.part?.tool === "subagent") {
+        const { agent, description } = event.part.state?.input ?? {};
+        if (agent) progress([agent, description].filter(Boolean).join(" — "));
       } else if (event.type === "text" && event.part?.type === "text") {
         const text = String(event.part.text ?? "").trim();
         telemetry.finished = false;
         telemetry.text = text;
-        if (text && !quiet) process.stdout.write(`${text}\n`);
+        const report = parseJsonLine(text);
+        if (!report) progress(text);
+        else if (report.status === "in_progress") progress(report.summary);
       } else if (event.type === "error" && event.error && typeof event.error === "object") {
         telemetry.lastError = event.error;
         if (!quiet && typeof event.error.message === "string") {
@@ -520,12 +539,14 @@ export function runOpencodeSession({ opencodeBin, args, cwd, quiet, hardStopAt, 
       }
     });
 
-    child.on("close", (code, sig) => {
+    child.on("close", async (code, sig) => {
       signal?.removeEventListener("abort", onAbort);
       if (hardStopTimer) clearTimeout(hardStopTimer);
       if (sessionTimeoutTimer) clearTimeout(sessionTimeoutTimer);
       if (escalationTimer) clearTimeout(escalationTimer);
       if (stdoutBuffer.trim()) handleLine(stdoutBuffer);
+      await sessionSaved;
+      if (saveError) return rejectPromise(saveError);
       resolvePromise({
         ...telemetry,
         exitCode: code ?? (sig ? 1 : 0),

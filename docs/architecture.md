@@ -121,6 +121,12 @@ OpenCode only. Its entry point is `autonomous/run.mjs` in the repository
 checkout. All four build outputs exclude the app, and no client receives
 an Autonomous skill or command.
 
+The supervisor consumes OpenCode events, displays progress and validates a
+single final report before accepting a unit. The separate `autonomous/timeline.mjs`
+diagnostic reads the worktree ledger and OpenCode V2 session database to
+reconstruct child timing and usage. The supervisor runs independently of
+database access.
+
 Everyday `work` uses session state and its 24-round worker allowance for task
 coordination.
 

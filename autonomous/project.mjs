@@ -38,8 +38,9 @@ export function promptFor(state, unit, steering) {
   const instructions = unit.role === "task" ? [
     "Explicitly load the work skill. Run exactly tasks[index] unattended under its normal review gates and budget.",
     "Report every changed repository-relative path including additions and deletions. Use [] for investigation.",
-    'Success: {"id":"...","status":"done","summary":"changes","files":["path"],"checks":"commands and results","review":"tier, outcome and evidence","remaining":12,"blockers":[]}.',
-    "Only report done if checks and review passed and all acceptance criteria are satisfied.",
+    'Success: {"id":"...","status":"done","summary":"changes","files":["path"],"checks":{"status":"passed","evidence":"commands and results"},"review":{"status":"passed","evidence":"tier, verdict and evidence"},"remaining":12,"blockers":[]}.',
+    'For investigation with no changes, use review status "not_required" with the reason in evidence.',
+    "Only report done if checks passed, every required review passed and all acceptance criteria are satisfied.",
   ] : [
     "Read-only project planning. Read repository instructions. Inspect the repository, using explore if needed. No edits.",
     "Plan one coherent milestone of 1–8 bounded tasks. Dependencies are zero-based indexes within this array.",
@@ -54,24 +55,33 @@ export function promptFor(state, unit, steering) {
   return [
     ...instructions,
     "No Git writes, PRs, project-state edits or interactive questions. Pass restrictions to all children.",
-    'For a blocker return {"id":"...","status":"blocked","summary":"reason and next action"}.',
+    "Use brief plain language for progress. When a background child is running, describe the work and end the turn as directed. Resume on its result. Never issue a report while waiting.",
+    'Only for a stop requiring intervention return {"id":"...","status":"blocked","summary":"reason and next action"}.',
     'For explicit provider quota exhaustion use status "quota" with evidence. Never change models.',
-    "Final response must be a single JSON object without fences. Echo the exact request id.",
+    "Only the final report must be a single JSON object without fences. Echo the exact request id.",
     JSON.stringify(request),
   ].join("\n");
 }
 
 export function parseResult(text, unit, state) {
-  const result = JSON.parse(text);
+  let result;
+  try {
+    result = JSON.parse(text);
+  } catch {
+    throw new Error("Expected a final JSON report. Inspect the OpenCode session before --retry.");
+  }
   requireField(result?.id === unit.id && prose(result.summary), "Invalid or stale report");
   const { status, summary } = result;
   if (status === "blocked" || status === "quota") return { status, summary };
   if (unit.role === "task") {
     const { checks, review, files, blockers, remaining } = result;
-    requireField(status === "done" && prose(checks) && prose(review)
+    requireField(status === "done"
       && Array.isArray(blockers) && !blockers.length && Number.isInteger(remaining) && remaining >= 0,
       "Missing task evidence or unresolved blockers");
     requireField(Array.isArray(files) && files.every(prose), "Missing changed paths");
+    requireField(checks?.status === "passed" && prose(checks.evidence), "Checks must pass with evidence");
+    requireField(prose(review?.evidence) && (review.status === "passed"
+      || (!files.length && review.status === "not_required")), "Missing required review evidence");
     return { status, summary, checks, review, files, remaining };
   }
   if (unit.role === "assess" && status === "complete") return { status, summary };

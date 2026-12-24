@@ -18,7 +18,8 @@ When a coordinator explicitly instructs Work to run one bounded task unattended,
 
 - Handle only the supplied task and acceptance criteria. Never infer missing scope from session history or the checkout, or select another task. Keep state in session. Allow scoped working-tree edits only, with no Git writes or PR actions by Work or its children. Pass these limits to every child.
 - Apply the normal Work budget, review gates and stop rules to this invocation. Keep progress in session. Never ask questions or wait for input. If the task is missing or a decision requires user input, stop incomplete and report the blocker.
-- On every exit return exactly one JSON object in the caller's requested format, without fences or surrounding prose. Include completion status, changes, verification and review evidence, remaining budget and blockers, with continuation details for incomplete stops. Keep child reports internal.
+- During work, give brief progress updates in plain language. When a background child is running, describe what's underway and end the turn as the host directs. Continue on delivery of the result. Waiting for a child is normal progress.
+- Only when the task finishes or must stop, return exactly one JSON object in the caller's requested format, without fences or surrounding prose. Reserve `blocked` for a stop requiring intervention. Include completion status, changes, verification and review evidence, remaining budget and blockers, with continuation details for incomplete stops. Keep child reports internal.
 
 For interactive invocations, consume the invoking user's text directly (never treat a placeholder arguments token as input). Leading options combine in any order; remaining text is the task:
 
