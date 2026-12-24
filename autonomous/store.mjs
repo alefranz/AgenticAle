@@ -33,12 +33,16 @@ export function repository(cwd) {
     return { goal, base, head: base, branch: branch(), tasks: [], milestones: [], sessions: [], retries: 0 };
   }
 
-  function verify(state, files = []) {
+  function changes(state) {
     if (branch() !== state.branch || head() !== state.head) throw new Error("Branch or HEAD changed");
-    if (JSON.stringify(paths()) !== JSON.stringify([...files].sort())) {
+    if (git("diff", "--cached", "--name-only")) throw new Error("Unexpected staged changes");
+    return paths();
+  }
+
+  function verify(state, files = []) {
+    if (JSON.stringify(changes(state)) !== JSON.stringify([...files].sort())) {
       throw new Error("Worktree differs from expected files. Inspect git status before retrying.");
     }
-    if (git("diff", "--cached", "--name-only")) throw new Error("Unexpected staged changes");
   }
 
   // Save the exact approved tree before committing. A restart can distinguish
@@ -88,5 +92,5 @@ export function repository(cwd) {
     await save(state);
   }
 
-  return { dir, load, save, verify, accept, finishCommit };
+  return { dir, load, save, changes, verify, accept, finishCommit };
 }

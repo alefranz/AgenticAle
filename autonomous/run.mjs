@@ -20,7 +20,7 @@ Each accepted change is committed locally. OpenCode uses --auto by default.
   --max-session-minutes N    Terminate long sessions
   --start HH:MM --no-new-after HH:MM --hard-stop HH:MM    Local schedule
   --quota-cooldown-minutes N --max-quota-retries N        Defaults 30 and 8
-  --retry                    Retry a stopped unit after manual inspection
+  --retry                    Retry a stopped unit, including inspected partial task edits
   --quiet --dry-run --no-auto --opencode-bin PATH`;
 
 export async function runLoop(options) {
@@ -45,12 +45,8 @@ export async function runLoop(options) {
     if ((state.active || state.blocked) && !options.retry) {
       return stop((state.blocked || "Interrupted session") + ". Inspect changes before --retry.", 1);
     }
-    if (options.retry) {
-      delete state.blocked;
-      delete state.active;
-      state.retries = 0;
-    }
-    if (!options.dryRun) await repo.save(state);
+    let retry = options.retry;
+    if (!options.dryRun && (!retry || options.goal)) await repo.save(state);
     for (let count = 0; count < options.maxSessions; count++) {
       const launch = Math.max(window.startAt, state.retryAt ?? 0);
       const deadline = Math.min(window.hardStopAt ?? Infinity, window.noNewAfterAt ?? Infinity);
@@ -59,16 +55,29 @@ export async function runLoop(options) {
       if (Date.now() >= deadline) return stop("Schedule ended");
       const steering = await readOptionalFile(join(repo.dir, "steering.md")) ?? "";
       if (/^mode: *pause\s*$/im.test(steering)) return stop("Paused");
-      repo.verify(state);
       const unit = { ...nextUnit(state), id: randomUUID() };
+      const previous = state.active ?? state.sessions.at(-1);
+      const stoppedTask = unit.role === "task" && previous?.role === "task"
+        && previous.index === unit.index && (state.active || state.blocked || previous.outcome === "quota");
+      const partialFiles = repo.changes(state);
+      if (partialFiles.length && (!stoppedTask || !retry)) {
+        return stop(stoppedTask
+          ? "Partial task edits found. Inspect git status and changes before --retry."
+          : "Unexpected worktree changes. Inspect git status before resuming.", 1);
+      }
       const model = unit.role === "task" ? state.model : (state.plannerModel ?? state.model);
       const args = buildOpencodeArgs({
         ...options, model, title: "Autonomous " + unit.role,
-        prompt: promptFor(state, unit, steering),
+        prompt: promptFor(state, unit, steering, partialFiles),
       });
       if (options.dryRun) return stop(JSON.stringify(args));
       if (signal.aborted) return stop("Interrupted", 130);
       const started = Date.now();
+      if (retry) {
+        delete state.blocked;
+        state.retries = 0;
+        retry = false;
+      }
       state.active = unit;
       await repo.save(state);
       const label = unit.role === "task" ? state.tasks[unit.index].title : unit.role;
@@ -105,7 +114,9 @@ export async function runLoop(options) {
         }
         await repo.save(state);
         if (state.blocked) return stop(state.blocked, 1);
-        repo.verify(state);
+        if (repo.changes(state).length) {
+          return stop("Quota exhausted with partial edits. Inspect git status and changes before --retry.", 1);
+        }
         console.log("Quota cooldown until " + new Date(state.retryAt).toISOString());
         continue;
       }

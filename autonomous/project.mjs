@@ -30,13 +30,19 @@ export function nextUnit(state) {
   return { role: "assess" };
 }
 
-export function promptFor(state, unit, steering) {
+export function promptFor(state, unit, steering, partialFiles = []) {
   const request = {
     id: unit.id, goal: state.goal, steering, revision: state.head, base: state.base,
     milestones: state.milestones.slice(-8).map(({ summary, assessment }) => ({ summary, assessment })), tasks: state.tasks, ...unit,
+    ...(partialFiles.length ? { partialFiles } : {}),
   };
   const instructions = unit.role === "task" ? [
     "Explicitly load the work skill. Run exactly tasks[index] unattended under its normal review gates and budget.",
+    ...(partialFiles.length ? [
+      "This is a retry. Inspect partialFiles and the full diff from revision, including untracked files.",
+      "Continue the unfinished work, preserving valid edits. Check and review the entire task, including inherited changes.",
+      "Report all paths still changed from revision, even if you made no further edits to them.",
+    ] : []),
     "Report every changed repository-relative path including additions and deletions. Use [] for investigation.",
     'Success: {"id":"...","status":"done","summary":"changes","files":["path"],"checks":{"status":"passed","evidence":"commands and results"},"review":{"status":"passed","evidence":"tier, verdict and evidence"},"remaining":12,"blockers":[]}.',
     'For investigation with no changes, use review status "not_required" with the reason in evidence.',

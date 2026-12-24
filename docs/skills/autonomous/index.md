@@ -95,13 +95,30 @@ to bound work. Local 24-hour times for `--start`, `--no-new-after` and
 `--quota-cooldown-minutes` and `--max-quota-retries`. The runner never changes
 models automatically.
 
-On an interruption or blocker, check that the previous process has stopped,
-inspect the ledger, `git status` and the diff, then resolve the blocker.
-Preserve any partial edits separately before returning the worktree to its
-recorded clean revision. Resume with `--retry` to acknowledge the interruption.
-For a pending commit, ordinary resume checks the recorded tree and parent
-before retrying or recognising an already completed commit. Unexpected branch,
-revision or index changes stop recovery for inspection.
+### Resume an interrupted task
+
+Check that the previous process has stopped. Inspect the ledger, `git status`,
+the diff and any untracked files. Resolve the blocker and set aside unrelated
+changes. Leave the stopped task's partial edits in the worktree, unstaged.
+
+```sh
+node "$AGENTICALE/autonomous/run.mjs" --retry --dry-run
+node "$AGENTICALE/autonomous/run.mjs" --retry
+```
+
+The preview shows the next prompt, including `partialFiles` when there are
+edits to carry forward. Running with `--retry` authorizes the fresh session
+to continue the same task with **all** current tracked changes and untracked
+files that Git sees. The coordinator must check and review the entire task
+and report every path still changed from the recorded revision before the
+supervisor commits. The authorization applies only to this attempt.
+
+Quota exhaustion with partial edits stops for inspection. Use the same retry
+command after the cooldown. Clean quota retries continue automatically.
+Planning and assessment require a clean worktree. A changed branch, HEAD or
+staged index stops task recovery. For a pending commit, ordinary resume checks
+the recorded tree and parent before retrying or recognising an already
+completed commit.
 
 ## Inspect session timing and usage
 

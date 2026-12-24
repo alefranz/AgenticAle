@@ -282,7 +282,11 @@ try {
       if (i === 99) throw new Error("Missing active session ID");
       await sleep(10);
     }
-    if (goal === "quota") {
+    if (goal === "partial" && !request.partialFiles) {
+      writeFileSync("README.md", "edited");
+      writeFileSync("partial.ts", "partial");
+      emit({ type: "error", error: { type: "provider.quota" } });
+    } else if (goal === "quota") {
       emit({ type: "error", error: { type: "provider.quota" } });
     } else {
       let report;
@@ -290,8 +294,12 @@ try {
         report = { id, status: "plan", summary: "deliver",
           tasks: [{ title: "finish", acceptance: "ok", dependsOn: [1] }, ${JSON.stringify(task)}] };
       } else if (role === "task") {
-        if (index === 1) writeFileSync("new file", "content");
+        if (index === 1 && !request.partialFiles) writeFileSync("new file", "content");
         report = { ...${JSON.stringify(done)}, id, files: index === 1 ? ["new file"] : [] };
+        if (goal === "partial") {
+          report.files = ["partial.ts"];
+          if (request.steering === "Use tests") report.files.push("README.md");
+        }
       } else report = { id, status: "complete", summary: "verified" };
       if (goal === "blocked") report = { id, status: "blocked", summary: "need help" };
       emit({ type: "tool_use", part: { tool: "subagent", state: { input: {
@@ -353,13 +361,48 @@ try {
   await repo.save(interrupted);
   check((await runLoop(options)).exitCode === 1, "crash requires acknowledgement");
   await writeFile(join(repoDir, "unrelated"), "partial");
-  await assert.rejects(runLoop({ ...options, retry: true }), /Worktree differs/);
+  check((await runLoop({ ...options, retry: true })).exitCode === 1, "refuse edits for an unmatched task");
+  check((await read()).active.role === "task", "failed retry retains interruption");
   check(await readFile(join(repoDir, "unrelated"), "utf8") === "partial", "preserved partial edits");
   await rm(join(repoDir, "unrelated"));
   await repo.save({ ...interrupted, goal: "quota" });
   const quota = await runLoop({ ...options, retry: true, quotaCooldownMinutes: 0, maxQuotaRetries: 1 });
   check(quota.exitCode === 1 && (await read()).retries === 2, "quota retries bounded");
   check((await read()).sessions.at(-1).cost === null, "missing cost is unknown");
+
+  const resume = { ...options, retry: true, maxSessions: 1, quotaCooldownMinutes: 0 };
+  await repo.save({ ...interrupted, tasks: prior.tasks, goal: "partial", active: { role: "task", index: 1 } });
+  await writeFile(join(repoDir, "partial.ts"), "unfinished");
+  check((await runLoop({ ...resume, dryRun: true })).reason.includes("partialFiles"),
+    "interrupted task can resume with edits");
+  await rm(join(repoDir, "partial.ts"));
+  const partial = await runLoop({ ...resume, maxSessions: 2 });
+  check(partial.exitCode === 1 && /--retry/.test(partial.reason), "dirty quota stops before automatic retry");
+  const stopped = await read();
+  check(stopped.sessions.length === interrupted.sessions.length + 1, "one quota attempt");
+  check((await runLoop(options)).exitCode === 1, "ordinary resume refuses partial edits");
+  const preview = await runLoop({ ...resume, dryRun: true });
+  const prompt = JSON.parse(preview.reason).at(-1);
+  assert.deepEqual(JSON.parse(prompt.split("\n").at(-1)).partialFiles, ["README.md", "partial.ts"]);
+  assert.deepEqual(await read(), stopped);
+  const git = (...args) => execFileSync("git", args, { cwd: repoDir, encoding: "utf8" });
+  await repo.save({ ...stopped, head: prior.head });
+  await assert.rejects(runLoop(resume), /Branch or HEAD changed/);
+  await repo.save(stopped);
+  git("add", "README.md");
+  await assert.rejects(runLoop(resume), /Unexpected staged changes/);
+  git("restore", "--staged", "README.md");
+  await writeFile(steering, "Omit inherited edit");
+  await assert.rejects(runLoop(resume), /Worktree differs/);
+  check((await read()).head === stopped.head && !git("diff", "--cached"), "incomplete report leaves edits unstaged");
+  await writeFile(steering, "Use tests");
+  await runLoop(resume);
+  const recovered = await read();
+  check(recovered.tasks[1].receipt.revision === recovered.head && recovered.head !== stopped.head,
+    "retry commits the full task after checks and review");
+  check(git("show", "HEAD:partial.ts") === "partial" && git("show", "HEAD:README.md") === "edited",
+    "inherited edits preserved");
+  check(!git("status", "--porcelain"), "clean after recovery");
 
   const helpOut = execFileSync(process.execPath, [modulePath, "--help"], { encoding: "utf8" });
   check(helpOut.includes("--planner-model") && helpOut.includes("--max-session-minutes") && helpOut.includes("--no-new-after") && helpOut.includes("--hard-stop"), "CLI --help documents mode, session timeout, and schedule flags");
