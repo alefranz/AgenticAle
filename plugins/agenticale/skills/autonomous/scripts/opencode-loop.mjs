@@ -804,7 +804,7 @@ Run & safety options:
   --max-quota-retries N           Max consecutive no-work quota retries (default: ${DEFAULT_MAX_QUOTA_RETRIES})
   --agent ID                      OpenCode agent (default: ${DEFAULT_AGENT})
   --no-agent                      Omit --agent (use OpenCode default session agent)
-  --planner-model SPEC            Separate initial planning session for new projects
+  --planner-model SPEC            Override the coordinator model for initial planning
   --model SPEC                    Pass --model provider/model[#variant]
   --auto                          Pass --auto to opencode run (default: enabled)
   --no-auto                       Do not pass --auto to opencode run
@@ -831,11 +831,11 @@ export async function runLoop(options) {
   const initialActive = await readOptionalFile(join(options.cwd, ".agenticale", "active.md"));
   const initialBacklog = await readOptionalFile(join(options.cwd, "BACKLOG.md"));
   const hadInitialState = initialActive !== null || initialBacklog !== null;
-  let planning = Boolean(options.plannerModel && options.goal && !hadInitialState);
+  let planning = Boolean(options.goal && !hadInitialState);
   const sessionArgs = (attempt, isResume) => buildOpencodeArgs({
     agent: options.agent,
     noAgent: options.noAgent,
-    model: planning ? options.plannerModel : options.model,
+    model: planning ? (options.plannerModel ?? options.model) : options.model,
     auto: options.auto,
     title: planning ? "autonomous project plan" : `autonomous loop #${attempt}`,
     prompt: buildAutonomousPrompt({

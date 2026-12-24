@@ -6,16 +6,14 @@ The Node runner owns process lifetime, locks, schedules, pause, cooldown and ret
 
 ## Design constraint
 
-Aim for one execution path. The initial opt-in is an experiment. Benchmark
-against a pinned checkout of the previous version so the runner can drop the
-superseded path. If separate planning wins, start every new project with a
-planning session. Let model configuration choose who plans without changing
-the workflow. Resume current checkpoints after interruptions. Leave legacy
-state formats and migration tooling out of scope.
+Every new project starts with a separate planning session. Model configuration
+selects who plans. Resume current checkpoints after interruptions. Use a pinned
+checkout of the previous version for benchmarks. Keep one workflow and leave
+legacy state formats and migration tooling out of scope.
 
 ## Implementation order
 
-- [x] **Separate initial planning.** Opt in with a planner model. A new goal produces a durable backlog and first task checkpoint before execution. A fresh coordinator resumes from disk. Test incomplete plans, session limits, model routing and existing state.
+- [x] **Separate initial planning.** Verify the same handoff with shared and distinct models. A new goal produces a durable backlog and first task checkpoint before execution. A fresh coordinator resumes from disk. Test incomplete plans, session limits, model routing and existing state.
 - [ ] **Measure the baseline.** Run identical pinned tasks in separate disposable worktrees with the same worker models and review criteria. Compare current routing with a capable coordinator and separate planner. Record total provider cost including failed attempts and workers, local compute time, tokens by role, elapsed time, review cycles, interventions and accepted outcomes. Report unavailable costs as unknown. Check for duplicate billing across parent and child reports.
 - [ ] **Unify task execution.** Share the reviewed task contract with work. Keep autonomous Git policy and checkpoints under a single writer. Return task ID, base and resulting revision, checks, review evidence, unresolved issues and next action. Reject stale or malformed receipts. Exercise crashes before and after persistence without duplicating work.
 - [ ] **Reassess direction.** At milestone boundaries, material discoveries and backlog exhaustion, compare the original goal and steering against verified results. Close on evidence, add only necessary in-scope tasks, or request a decision. Test a satisfied goal, a missing requirement, contradictory steering and repeated identical plans. Bound no-progress retries.

@@ -492,6 +492,7 @@ process.exit(0);
   await writeFile(fakeShim, `#!/bin/sh\nexec "${process.execPath}" "${fakeScript}" "$@"\n`, "utf8");
   await chmod(fakeShim, 0o755);
 
+  await writeFile(join(repoDir, "BACKLOG.md"), "- [ ] T1 First task");
   const result = await runLoop({
     start: null,
     noNewAfter: null,
@@ -517,7 +518,7 @@ process.exit(0);
   check(result.sessions[0].lastPromptTokens === 10_100, "e2e loop: captured step_finish prompt tokens");
 
   const recordedCalls = JSON.parse(await readFile(fakeLog, "utf8"));
-  check(recordedCalls[0].at(-1).includes("--task -- Implement task loop test"), "e2e loop: call 1 passes --task and goal");
+  check(recordedCalls[0].at(-1).includes("--task -- Implement task loop test"), "existing backlog receives steering without replanning");
   check(recordedCalls[1].at(-1).endsWith("arguments as: --task"), "e2e loop: call 2 resumes with --task only");
   check(recordedCalls[2].at(-1).endsWith("arguments as: --task"), "e2e loop: call 3 resumes after milestone-acceptance with --task only");
   check(recordedCalls[3].at(-1).endsWith("arguments as: --task"), "e2e loop: call 4 resumes after quota with --task only");
@@ -542,6 +543,16 @@ if (process.argv.at(-1).includes("--plan --")) {
   check(planned.stopReason === "completed" && calls.length === 2, "plan and execution are separate");
   check(calls[0].includes("test/planner") && calls[0].at(-1).endsWith("--plan -- Plan project"), "planner receives goal");
   check(calls[1].includes("test/worker") && calls[1].at(-1).endsWith("--task"), "fresh coordinator resumes");
+  for (const model of [null, "test/coordinator"]) {
+    const dir = await mkdtemp(join(scratch, "default-plan-"));
+    const result = await runLoop({ ...plannerOptions, cwd: dir, plannerModel: null, model });
+    const sessions = (await readFile(join(dir, "sessions"), "utf8")).trim().split("\n").map(line => JSON.parse(line));
+    check(result.stopReason === "completed" && sessions.length === 2
+      && sessions[0].at(-1).endsWith("--plan -- Plan project") && sessions[1].at(-1).endsWith("--task"),
+      "new projects always plan before execution");
+    check(sessions.every(args => model ? args.includes(model) : !args.includes("--model")),
+      "planning inherits coordinator model selection");
+  }
   const limited = await mkdtemp(join(scratch, "limited-"));
   const one = await runLoop({ ...plannerOptions, cwd: limited, maxSessions: 1 });
   check(one.stopReason === "max-sessions", "planning consumes a session");

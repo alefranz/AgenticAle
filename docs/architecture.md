@@ -117,8 +117,8 @@ at `examples/preferences.example.md`. Configure adds no scaffold command, no
 profile management, and no persistent state; the workflows never invoke it
 and never write preference files themselves.
 
-The OpenCode loop can route a new goal to a separate `--plan` session with
-`--planner-model`. The planner uses the coordinator profile and writes the
+The OpenCode loop starts each new project with a separate `--plan` session.
+`--planner-model` overrides the model for that session alone. The planner uses the coordinator profile and writes the
 normal backlog and task handoff. The runner counts that session against the
 same budget and returns to normal model selection for execution.
 
