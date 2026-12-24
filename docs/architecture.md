@@ -310,7 +310,7 @@ adapters and writes four output roots beneath `--output` (default `dist`):
 | `<output>/plugin/agenticale` | Agent Plugins 1.0 package (`plugin.json` + the five skills and their resources, with the preference fragment appended to the workflow skills) |
 | `<output>/standalone/.agents/skills` | the five standalone skills, no plugin dependency, with the preference fragment appended to the workflow skills |
 | `<output>/opencode` | the six base worker profiles (plus optional `consult-hard` and `coordinator` profiles when configured — eight with the packaged default), the same skills, and the three command entries |
-| `<output>/qwen-code` | the flat `agents/agenticale-<role>.md` worker profiles (six base roles, optional `consult-hard`, and the flat coordinator when configured — eight profiles with the packaged default), the same five skills; codex-routed model values render a pinned codex executor block instead of a model line |
+| `<output>/qwen-code` | the flat `agents/agenticale-<role>.md` worker profiles (six base roles, optional `consult-hard`, and the flat coordinator when configured — seven profiles with the shared build default and eight with the Qwen installer default), the same five skills; codex-routed model values render a pinned codex executor block instead of a model line |
 
 The build writes `.agenticale-build.json` (schemaVersion 3) describing the
 package, the model config source, the no-model flag, the rendered profiles,

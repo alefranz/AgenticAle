@@ -19,5 +19,8 @@ Deliver a long development goal in fresh, bounded OpenCode sessions. Minimise to
 - [x] Reassess the original goal against milestone results. Require evidence to finish and bound repeated planning.
 - [x] Exercise pause, steering, lock contention, interruption, quota cooldown, failed persistence and resume. Never discard partial edits.
 - [x] Record per-session model requests, duration, reported cost and token usage. Distinguish missing billing data from zero.
+
+## Post-merge evaluation
+
 - [ ] Verify live model routing and event formats in a disposable project. Compare identical pinned tasks with a previous checkout. Measure accepted results, worker-inclusive usage, elapsed time, rework and interventions. Avoid double counting child costs.
 - [ ] Evaluate local specialists and only pilot a read-only secretary if its measurable value justifies the extra inference.

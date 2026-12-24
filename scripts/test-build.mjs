@@ -89,7 +89,7 @@ try {
   check(standaloneRel.length === 31, "standalone bundle has 31 skill files");
   check(openCodeRel.length === 42, "OpenCode bundle has 42 files (8 profiles + 3 commands + 31 skill files)");
   const qwenRel = await listRelative(fixture.qwenCodeRoot);
-  check(qwenRel.length === 39, "Qwen Code bundle has 39 files (8 flat profiles + 31 skill files)");
+  check(qwenRel.length === 38, "Qwen Code bundle has 38 files (7 flat profiles + 31 skill files)");
   check(JSON.stringify(await listRelative(join(fixture.qwenCodeRoot, "skills"))) === JSON.stringify(standaloneRel), "Qwen Code bundle ships the exact five-skill inventory (file set identical to the standalone bundle)");
 
   // No routing artifact ships in any output root (the flat model config is a
@@ -190,13 +190,11 @@ try {
   const reviewProfile = await readText(join(fixture.openCodeRoot, "agents", "agenticale", "review.md"));
   check(stripFrontmatter(reviewProfile).trim() === reviewContract.trim(), "review profile body is verbatim the review task contract");
 
-  // Qwen Code root: flat agents/agenticale-<role>.md for all seven worker
-  // roles plus the Qwen-direct coordinator — the packaged default config
-  // lists every role and assigns a Qwen-direct coordinator; each body is the
-  // same neutral task contract as the OpenCode profile.
+  // The shared build uses the OpenCode map. Qwen cannot use an OpenAI
+  // coordinator. Its dedicated installer config is covered separately below.
   const qwenProfileNames = qwenRel.filter((path) => path.startsWith("agents/agenticale-")).map((path) => path.slice("agents/agenticale-".length).replace(".md", ""));
-  check(JSON.stringify([...qwenProfileNames].sort()) === JSON.stringify([...ALL_ROLES, "coordinator"].sort()), "Qwen Code bundle has exactly eight flat profiles (seven workers plus the packaged coordinator)");
-  check(qwenRel.includes("agents/agenticale-coordinator.md"), "default Qwen Code bundle renders the flat coordinator profile");
+  check(JSON.stringify(qwenProfileNames.sort()) === JSON.stringify([...ALL_ROLES].sort()), "shared build includes seven Qwen workers");
+  check(!qwenRel.includes("agents/agenticale-coordinator.md"), "shared build skips the OpenAI coordinator for Qwen");
   check(qwenRel.includes("agents/agenticale-consult-hard.md") && !qwenRel.includes("agents/agenticale-implement-easy.md"), "default Qwen Code bundle renders the optional worker profiles the packaged config lists");
   const qwenReviewProfile = await readText(join(fixture.qwenCodeRoot, "agents", "agenticale-review.md"));
   check(stripFrontmatter(qwenReviewProfile).trim() === reviewContract.trim(), "Qwen Code review profile body is verbatim the review task contract");
@@ -207,8 +205,8 @@ try {
   // routing info, never rendered), openai/ values render ONLY the codex
   // executor block with the model and effort pinned as -c TOML overrides (the
   // host rejects model/maxTurns/tools on external agents).
-  const qwenDirect = ["explore", "implement", "implement-hard", "review", "consult"];
-  const qwenCodex = ["review-deep", "consult-hard"];
+  const qwenDirect = ["explore", "implement"];
+  const qwenCodex = ["implement-hard", "review", "consult", "review-deep", "consult-hard"];
   for (const role of qwenDirect) {
     const text = await readText(join(fixture.qwenCodeRoot, "agents", `agenticale-${role}.md`));
     check(text.includes("background: false"), `${role} Qwen profile declares background: false`);
@@ -232,7 +230,7 @@ try {
     check(!/^tools:/m.test(text) && !/^mcpServers:/m.test(text) && !/^hooks:/m.test(text), `${role} Qwen profile carries no other host-rejected external-agent keys`);
   }
   const qwenReviewDeep = await readText(join(fixture.qwenCodeRoot, "agents", "agenticale-review-deep.md"));
-  check(qwenReviewDeep.includes('    - "model=\\"gpt-6.2-sol\\""'), "review-deep Qwen executor pins the bare model as a -c TOML override");
+  check(qwenReviewDeep.includes('    - "model=\\"gpt-6.3-astra\\""'), "review-deep Qwen executor pins the bare model as a -c TOML override");
   check(qwenReviewDeep.includes('    - "model_reasoning_effort=\\"high\\""'), "review-deep Qwen executor passes the effort through verbatim");
   // Effort forwarding is value-driven, not hard-coded: a scratch worker
   // assignment with an xhigh effort must render the xhigh effort in the
@@ -251,7 +249,7 @@ try {
   check(state.modelsSource === "adapters/opencode/models.json", "build state modelsSource is the packaged flat model config");
   check(state.noModel === false, "build state noModel is false for the default build");
   check(JSON.stringify(state.profiles.map((p) => p.name).sort()) === JSON.stringify([...ALL_ROLES].sort()), "build state records the seven worker profiles");
-  check(state.profiles.every((p) => p.mode === "explicit" && typeof p.model === "string" && p.model.includes("#") && p.reasoningEffort === undefined), "build state profiles all carry one explicit provider/model#variant value for the packaged defaults");
+  check(state.profiles.every((p) => p.mode === "explicit" && typeof p.model === "string" && p.model === defaultModels[p.name] && p.reasoningEffort === undefined), "build state profiles all carry one exact configured model value for the packaged defaults");
   check(state.coordinator !== null && state.coordinator.name === "coordinator" && state.coordinator.model === defaultModels.coordinator, "default build state records the packaged coordinator assignment");
   check(state.outputs.includes("qwen-code"), "build state outputs include the qwen-code root");
   const qwenStateModes = Object.fromEntries(state.qwenCode.profiles.map((p) => [p.name, p.mode]));
@@ -259,7 +257,7 @@ try {
   check(state.qwenCode.profiles.every((p) => typeof p.maxTurns === "number" && p.mode !== "inherit"), "build state qwenCode profiles carry maxTurns and an explicit or codex mode");
   check(qwenDirect.every((role) => qwenStateModes[role] === "explicit"), "build state qwenCode direct roles are explicit");
   check(qwenCodex.every((role) => qwenStateModes[role] === "codex"), "build state qwenCode openai/-routed roles are codex");
-  check(state.qwenCode.coordinator !== null && state.qwenCode.coordinator.model === defaultModels.coordinator && state.qwenCode.coordinatorSkipped === null, "default build state records the Qwen-direct qwenCode coordinator and no skip");
+  check(state.qwenCode.coordinator === null && state.qwenCode.coordinatorSkipped, "shared build records why Qwen skips the OpenAI coordinator");
 
   // --no-model renders profiles without model/effort lines and records the
   // model-neutral source in the build state.

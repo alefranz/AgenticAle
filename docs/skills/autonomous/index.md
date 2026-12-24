@@ -19,18 +19,28 @@ where this policy is permitted. OpenCode runs with `--auto` by default, which
 approves permissions unless explicitly denied. Use `--no-auto` to disable it.
 Instructions limiting models to particular actions are not a sandbox.
 
-From the AgenticAle checkout, preview the first session without launching it.
+Run the app **from the root of the project you want it to work on**.
+Set `AGENTICALE` to the absolute path of your AgenticAle checkout. You can
+put the export in your shell profile so it works across projects.
 
 ```sh
-node autonomous/run.mjs --cwd /path/to/project --dry-run -- "Add CSV export with tests"
+export AGENTICALE="$HOME/dev/alefranz/AgenticAle"
+cd /path/to/your/project
+node "$AGENTICALE/autonomous/run.mjs" -- "Add CSV export with tests"
 ```
 
-To inspect the plan before execution, spend one session on the new goal.
-Then resume without repeating the goal.
+The current directory selects the project. To preview the command without
+starting OpenCode or writing a plan, add `--dry-run` before `--`.
+
+### Inspect a plan before execution
+
+For a new project, limit the first invocation to one session. Inspect the
+planned tasks, then resume in the same directory without repeating the goal.
 
 ```sh
-node autonomous/run.mjs --cwd /path/to/project --max-sessions 1 -- "Add CSV export with tests"
-node autonomous/run.mjs --cwd /path/to/project
+node "$AGENTICALE/autonomous/run.mjs" --max-sessions 1 -- "Add CSV export with tests"
+cat "$(git rev-parse --absolute-git-dir)/agenticale/state.json"
+node "$AGENTICALE/autonomous/run.mjs"
 ```
 
 Omit the one-session limit to proceed directly through execution. Use
@@ -55,7 +65,6 @@ Pass new IDs to change them. Worker roles use the [installed profiles](../../gui
 In the target repository, find the worktree-specific state directory.
 
 ```sh
-cd /path/to/project
 state="$(git rev-parse --absolute-git-dir)/agenticale"
 cat "$state/state.json"
 ```

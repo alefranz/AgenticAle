@@ -14,8 +14,8 @@ The package exposes two public workflows, all explicit-only skills:
   net changes up to the working-tree result.
 
 For long-running projects, [Autonomous](skills/autonomous/index.md) runs only
-with OpenCode. Start the standalone Node.js app from an AgenticAle checkout
-with `node autonomous/run.mjs`. None of the installation options below
+with OpenCode. From your project root, run
+`node /path/to/AgenticAle/autonomous/run.mjs -- "Your goal"`. None of the installation options below
 provides an Autonomous skill or command.
 
 The other three skills are supporting: `source-code-lookup` and

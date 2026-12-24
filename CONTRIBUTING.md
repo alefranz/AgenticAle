@@ -8,8 +8,8 @@ focused changes with clear verification are easiest to review.
 - Follow [AGENTS.md](AGENTS.md) for focused core development and the explicit
   core-only scope. Read the relevant skill source and architecture sections;
   defer packaging and cross-client convergence when requested.
-- Keep the standalone Node.js app in `autonomous/`. Run `node autonomous/run.mjs`
-  from the checkout root with OpenCode. See the [app guide](docs/skills/autonomous/index.md).
+- Keep the standalone Node.js app in `autonomous/`. Run `node /path/to/AgenticAle/autonomous/run.mjs`
+  from the target project root with OpenCode. See the [app guide](docs/skills/autonomous/index.md).
   Check all four build outputs for accidental inclusion of the app, an
   Autonomous skill, or a command launcher.
 - The two workflow skills are `skills/work` and `skills/review`;

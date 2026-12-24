@@ -27,6 +27,23 @@ How a role gets its model depends on the host:
   role, and the role's model can come from one optional preference file you
   can edit at any time.
 
+## OpenCode installer defaults
+
+With no model flags, the OpenCode installer reads `adapters/opencode/models.json`.
+The [Autonomous app](../skills/autonomous/index.md) uses the coordinator for
+planning, task coordination and milestone assessment.
+
+| Roles | OpenCode model |
+| --- | --- |
+| Coordinator, `review-deep`, `consult-hard` | `openai/gpt-6.3-astra#high` |
+| `explore`, `implement` | `local-llama/muse-glimmer-1.5` |
+| `implement-hard` | `openai/gpt-6.2-sol#high` |
+| `review`, `consult` | `openai/gpt-6.2-sol#medium` |
+
+Glimmer uses the local server's settings. Check `opencode models` for these
+provider and model IDs before installing. Use a custom map if yours differ.
+Qwen Code has a separate installer default.
+
 ## Getting started: the configure skill
 
 The user-invoked [`configure`](../skills/configure/index.md) skill is the
