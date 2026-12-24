@@ -45,6 +45,7 @@ For integrated changes and release readiness, run the full sequence in this orde
 ```sh
 node scripts/validate.mjs
 node scripts/test-opencode-loop.mjs
+node scripts/test-autonomous-timeline.mjs
 node scripts/test-models.mjs
 node scripts/test-session-stats.mjs
 node scripts/test-installer.mjs
@@ -66,6 +67,7 @@ git diff --check
   the conditional coordinator entry, 3 OpenCode
   command templates, the absence of the retired layout, and sanitation.
 - `test-opencode-loop.mjs` exercises the checkout app with disposable Git repositories, simulated OpenCode events, scheduling and recovery tests.
+- `test-autonomous-timeline.mjs` exercises the read-only session timeline against an isolated OpenCode V2 database fixture. Use Node.js 24 or later for this check.
 - `test-models.mjs` covers the flat model configuration
   (`scripts/model-config.mjs`) and its build/installer behavior: validation of
   the flat role map (seven worker roles plus the optional coordinator session

@@ -5,14 +5,14 @@
   },
   "metadata": {
     "description": "AgenticAle workflows for reviewed coding tasks.",
-    "version": "0.40.0"
+    "version": "0.41.0"
   },
   "plugins": [
     {
       "name": "agenticale",
       "source": "./plugins/agenticale",
       "description": "Reviewed coding tasks with focused specialist agents and optional PR delivery.",
-      "version": "0.40.0",
+      "version": "0.41.0",
       "author": {
         "name": "Ale Franz"
       },

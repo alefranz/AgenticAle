@@ -71,8 +71,15 @@ export async function runLoop(options) {
       const started = Date.now();
       state.active = unit;
       await repo.save(state);
-      console.log(`Session ${count + 1}: ${unit.role} (${model ?? "agent default"})`);
-      const run = await runOpencodeSession({ ...options, args, hardStopAt: window.hardStopAt, signal });
+      const label = unit.role === "task" ? state.tasks[unit.index].title : unit.role;
+      console.log(`Session ${count + 1}: ${label} (${model ?? "agent default"})`);
+      const run = await runOpencodeSession({
+        ...options, args, hardStopAt: window.hardStopAt, signal,
+        onSession: sessionID => {
+          state.active = { ...unit, sessionID };
+          return repo.save(state);
+        },
+      });
       const { sessionID, tokens, cost, steps, exitCode } = run;
       const session = { ...unit, sessionID, started, durationMs: Date.now() - started, model, tokens, cost, steps, exitCode };
       state.sessions.push(session);
@@ -106,6 +113,14 @@ export async function runLoop(options) {
       delete state.retryAt;
       await repo.accept(state, unit, report);
       if (state.complete) return stop(state.complete);
+      if (!options.quiet) {
+        console.log(`[+${Math.floor(session.durationMs / 1000)}s] ${report.summary}`);
+        if (report.status === "plan") {
+          for (const task of report.tasks) console.log("- " + task.title);
+        } else if (report.files.length) {
+          console.log("Committed " + state.head.slice(0, 7));
+        }
+      }
     }
     return stop("Session limit reached");
   } finally {

@@ -248,8 +248,21 @@ try {
   assert.throws(() => validatePlan([{ ...task, dependsOn: [1] }]), /dependency/);
   assert.throws(() => validatePlan([]), /tasks/);
   assert.throws(() => parseResult('{"id":"old"}', { id: "current" }), /stale/);
+  assert.throws(() => parseResult("Review underway.", { id: "current" }), /final JSON report/);
   assert.throws(() => parseResult('{"id":"a","status":"done","summary":"ok"}',
     { role: "task", id: "a" }), /evidence/);
+  const done = {
+    id: "a", status: "done", summary: "ok", remaining: 20, blockers: [], files: ["file"],
+    checks: { status: "passed", evidence: "tests passed" },
+    review: { status: "passed", evidence: "tier 1 passed" },
+  };
+  const parseTask = report => parseResult(JSON.stringify(report), { role: "task", id: "a" });
+  assert.throws(() => parseTask({ ...done, checks: { status: "pending", evidence: "not run" } }), /Checks/);
+  assert.throws(() => parseTask({ ...done, review: { status: "pending", evidence: "waiting" } }), /review/);
+  assert.throws(() => parseTask({ ...done, checks: "not run", review: "pending" }), /Checks/);
+  const investigation = { ...done, review: { status: "not_required", evidence: "investigation only" } };
+  assert.throws(() => parseTask(investigation), /review/);
+  assert.equal(parseTask({ ...investigation, files: [] }).status, "done");
   assert.throws(() => parseResult(JSON.stringify({ id: "a", status: "plan", summary: "repeat", tasks: [task] }),
     { role: "assess", id: "a" }, { milestones: [{ fingerprint: "deliver" }] }), /Repeated/);
 
@@ -258,10 +271,17 @@ try {
   await writeFile(fake, `#!/bin/sh\nexec "${process.execPath}" "${script}" "$@"\n`);
   await chmod(fake, 0o755);
   await writeFile(script, `
-    import { writeFileSync } from "node:fs";
+    import { readFileSync, writeFileSync } from "node:fs";
+    import { setTimeout as sleep } from "node:timers/promises";
     const request = JSON.parse(process.argv.at(-1).split("\\n").at(-1));
     const { id, role, index, goal } = request;
     const emit = event => console.log(JSON.stringify({ ...event, sessionID: id }));
+    emit({ type: "step_start", part: { type: "step-start" } });
+    for (let i = 0; i < 100; i++) {
+      if (JSON.parse(readFileSync(".git/agenticale/state.json")).active.sessionID === id) break;
+      if (i === 99) throw new Error("Missing active session ID");
+      await sleep(10);
+    }
     if (goal === "quota") {
       emit({ type: "error", error: { type: "provider.quota" } });
     } else {
@@ -271,10 +291,15 @@ try {
           tasks: [{ title: "finish", acceptance: "ok", dependsOn: [1] }, ${JSON.stringify(task)}] };
       } else if (role === "task") {
         if (index === 1) writeFileSync("new file", "content");
-        report = { id, status: "done", summary: "ok", remaining: 20, blockers: [],
-          files: index === 1 ? ["new file"] : [], checks: "tests passed", review: "tier 1 passed" };
+        report = { ...${JSON.stringify(done)}, id, files: index === 1 ? ["new file"] : [] };
       } else report = { id, status: "complete", summary: "verified" };
       if (goal === "blocked") report = { id, status: "blocked", summary: "need help" };
+      emit({ type: "tool_use", part: { tool: "subagent", state: { input: {
+        agent: "agenticale/review", description: "Inspect changes", prompt: "private prompt"
+      } } } });
+      emit({ type: "text", part: { type: "text", text: "Review underway." } });
+      emit({ type: "step_finish", part: { type: "step-finish", reason: "stop" } });
+      emit({ type: "step_start", part: { type: "step-start" } });
       emit({ type: "text", part: { type: "text", text: JSON.stringify(report) } });
       emit({ type: "step_finish", part: { type: "step-finish", reason: "stop", cost: 0.25, tokens: { input: 30 } } });
     }
@@ -287,7 +312,13 @@ try {
   const start = goal => runLoop({ ...options, goal, maxSessions: 1 });
   check((await runLoop({ ...options, goal: "new", dryRun: true })).reason.includes("test/plan"), "preview planner");
   await assert.rejects(read, /new project/);
-  await start("project");
+  const output = execFileSync(process.execPath, [modulePath, "--cwd", repoDir, "--opencode-bin", fake,
+    "--model", "test/coord", "--planner-model", "test/plan", "--max-sessions", "1", "--", "project"],
+    { encoding: "utf8" });
+  assert.match(output, /\[\+\d+s\] agenticale\/review — Inspect changes/);
+  assert.match(output, /Review underway\./);
+  assert.match(output, /- deliver/);
+  assert.doesNotMatch(output, /private prompt|"status"|"id"/);
   check((await read()).tasks.length === 2, "plan persisted");
   await assert.rejects(start("other"), /Active project/);
   await writeFile(steering, "mode: pause");

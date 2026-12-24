@@ -36,6 +36,9 @@ jobs:
       - name: Test checkout OpenCode loop runner
         run: node scripts/test-opencode-loop.mjs
 
+      - name: Test checkout OpenCode session timeline
+        run: node scripts/test-autonomous-timeline.mjs
+
       - name: Test installers (OpenCode + Qwen Code + standalone)
         run: node scripts/test-installer.mjs
 

@@ -47,7 +47,7 @@ const starterPackagedLink = "[preferences.example.md](references/preferences.exa
 export const pluginManifest = {
   $schema: "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   name: "agenticale",
-  version: "0.40.0",
+  version: "0.41.0",
   description: "Reviewed coding tasks with focused specialist agents and optional PR delivery.",
   author: { name: "Ale Franz" },
   homepage: "https://github.com/alefranz/AgenticAle",
