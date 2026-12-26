@@ -5,7 +5,7 @@ import { pathToFileURL } from "node:url";
 import { nextUnit, parseResult, promptFor } from "./project.mjs";
 import { repository } from "./store.mjs";
 import {
-  acquireLock, buildOpencodeArgs, classifyQuotaError, parseArgs, readOptionalFile,
+  acquireLock, buildOpencodeArgs, classifyQuotaError, isConnectionFailure, parseArgs, readOptionalFile,
   resolveSchedule, runOpencodeSession, sleepAbortable,
 } from "./opencode.mjs";
 
@@ -58,7 +58,7 @@ export async function runLoop(options) {
       const unit = { ...nextUnit(state), id: randomUUID() };
       const previous = state.active ?? state.sessions.at(-1);
       const stoppedTask = unit.role === "task" && previous?.role === "task"
-        && previous.index === unit.index && (state.active || state.blocked || previous.outcome === "quota");
+        && previous.index === unit.index && (state.active || state.blocked || ["quota", "connection"].includes(previous.outcome));
       const partialFiles = repo.changes(state);
       if (partialFiles.length && (!stoppedTask || !retry)) {
         return stop(stoppedTask
@@ -76,6 +76,7 @@ export async function runLoop(options) {
       if (retry) {
         delete state.blocked;
         state.retries = 0;
+        delete state.connectionRetries;
         retry = false;
       }
       state.active = unit;
@@ -97,6 +98,26 @@ export async function runLoop(options) {
         return stop("Session interrupted. Inspect before --retry.", 1);
       }
       let report;
+      if ((exitCode || run.lastError || !run.finished)
+          && !classifyQuotaError(run.lastError, run.stderr)
+          && isConnectionFailure(run.lastError, run.stderr)) {
+        session.outcome = "connection";
+        delete state.active;
+        const attempt = (state.connectionRetries ?? 0) + 1;
+        state.connectionRetries = attempt;
+        delete state.retryAt;
+        if (repo.changes(state).length) {
+          state.blocked = "Connection failed with partial edits. Inspect changes before --retry.";
+        } else if (attempt > 3) {
+          state.blocked = "Connection retries exhausted. Check connectivity before --retry.";
+        } else {
+          state.retryAt = Date.now() + 10000 * 2 ** (attempt - 1);
+        }
+        await repo.save(state);
+        if (state.blocked) return stop(state.blocked, 1);
+        console.log("Connection failed. Retry " + attempt + "/3 scheduled for " + new Date(state.retryAt).toISOString());
+        continue;
+      }
       if (exitCode || run.lastError) {
         if (!classifyQuotaError(run.lastError, run.stderr)) throw new Error("OpenCode failed. Inspect before --retry.");
         report = { status: "quota", summary: "Provider quota exhausted" };
@@ -122,6 +143,7 @@ export async function runLoop(options) {
       }
       state.retries = 0;
       delete state.retryAt;
+      delete state.connectionRetries;
       await repo.accept(state, unit, report);
       if (state.complete) return stop(state.complete);
       if (!options.quiet) {
