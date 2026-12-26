@@ -113,6 +113,18 @@ node "$AGENTICALE/autonomous/run.mjs" --retry --dry-run
 node "$AGENTICALE/autonomous/run.mjs" --retry
 ```
 
+To give the next session context without changing the goal, add
+`--message`. For example, after inspecting the worktree and completing a
+blocked manual check, run this in place of the retry above.
+
+```sh
+node "$AGENTICALE/autonomous/run.mjs" --retry --message "I ran the GPU browser tests on the current changes. They passed."
+```
+
+You can also use `--message` on an ordinary resume. Only the first session
+of this invocation receives it, even if an automatic retry follows. Repeat
+the flag after a dry run or pause. Use `steering.md` for ongoing instructions.
+
 The preview shows the next prompt, including `partialFiles` when there are
 edits to carry forward. Running with `--retry` authorizes the fresh session
 to continue the same task with **all** current tracked changes and untracked

@@ -30,10 +30,11 @@ export function nextUnit(state) {
   return { role: "assess" };
 }
 
-export function promptFor(state, unit, steering, partialFiles = []) {
+export function promptFor(state, unit, steering, partialFiles = [], message) {
   const request = {
     id: unit.id, goal: state.goal, steering, revision: state.head, base: state.base,
     milestones: state.milestones.slice(-8).map(({ summary, assessment }) => ({ summary, assessment })), tasks: state.tasks, ...unit,
+    ...(message ? { userMessage: message } : {}),
     ...(partialFiles.length ? { partialFiles } : {}),
   };
   const instructions = unit.role === "task" ? [
@@ -60,6 +61,7 @@ export function promptFor(state, unit, steering, partialFiles = []) {
   ];
   return [
     ...instructions,
+    ...(message ? ["Apply userMessage to this session only. Attribute user-reported checks to the user in the evidence."] : []),
     "No Git writes, PRs, project-state edits or interactive questions. Pass restrictions to all children.",
     "Use brief plain language for progress. When a background child is running, describe the work and end the turn as directed. Resume on its result. Never issue a report while waiting.",
     'Only for a stop requiring intervention return {"id":"...","status":"blocked","summary":"reason and next action"}.',

@@ -117,6 +117,11 @@ export function parseArgs(argv) {
     };
 
     switch (flag) {
+      case "--message":
+        if (inlineValue === null && argv[i + 1]?.startsWith("--")) throw new UsageError("--message requires a value.");
+        options.message = readVal().trim();
+        if (!options.message) throw new UsageError("--message requires a value.");
+        break;
       case "--retry":
         if (inlineValue !== null) throw new UsageError("--retry does not take a value.");
         options.retry = true;
