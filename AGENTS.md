@@ -11,7 +11,7 @@ not invoke its workflow.
 | --- | --- |
 | Everyday task workflow | `skills/work/SKILL.md` |
 | Standalone branch review | `skills/review/SKILL.md` |
-| Standalone OpenCode app (checkout only) | `autonomous/run.mjs` |
+| OpenCode Autonomous agent and supervisor | `adapters/opencode/autonomous.md`, `autonomous/control.mjs`, `autonomous/run.mjs` |
 | Shared rounds, task packets, review and fix rules | `skills/work/references/rounds.md` |
 | Specialist behavior | `skills/work/references/tasks/*.md` |
 | Supporting capabilities | `skills/source-code-lookup/SKILL.md`, `skills/pull-request-description/SKILL.md`, `skills/configure/SKILL.md` (with `references/discovery/`), `examples/preferences.example.md` |
@@ -27,6 +27,12 @@ that boundary or a core change depends on an actual runtime capability.
 `.github/plugin/marketplace.json` and `.agents/plugins/marketplace.json` are
 derived artifacts. Never edit them by hand or use them as alternative skill
 source. Do not search duplicate copies to understand core behavior.
+
+## Runtime priorities
+
+Prioritize functionality and usability on OpenCode. Other clients receive
+best-effort support where sharing functionality is straightforward. Autonomous
+is OpenCode-only. Keep its supervisor outside skills and slash commands.
 
 ## Keep discovery focused
 

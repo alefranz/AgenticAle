@@ -112,6 +112,7 @@ flat config, and changed no personal profile. Every other row remains
 | Google Antigravity (App and CLI) | Preference-file interpretation and direct child dispatch of role assignments | **not tested** (live); deterministic model-config validation is covered by `scripts/test-models.mjs` |
 | All surfaces | Install/update/uninstall preservation of user-owned preference files | **not tested** live; deterministic evidence in `scripts/test-installer.mjs` |
 | All surfaces | `--profile NAME` selection of `preferences.NAME.md`, including the missing-file error | **not tested** live; the workflow interprets the file itself, with no deterministic coverage |
+| OpenCode V2 | `agenticale/autonomous` primary agent | OpenCode 2.6.7 discovered the temporary install with Glimmer medium. A fake OpenCode executable covers detached planning and resume. Live model conversations remain untested. |
 | OpenCode V2 | [Standalone Autonomous app](skills/autonomous/index.md) via `node autonomous/run.mjs` from a checkout | OpenCode 2.6.7 completed planning, investigation and assessment in three distinct sessions against an isolated mock provider using the structured outcome contract. This pass used `--no-agent` and did not exercise specialist routing. |
 
 Live interpretation and dispatch

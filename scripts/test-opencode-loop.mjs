@@ -277,6 +277,12 @@ try {
     import { setTimeout as sleep } from "node:timers/promises";
     const request = JSON.parse(process.argv.at(-1).split("\\n").at(-1));
     const { id, role, index, goal } = request;
+    if (goal === "pause test" && role === "plan") {
+      for (let i = 0; i < 300; i++) {
+        try { readFileSync(".git/agenticale/pause"); break; } catch { await sleep(10); }
+      }
+    }
+    if (goal === "chat" && (index === 1 ? request.userMessage !== "keep it small" : request.userMessage)) throw Error("Wrong steering");
     if (goal === "project" && index === 0 && request.userMessage !== "GPU passed") throw new Error("Missing message");
     if (role === "assess" && request.userMessage) throw new Error("Repeated message");
     const emit = event => console.log(JSON.stringify({ ...event, sessionID: id }));
@@ -301,7 +307,7 @@ try {
         report = { id, status: "plan", summary: "deliver",
           tasks: [{ title: "finish", acceptance: "ok", dependsOn: [1] }, ${JSON.stringify(task)}] };
       } else if (role === "task") {
-        if (index === 1 && !request.partialFiles) writeFileSync("new file", "content");
+        if (index === 1 && !request.partialFiles) writeFileSync("new file", goal === "pause test" ? "revised" : "content");
         report = { ...${JSON.stringify(done)}, id, files: index === 1 ? ["new file"] : [] };
         if (goal === "partial") {
           report.files = ["partial.ts"];
@@ -319,6 +325,43 @@ try {
       emit({ type: "step_finish", part: { type: "step-finish", reason: "stop", cost: 0.25, tokens: { input: 30 } } });
     }
   `);
+  const chat = join(scratch, "chat");
+  execFileSync("git", ["clone", repoDir, chat], { stdio: "ignore" });
+  execFileSync("git", ["config", "user.name", "Test User"], { cwd: chat });
+  execFileSync("git", ["config", "user.email", "test@example.com"], { cwd: chat });
+  await writeFile(join(scratch, "opencode"), await readFile(fake), { mode: 0o755 });
+  const control = (...args) => execFileSync(process.execPath,
+    [join(repository, "autonomous/control.mjs"), ...args], {
+      cwd: chat, encoding: "utf8", timeout: 5000,
+      env: { ...process.env, PATH: scratch + ":" + process.env.PATH },
+    });
+  const idle = async () => {
+    for (let i = 0; i < 60; i++) {
+      const state = JSON.parse(control("status"));
+      if (!state.running) return state;
+      await new Promise(resolve => setTimeout(resolve, 50));
+    }
+    throw Error("Supervisor did not stop");
+  };
+  assert.match(control("status"), /No project/);
+  assert.match(control("plan", "chat"), /launched/);
+  assert.equal((await idle()).tasks.length, 2);
+  assert.match(control("resume", "keep it small"), /launched/);
+  assert.equal((await idle()).complete, "verified");
+
+  assert.match(control("start", "pause test"), /launched/);
+  for (let i = 0; i < 50 && !JSON.parse(control("status")).active; i++) {
+    await new Promise(resolve => setTimeout(resolve, 50));
+  }
+  assert.equal(JSON.parse(control("pause")).paused, true);
+  const paused = await idle();
+  assert.equal(paused.tasks.length, 2);
+  assert.equal(paused.last.role, "plan");
+  assert.match(control("resume"), /launched/);
+  const resumed = await idle();
+  assert.equal(resumed.paused, false);
+  assert.equal(resumed.complete, "verified");
+
   const options = parseArgs(["--cwd", repoDir, "--opencode-bin", fake, "--quiet",
     "--model", "test/coord", "--planner-model", "test/plan"]);
   const repo = openRepo(repoDir);

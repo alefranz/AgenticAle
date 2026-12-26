@@ -47,7 +47,7 @@ const starterPackagedLink = "[preferences.example.md](references/preferences.exa
 export const pluginManifest = {
   $schema: "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   name: "agenticale",
-  version: "0.41.0",
+  version: "0.42.0",
   description: "Reviewed coding tasks with focused specialist agents and optional PR delivery.",
   author: { name: "Ale Franz" },
   homepage: "https://github.com/alefranz/AgenticAle",
@@ -400,7 +400,7 @@ async function assertSafeOutput(output) {
   if (resolvedOutput === repositoryRoot) {
     throw new Error("Build output must not be the repository root.");
   }
-  for (const sourceDirectory of ["agents", "commands", "skills", "scripts", "examples", ".git"]) {
+  for (const sourceDirectory of ["agents", "commands", "skills", "scripts", "examples", "adapters", "autonomous", ".git"]) {
     await assertOutputLocationSafe(resolvedOutput, sourceDirectory);
   }
 
@@ -416,7 +416,7 @@ async function assertSafeOutput(output) {
     if (realOutput === repositoryRoot || realOutput === realRepositoryRoot) {
       throw new Error("Build output must not be the repository root.");
     }
-    for (const sourceDirectory of ["agents", "commands", "skills", "scripts", "examples", ".git"]) {
+    for (const sourceDirectory of ["agents", "commands", "skills", "scripts", "examples", "adapters", "autonomous", ".git"]) {
       await assertOutputLocationSafe(realOutput, sourceDirectory, realRepositoryRoot);
     }
   }
@@ -498,6 +498,8 @@ async function assertBuildOutputOwned(output) {
   }
   return { statePath, ownedRoots };
 }
+
+export const autonomousFiles = ["control.mjs", "run.mjs", "store.mjs", "opencode.mjs", "project.mjs"];
 
 export async function buildBundles(options) {
   await assertSafeOutput(options.output);
@@ -665,6 +667,19 @@ export async function buildBundles(options) {
   }
   if (coordinatorProfile) {
     await writeText(join(openCodeRoot, coordinatorProfile.meta.outputPath), coordinatorProfile.text);
+    const runtime = "agenticale-autonomous";
+    for (const file of autonomousFiles) {
+      await writeText(join(openCodeRoot, runtime, file), await readFile(join(repositoryRoot, "autonomous", file), "utf8"));
+    }
+    const control = join(options.openCodeTarget ?? openCodeRoot, runtime, "control.mjs");
+    const quoted = process.platform === "win32" ? JSON.stringify(control.split(sep).join("/"))
+      : "'" + control.replaceAll("'", "'\\''") + "'";
+    const body = await readFile(join(repositoryRoot, "adapters/opencode/autonomous.md"), "utf8");
+    const profile = renderOpenCodeProfile({
+      mode: "primary", description: "Plan, start and supervise autonomous OpenCode projects.",
+      permissions: [{ action: "edit", resource: "*", effect: "deny" }],
+    }, config.explore, body.replace("{{control}}", () => "node " + quoted));
+    await writeText(join(openCodeRoot, "agents/agenticale/autonomous.md"), profile);
   }
   await populateCommandEntries(openCodeRoot, adapter, coordinator);
   await populateSkillsRoot(join(openCodeRoot, "skills"), options.sourceRoot, null);

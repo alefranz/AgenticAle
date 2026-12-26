@@ -8,10 +8,10 @@ focused changes with clear verification are easiest to review.
 - Follow [AGENTS.md](AGENTS.md) for focused core development and the explicit
   core-only scope. Read the relevant skill source and architecture sections;
   defer packaging and cross-client convergence when requested.
-- Keep the standalone Node.js app in `autonomous/`. Run `node /path/to/AgenticAle/autonomous/run.mjs`
-  from the target project root with OpenCode. See the [app guide](docs/skills/autonomous/index.md).
-  Check all four build outputs for accidental inclusion of the app, an
-  Autonomous skill, or a command launcher.
+- Keep the Node.js supervisor in `autonomous/`. Only the OpenCode bundle
+  with a coordinator ships its runtime and the primary Autonomous agent.
+  Keep it out of skills, commands and other clients. See the
+  [guide](docs/skills/autonomous/index.md).
 - The two workflow skills are `skills/work` and `skills/review`;
   the three supporting skills are `skills/pull-request-description`,
   `skills/source-code-lookup`, and the user-invoked `skills/configure` setup
@@ -73,7 +73,7 @@ git diff --check
   the flat role map (seven worker roles plus the optional coordinator session
   key), rejection of retired `fix` and `implement-easy` assignments, rendering
   of the OpenCode profiles from the flat config (six base workers always;
-  `consult-hard` and the coordinator only when configured), the build state's `modelsSource`,
+  `consult-hard` when configured and both OpenCode primary agents with a coordinator), the build state's `modelsSource`,
   the model-configuration fragment spliced into the plugin/standalone
   workflow skills (seven child keys, no coordinator assignment, no retired
   `deep-review` key, the combined `#variant` form and the legacy comma-effort

@@ -24,7 +24,7 @@ import { createHash } from "node:crypto";
 import { homedir, tmpdir } from "node:os";
 import { basename, dirname, isAbsolute, join, posix, relative, resolve, win32 } from "node:path";
 import { fileURLToPath } from "node:url";
-import { buildBundles } from "./build.mjs";
+import { autonomousFiles, buildBundles } from "./build.mjs";
 import { DEFAULT_MODEL_CONFIG } from "./model-config.mjs";
 
 const scriptDirectory = dirname(fileURLToPath(import.meta.url));
@@ -47,7 +47,7 @@ const qwenGeneratedRoots = ["agents", "skills"];
 // not the authored repo source. The destination layout is fixed; the exact set
 // of files is discovered by walking the build output so it always matches what
 // the build produced.
-const generatedRoots = ["agents", "commands", "skills"];
+const generatedRoots = ["agenticale-autonomous", "agents", "commands", "skills"];
 
 // The six current base worker profiles, plus optional consult-hard and coordinator.
 const profileNames = new Set(["consult", "explore", "implement", "implement-hard", "review", "review-deep"]);
@@ -235,6 +235,7 @@ async function buildOpenCodeEntries(options) {
   try {
     await buildBundles({
       output: tempRoot,
+      openCodeTarget: options.target,
       // The OpenCode install default model config: the packaged flat config
       // (adapters/opencode/models.json), the same file the build defaults to;
       // the Qwen Code install carries its own separate default.
@@ -474,11 +475,13 @@ function validateGeneratedEntries(entries, statePath) {
     if (parts[0] === "agents") {
       const profileName = parts[2]?.replace(/\.md$/, "");
       if (parts.length !== 3 || parts[1] !== "agenticale" || !parts[2].endsWith(".md")
-          || (!profileNames.has(profileName) && !optionalProfileNames.has(profileName))) {
+          || (profileName !== "autonomous" && !profileNames.has(profileName) && !optionalProfileNames.has(profileName))) {
         throw new Error(`Install state has an unexpected generated profile: ${statePath}. Move it aside and retry.`);
       }
       if (profiles.has(profileName)) throw new Error(`Install state duplicates generated profile: ${statePath}.`);
       profiles.add(profileName);
+    } else if (parts[0] === "agenticale-autonomous") {
+      if (parts.length !== 2 || !autonomousFiles.includes(parts[1])) throw new Error("Unexpected autonomous runtime path");
     } else if (parts[0] === "commands") {
       if (parts.length !== 2 || !parts[1].endsWith(".md") || !commandNames.has(parts[1].replace(/\.md$/, ""))) {
         throw new Error(`Install state has a generated path outside the bundle: ${statePath}.`);
@@ -1309,6 +1312,7 @@ async function hasLinkedAncestor(target, candidate) {
 
 const openCodePackageDirectories = [
   // Generated layout, leaf-first.
+  "agenticale-autonomous",
   "agents/agenticale",
   "skills/work/references/runtimes",
   "skills/work/references/tasks",
@@ -1496,7 +1500,7 @@ allowance).
 // spaces stays copy-pasteable.
 const verifyPromptFor = (target) => {
   const profiles = join(target, "agents", "agenticale");
-  return `Verify my AgenticAle model configuration for the opencode runtime: for each of the worker roles (explore, implement, implement-hard, review, review-deep, consult) and any installed optional profiles (consult-hard, coordinator), read the generated agent profile in '${profiles}' and report its model line in provider/model#variant form (a profile with no model line inherits the session model); note that role lines in a preference file (.agenticale/preferences.md, project or personal) do not apply to this OpenCode installation because its models are fixed in the generated profiles, while a top-level ## Work section in the preference file does apply (worker-round allowance).`;
+  return `Verify my AgenticAle model configuration for the opencode runtime: for each of the worker roles (explore, implement, implement-hard, review, review-deep, consult) and any installed optional profiles (consult-hard, coordinator, autonomous), read the generated agent profile in '${profiles}' and report its model line in provider/model#variant form (a profile with no model line inherits the session model); note that role lines in a preference file (.agenticale/preferences.md, project or personal) do not apply to this OpenCode installation because its models are fixed in the generated profiles, while a top-level ## Work section in the preference file does apply (worker-round allowance).`;
 };
 
 // Consent-gated personal preferences setup. Creates the personal preference

@@ -116,10 +116,13 @@ at `examples/preferences.example.md`. Configure adds no scaffold command, no
 profile management, and no persistent state; the workflows never invoke it
 and never write preference files themselves.
 
-[Autonomous](skills/autonomous/index.md) is a standalone Node.js app targeting
-OpenCode only. Its entry point is `autonomous/run.mjs` in the repository
-checkout. All four build outputs exclude the app, and no client receives
-an Autonomous skill or command.
+[Autonomous](skills/autonomous/index.md) targets OpenCode only. When a
+coordinator is configured the OpenCode build renders a primary agent from
+`adapters/opencode/autonomous.md` using the explore model and installs the
+Node.js modules under `agenticale-autonomous/`. The profile names the absolute
+path to `control.mjs`, which reads status or launches the detached supervisor
+in `run.mjs`. The CLI and chat share the worktree lock and ledger. No skill
+or command entry launches Autonomous.
 
 The supervisor consumes OpenCode events, displays progress and validates a
 single final report before accepting a unit. An explicit retry can carry

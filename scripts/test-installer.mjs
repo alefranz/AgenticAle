@@ -3,7 +3,7 @@
 // so these tests exercise the real install/update/migrate/collide/uninstall
 // behaviours end to end and assert on both the on-disk tree and the state file.
 import { spawnSync } from "node:child_process";
-import { mkdtemp, rm, readFile, writeFile, mkdir, symlink, access, readdir, cp, link, lstat, readlink, stat } from "node:fs/promises";
+import { realpath, mkdtemp, rm, readFile, writeFile, mkdir, symlink, access, readdir, cp, link, lstat, readlink, stat } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import { tmpdir } from "node:os";
 import { join, resolve, dirname } from "node:path";
@@ -18,7 +18,7 @@ const PACKAGE = "opencode-agenticale";
 // The six base worker profiles the current (schema 7) build always emits.
 const PROFILES = ["consult", "explore", "implement", "implement-hard", "review", "review-deep"];
 // consult-hard and the coordinator render only when configured.
-const OPTIONAL_PROFILES = ["consult-hard", "coordinator"];
+const OPTIONAL_PROFILES = ["consult-hard", "coordinator", "autonomous"];
 
 const scratch = await mkdtemp(join(tmpdir(), "installer-test-"));
 let assertions = 0;
@@ -85,10 +85,13 @@ try {
     check(state.schema === STATE_VERSION, "install flagless: state schema 7");
     check(state.mode === "copy", "install flagless: state mode copy");
     check(state.package === PACKAGE, "install flagless: state package");
-    check(state.entries.length === 42, "install flagless: 42 entries (8 profiles + 3 commands + 31 skill files)");
+    check(state.entries.length === 48, "install flagless: 48 entries (9 profiles + 5 runtime files + 3 commands + 31 skill files)");
     const profiles = state.entries.filter((e) => e.path.startsWith("agents/agenticale/")).map((e) => e.path.split("/").pop().replace(/\.md$/, ""));
-    check(JSON.stringify(profiles.sort()) === JSON.stringify([...PROFILES, ...OPTIONAL_PROFILES].sort()), "install flagless: seven worker profiles plus the coordinator");
+    check(JSON.stringify(profiles.sort()) === JSON.stringify([...PROFILES, ...OPTIONAL_PROFILES].sort()), "install flagless: seven worker profiles plus two primary agents");
     const packaged = JSON.parse(await readFile(join(repo, "adapters", "opencode", "models.json"), "utf8"));
+    const chat = await readFile(join(t, "agents/agenticale/autonomous.md"), "utf8");
+    check(chat.includes("mode: primary") && chat.includes("model: " + packaged.explore), "chat uses explore model");
+    check(chat.includes(join(await realpath(t), "agenticale-autonomous/control.mjs").replaceAll("\\", "/")), "chat targets installed supervisor");
     for (const [role, value] of Object.entries(packaged)) {
       const text = await readFile(join(t, "agents", "agenticale", `${role}.md`), "utf8");
       // Compare the complete frontmatter line, not a substring: a wrong
@@ -99,7 +102,7 @@ try {
     }
     check((await readFile(join(t, "agents", "agenticale", "coordinator.md"), "utf8")).includes("mode: primary"), "install flagless: the coordinator is a primary agent");
     const files = (await relFiles(t)).filter((f) => f !== STATE);
-    check(files.length === 42, "install flagless: 42 files on disk");
+    check(files.length === 48, "install flagless: 48 files on disk");
   }
   {
     // The retired --routing option is now an unknown argument.
@@ -152,7 +155,7 @@ try {
     check(r.exit === 0, "install spaced target: exits 0");
     check(r.out.includes(`'${t}/agents/agenticale'`), "install spaced target: the agent profiles directory is single-quoted");
     check(r.out.includes("worker roles (explore, implement, implement-hard, review, review-deep, consult)"), "install spaced target: the verification prompt names the six base worker roles");
-    check(r.out.includes("any installed optional profiles (consult-hard, coordinator)"), "install spaced target: the verification prompt names the optional profiles");
+    check(r.out.includes("any installed optional profiles (consult-hard, coordinator, autonomous)"), "install spaced target: the verification prompt names the optional profiles");
     check(r.out.includes("report its model line in provider/model#variant form"), "install spaced target: the verification prompt asks for the combined provider/model#variant model line");
     check(!r.out.includes("reasoningEffort"), "install spaced target: the verification prompt does not ask for a separate reasoningEffort");
     check(r.out.includes("role lines in a preference file (.agenticale/preferences.md, project or personal) do not apply to this OpenCode installation"), "install spaced target: the verification prompt states that role lines do not apply to this OpenCode installation");
@@ -820,7 +823,7 @@ try {
       check(out.includes("Verify your model configuration by pasting this prompt into an OpenCode session: Verify my AgenticAle model configuration for the opencode runtime"), `setup: ${label} guidance carries the one-time verification prompt (same line, not a second print)`);
       check(out.includes(`'${profilesDir}/agents/agenticale'`), `setup: ${label} verification prompt names the single-quoted agent profiles directory`);
       check(out.includes("worker roles (explore, implement, implement-hard, review, review-deep, consult)"), `setup: ${label} verification prompt names the six base worker roles`);
-      check(out.includes("any installed optional profiles (consult-hard, coordinator)"), `setup: ${label} verification prompt names the optional profiles`);
+      check(out.includes("any installed optional profiles (consult-hard, coordinator, autonomous)"), `setup: ${label} verification prompt names the optional profiles`);
       check(out.includes("report its model line in provider/model#variant form"), `setup: ${label} verification prompt asks for the combined provider/model#variant model line`);
       check(!out.includes("reasoningEffort"), `setup: ${label} verification prompt does not ask for a separate reasoningEffort`);
       check(out.includes("role lines in a preference file (.agenticale/preferences.md, project or personal) do not apply to this OpenCode installation"), `setup: ${label} verification prompt states that role lines do not apply to this installation`);
@@ -990,11 +993,11 @@ try {
     check(r.out.includes("Installation complete."), "example install: Installation complete");
     const state = await readState(t);
     check(state.schema === STATE_VERSION, "example install: state schema 7");
-    check(state.entries.length === 42, "example install: 42 entries (8 profiles + 3 commands + 31 skill files)");
+    check(state.entries.length === 48, "example install: 48 entries (9 profiles + 5 runtime files + 3 commands + 31 skill files)");
     const profiles = state.entries.filter((e) => e.path.startsWith("agents/agenticale/")).map((e) => e.path.split("/").pop().replace(/\.md$/, ""));
-    check(JSON.stringify(profiles.sort()) === JSON.stringify([...PROFILES, ...OPTIONAL_PROFILES].sort()), "example install: one primary coordinator plus seven worker profiles");
+    check(JSON.stringify(profiles.sort()) === JSON.stringify([...PROFILES, ...OPTIONAL_PROFILES].sort()), "example install: two primary agents plus seven worker profiles");
     const files = (await relFiles(t)).filter((f) => f !== STATE && !f.startsWith(".agenticale-backups/"));
-    check(files.length === 42, "example install: 42 files on disk");
+    check(files.length === 48, "example install: 48 files on disk");
 
     // Every configured role renders its exact provider/model#variant line.
     const example = JSON.parse(await readFile(join(repo, "examples", "example.json"), "utf8"));
@@ -1079,7 +1082,7 @@ try {
     const omittedConfigure = await readFile(join(t, "commands", "configure.md"), "utf8");
     check(!/^agent:/m.test(omittedConfigure) && !/^subagent:/m.test(omittedConfigure), "omitted optional: the configure command stays a caller-session launcher");
     const state = await readState(t);
-    check(state.schema === STATE_VERSION && state.entries.length === 41, "omitted optional: 41 entries (7 profiles + 3 commands + 31 skill files)");
+    check(state.schema === STATE_VERSION && state.entries.length === 47, "omitted optional: 47 entries (8 profiles + 5 runtime files + 3 commands + 31 skill files)");
 
     // Listing one optional worker on a later update adds exactly that
     // profile; the other omitted optional stays absent.
@@ -1091,7 +1094,7 @@ try {
     const easy = await readFile(join(t, "agents", "agenticale", "consult-hard.md"), "utf8");
     check(easy.includes("model: acme/easy#low"), "omitted optional update: consult-hard renders its combined model line");
     const state2 = await readState(t);
-    check(state2.entries.length === 42, "omitted optional update: 42 entries (8 profiles + 3 commands + 31 skill files)");
+    check(state2.entries.length === 48, "omitted optional update: 48 entries (9 profiles + 5 runtime files + 3 commands + 31 skill files)");
   }
 
   // ---------------------------------------------------------------------

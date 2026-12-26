@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { rm } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -48,12 +49,16 @@ export async function runLoop(options) {
     }
     let retry = options.retry;
     if (!options.dryRun && (!retry || options.goal)) await repo.save(state);
+    const pause = join(repo.dir, "pause");
+    if (!options.dryRun) await rm(pause, { force: true });
+    options.onReady?.();
     for (let count = 0; count < options.maxSessions; count++) {
       const launch = Math.max(window.startAt, state.retryAt ?? 0);
       const deadline = Math.min(window.hardStopAt ?? Infinity, window.noNewAfterAt ?? Infinity);
       if (Math.max(Date.now(), launch) >= deadline) return stop("Schedule ended");
       if (!options.dryRun && !await sleepAbortable(launch - Date.now(), signal)) return stop("Interrupted", 130);
       if (Date.now() >= deadline) return stop("Schedule ended");
+      if (await readOptionalFile(pause) !== null) return stop("Paused");
       const steering = await readOptionalFile(join(repo.dir, "steering.md")) ?? "";
       if (/^mode: *pause\s*$/im.test(steering)) return stop("Paused");
       const unit = { ...nextUnit(state), id: randomUUID() };

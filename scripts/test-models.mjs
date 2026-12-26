@@ -332,7 +332,7 @@ try {
     check(state.coordinator !== null && state.coordinator.name === "coordinator" && state.coordinator.model === defaultModels.coordinator, "default build: build state records the packaged coordinator assignment");
 
     const agentsRel = await listRelative(join(fixture.openCodeRoot, "agents", "agenticale"));
-    check(JSON.stringify(agentsRel) === JSON.stringify([...ALL_ROLES, "coordinator"].map((role) => `${role}.md`).sort()), "default build: exactly eight profiles render (seven workers plus the packaged coordinator)");
+    check(JSON.stringify(agentsRel) === JSON.stringify([...ALL_ROLES, "coordinator", "autonomous"].map((role) => `${role}.md`).sort()), "default build: exactly nine profiles render (seven workers plus two primary agents)");
 
     for (const role of ALL_ROLES) {
       const text = await readText(join(fixture.openCodeRoot, "agents", "agenticale", `${role}.md`));
@@ -426,7 +426,7 @@ try {
     check(state.coordinator !== null && state.coordinator.name === "coordinator" && state.coordinator.model === EXAMPLE_ASSIGNMENTS.coordinator, "example build: build state records the coordinator assignment");
 
     const agentsRel = await listRelative(join(example.openCodeRoot, "agents", "agenticale"));
-    check(JSON.stringify(agentsRel) === JSON.stringify([...ALL_ROLES, "coordinator"].map((role) => `${role}.md`).sort()), "example build: exactly eight profiles render (1 primary + 7 workers)");
+    check(JSON.stringify(agentsRel) === JSON.stringify([...ALL_ROLES, "coordinator", "autonomous"].map((role) => `${role}.md`).sort()), "example build: exactly nine profiles render (2 primary + 7 workers)");
 
     for (const role of ALL_ROLES) {
       const text = await readText(join(example.openCodeRoot, "agents", "agenticale", `${role}.md`));
@@ -536,7 +536,7 @@ try {
     check(state.coordinator !== null && state.coordinator.model === "acme/session#medium", "coordinator-only build: build state records the coordinator");
     check(state.profiles.every((p) => p.mode === "inherit"), "coordinator-only build: every worker profile inherits");
     const agentsRel = await listRelative(join(caller.openCodeRoot, "agents", "agenticale"));
-    check(JSON.stringify(agentsRel) === JSON.stringify([...BASE_ROLES, "coordinator"].map((role) => `${role}.md`).sort()), "coordinator-only build: six inheriting workers plus the coordinator render");
+    check(JSON.stringify(agentsRel) === JSON.stringify([...BASE_ROLES, "coordinator", "autonomous"].map((role) => `${role}.md`).sort()), "coordinator-only build: six inheriting workers plus both primary agents render");
     const coordinator = await readText(join(caller.openCodeRoot, "agents", "agenticale", "coordinator.md"));
     check(coordinator.includes("model: acme/session#medium") && coordinator.includes("mode: primary"), "coordinator-only build: the coordinator renders its model and primary mode");
     for (const name of ["work", "review"]) {
