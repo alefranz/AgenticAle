@@ -20,6 +20,7 @@ Each accepted change is committed locally. OpenCode uses --auto by default.
   --max-session-minutes N    Terminate long sessions
   --start HH:MM --no-new-after HH:MM --hard-stop HH:MM    Local schedule
   --quota-cooldown-minutes N --max-quota-retries N        Defaults 30 and 8
+  --message TEXT             Give the next session only additional context
   --retry                    Retry a stopped unit, including inspected partial task edits
   --quiet --dry-run --no-auto --opencode-bin PATH`;
 
@@ -68,7 +69,7 @@ export async function runLoop(options) {
       const model = unit.role === "task" ? state.model : (state.plannerModel ?? state.model);
       const args = buildOpencodeArgs({
         ...options, model, title: "Autonomous " + unit.role,
-        prompt: promptFor(state, unit, steering, partialFiles),
+        prompt: promptFor(state, unit, steering, partialFiles, count === 0 ? options.message : undefined),
       });
       if (options.dryRun) return stop(JSON.stringify(args));
       if (signal.aborted) return stop("Interrupted", 130);

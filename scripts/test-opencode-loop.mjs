@@ -52,6 +52,8 @@ function localMs(year, month, day, hour, minute) {
 // --- 1. Argument parsing ----------------------------------------------------
 
 {
+  assert.throws(() => parseArgs(["--message", "--dry-run"]), /requires a value/);
+  assert.throws(() => parseArgs(["--message=  "]), /requires a value/);
   const defaults = parseArgs([]);
   check(defaults.agent === DEFAULT_AGENT, "parseArgs: default agent");
   check(defaults.noAgent === false, "parseArgs: default noAgent false");
@@ -275,6 +277,8 @@ try {
     import { setTimeout as sleep } from "node:timers/promises";
     const request = JSON.parse(process.argv.at(-1).split("\\n").at(-1));
     const { id, role, index, goal } = request;
+    if (goal === "project" && index === 0 && request.userMessage !== "GPU passed") throw new Error("Missing message");
+    if (role === "assess" && request.userMessage) throw new Error("Repeated message");
     const emit = event => console.log(JSON.stringify({ ...event, sessionID: id }));
     emit({ type: "step_start", part: { type: "step-start" } });
     for (let i = 0; i < 100; i++) {
@@ -351,7 +355,7 @@ try {
   const tree = execFileSync("git", ["rev-parse", "HEAD^{tree}"], { cwd: repoDir, encoding: "utf8" }).trim();
   await repo.save({ ...committed, head: prior.head, tasks: prior.tasks,
     pending: { tree, index: 1, report: committed.tasks[1].receipt } });
-  check((await runLoop({ ...options, model: null, plannerModel: null })).reason === "verified", "resumed to assessment");
+  check((await runLoop({ ...options, model: null, plannerModel: null, message: "GPU passed" })).reason === "verified", "resumed to assessment");
   const completed = await read();
   check(completed.head === committed.head && completed.sessions.at(-1).model === "test/plan",
     "no duplicate commit and planner reassesses");
@@ -400,9 +404,12 @@ try {
   const stopped = await read();
   check(stopped.sessions.length === interrupted.sessions.length + 1, "one quota attempt");
   check((await runLoop(options)).exitCode === 1, "ordinary resume refuses partial edits");
-  const preview = await runLoop({ ...resume, dryRun: true });
-  const prompt = JSON.parse(preview.reason).at(-1);
-  assert.deepEqual(JSON.parse(prompt.split("\n").at(-1)).partialFiles, ["README.md", "partial.ts"]);
+  const preview = await runLoop({ ...resume, message: parseArgs(["--message", "GPU passed"]).message, dryRun: true });
+  const request = JSON.parse(JSON.parse(preview.reason).at(-1).split("\n").at(-1));
+  assert.equal(request.userMessage, "GPU passed");
+  assert.equal(request.goal, "partial");
+  assert.equal(request.steering, "Use tests");
+  assert.deepEqual(request.partialFiles, ["README.md", "partial.ts"]);
   assert.deepEqual(await read(), stopped);
   const git = (...args) => execFileSync("git", args, { cwd: repoDir, encoding: "utf8" });
   await repo.save({ ...stopped, head: prior.head });
