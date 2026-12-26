@@ -13,10 +13,9 @@ The package exposes two public workflows, all explicit-only skills:
   `/review --profile NAME`) for an independent review of the current branch's
   net changes up to the working-tree result.
 
-For long-running projects, [Autonomous](skills/autonomous/index.md) runs only
-with OpenCode. From your project root, run
-`node /path/to/AgenticAle/autonomous/run.mjs -- "Your goal"`. None of the installation options below
-provides an Autonomous skill or command.
+For long-running projects, select [Autonomous](skills/autonomous/index.md)
+as the `agenticale/autonomous` primary agent in OpenCode. The default install
+includes its Node.js supervisor. It commits accepted tasks locally.
 
 The other three skills are supporting: `source-code-lookup` and
 `pull-request-description` are loaded by the workflows when their tasks
@@ -173,7 +172,9 @@ invocation details.
 Installs the *generated* OpenCode binding: the five skills, the six base
 worker profiles under `agents/agenticale/` (plus the optional
 `consult-hard` worker profile and the optional primary
-`coordinator` profile when your model config lists them), and the three
+`coordinator` profile when your model config lists them,
+plus the `autonomous` primary agent and `agenticale-autonomous/` runtime
+whenever a coordinator is configured), and the three
 command entries `commands/work.md`, `commands/review.md`,
 and `commands/configure.md` that expose `/work`,
 `/review`, and `/configure` in the OpenCode TUI. It copies into

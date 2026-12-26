@@ -16,7 +16,7 @@ and navigation location.
 | `setup.md` | Canonical installation by client |
 | `guides/model-routing.md`, `guides/troubleshooting.md` | Focused help; legacy setup anchors link here |
 | `skills/work/index.md`, `skills/review/index.md` | User-facing workflow explanations |
-| `skills/autonomous/index.md` | Checkout-only OpenCode app guide under Guides, owned by `autonomous/run.mjs` contributors |
+| `skills/autonomous/index.md` | OpenCode Autonomous agent and supervisor guide under Guides, owned by `autonomous/run.mjs` contributors |
 | `skills/source-code-lookup/index.md`, `skills/pull-request-description/index.md`, `skills/configure/index.md` | Supporting skill explanations |
 | `architecture.md`, `runtime-compatibility.md` | Canonical architecture and runtime status |
 | `site-maintenance.md` | This repository-only maintenance note; no longer published on the site |

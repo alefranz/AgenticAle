@@ -1,7 +1,7 @@
 {
-  "coordinator": "openai/gpt-6.3-astra#high",
-  "explore": "local-llama/muse-glimmer-1.5",
-  "implement": "local-llama/muse-glimmer-1.5",
+  "coordinator": "openai/gpt-6.3-astra#medium",
+  "explore": "local-llama/muse-glimmer-1.5#medium",
+  "implement": "local-llama/muse-glimmer-1.5#high",
   "implement-hard": "openai/gpt-6.2-sol#high",
   "review": "openai/gpt-6.2-sol#medium",
   "review-deep": "openai/gpt-6.3-astra#high",

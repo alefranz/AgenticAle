@@ -87,7 +87,7 @@ try {
 
   check(pluginRel.length === 32, "plugin bundle has 32 files (manifest + 31 skill files)");
   check(standaloneRel.length === 31, "standalone bundle has 31 skill files");
-  check(openCodeRel.length === 42, "OpenCode bundle has 42 files (8 profiles + 3 commands + 31 skill files)");
+  check(openCodeRel.length === 48, "OpenCode bundle has 48 files (9 profiles + 5 runtime files + 3 commands + 31 skill files)");
   const qwenRel = await listRelative(fixture.qwenCodeRoot);
   check(qwenRel.length === 38, "Qwen Code bundle has 38 files (7 flat profiles + 31 skill files)");
   check(JSON.stringify(await listRelative(join(fixture.qwenCodeRoot, "skills"))) === JSON.stringify(standaloneRel), "Qwen Code bundle ships the exact five-skill inventory (file set identical to the standalone bundle)");
@@ -138,7 +138,7 @@ try {
   // OpenCode root: all seven worker profiles plus the coordinator — the
   // packaged default config lists every role and assigns the coordinator.
   const profileNames = openCodeRel.filter((path) => path.startsWith("agents/agenticale/")).map((path) => path.split("/").pop().replace(".md", ""));
-  check(JSON.stringify([...profileNames].sort()) === JSON.stringify([...ALL_ROLES, "coordinator"].sort()), "OpenCode bundle has exactly eight profiles (seven workers plus the packaged coordinator)");
+  check(JSON.stringify([...profileNames].sort()) === JSON.stringify([...ALL_ROLES, "coordinator", "autonomous"].sort()), "OpenCode bundle has exactly nine profiles (seven workers plus two primary agents)");
   check(openCodeRel.includes("agents/agenticale/coordinator.md"), "default OpenCode bundle renders the coordinator profile");
   check(openCodeRel.includes("agents/agenticale/consult-hard.md") && !openCodeRel.includes("agents/agenticale/implement-easy.md"), "default OpenCode bundle renders the optional worker profiles the packaged config lists");
 
@@ -320,16 +320,16 @@ try {
   const callerRel = await listRelative(callerFixture.openCodeRoot);
   check(!callerRel.some((path) => path.endsWith("coordinator.md") || path.endsWith("consult-hard.md")), "caller file: unlisted optional roles and the coordinator do not render");
 
-  // The exact example preset: 1 primary coordinator + 7 workers (42 files),
+  // The exact example preset: 1 primary coordinator + 7 workers (48 files),
   // exact model values, and the workflow commands bound to the coordinator in
   // the current session with the skill load and $ARGUMENTS retained; the
   // configure command stays a caller-session launcher even with a coordinator.
   {
     const exampleFixture = await buildFixture("example-preset", ["--models", "example"]);
     const exampleRel = await listRelative(exampleFixture.openCodeRoot);
-    check(exampleRel.length === 42, "example preset OpenCode bundle has 42 files (8 profiles + 3 commands + 31 skill files)");
+    check(exampleRel.length === 48, "example preset OpenCode bundle has 48 files (9 profiles + 5 runtime files + 3 commands + 31 skill files)");
     const exampleProfiles = exampleRel.filter((path) => path.startsWith("agents/agenticale/")).map((path) => path.split("/").pop().replace(".md", ""));
-    check(JSON.stringify(exampleProfiles.sort()) === JSON.stringify([...ALL_ROLES, "coordinator"].sort()), "example preset renders exactly 1 primary + 7 worker profiles");
+    check(JSON.stringify(exampleProfiles.sort()) === JSON.stringify([...ALL_ROLES, "coordinator", "autonomous"].sort()), "example preset renders exactly 2 primary + 7 worker profiles");
     for (const role of ALL_ROLES) {
       const text = await readText(join(exampleFixture.openCodeRoot, "agents", "agenticale", `${role}.md`));
       check(text.includes(`model: ${EXAMPLE_ASSIGNMENTS[role]}`), `example preset: ${role} renders the exact model line ${EXAMPLE_ASSIGNMENTS[role]}`);

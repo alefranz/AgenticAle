@@ -34,7 +34,7 @@ Antigravity.
   for model routing and the Work worker-round allowance.
 
 For long-running projects, the [Autonomous app](./skills/autonomous/index.md)
-runs only on OpenCode via `node autonomous/run.mjs` from a repository checkout.
+runs through the `agenticale/autonomous` primary agent in OpenCode.
 It is separate from all skill installations.
 
 **First step:** choose your client in the [setup guide](./setup.md), install,

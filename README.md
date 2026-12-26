@@ -145,11 +145,10 @@ a pull request. See the [Work guide](https://alefranz.github.io/AgenticAle/skill
 
 ## Long-running projects with OpenCode
 
-[Autonomous](https://alefranz.github.io/AgenticAle/skills/autonomous/) is a standalone
-Node.js app for OpenCode only. From your project root, run
-`node /path/to/AgenticAle/autonomous/run.mjs -- "Your goal"`. See the guide for arguments and setup. No plugin,
-standalone skill bundle, or client installer includes the app or exposes an
-Autonomous skill or command.
+Select `agenticale/autonomous` in OpenCode and ask it to plan a goal,
+resume with instructions or report progress. The default OpenCode install
+includes the supervisor. It commits accepted tasks locally. See the
+[Autonomous guide](https://alefranz.github.io/AgenticAle/skills/autonomous/).
 
 ## Other included skills
 

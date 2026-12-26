@@ -1,16 +1,12 @@
 # Autonomous projects on OpenCode
 
-Autonomous is a Node.js application in the AgenticAle checkout. It runs a long
-goal through fresh OpenCode sessions. It has no slash command and ships outside
-the plugin and skill installers.
+Select **agenticale/autonomous** in OpenCode to manage a long goal in plain
+language. The default [OpenCode installation](../../setup.md) includes the
+agent and supervisor. There is no slash command. Use Node.js 24 or newer,
+Git and OpenCode with `run --standalone --format json` support. Custom model
+maps must include `coordinator` to install the agent.
 
-## Start a project
-
-Use Node.js 24 or newer, Git and OpenCode with `run --standalone --format json`
-support. [Set up the OpenCode skills and profiles](../../setup.md) from the
-same checkout. Configure models you can access in OpenCode. The runner uses
-`agenticale/coordinator` by default. With an installation that omits that
-profile, use `--no-agent`.
+## Start in OpenCode
 
 Choose a clean, dedicated Git worktree on a named branch with an initial
 commit. Keep other writers out of this worktree. The runner **commits changes
@@ -19,7 +15,30 @@ where this policy is permitted. OpenCode runs with `--auto` by default, which
 approves permissions unless explicitly denied. Use `--no-auto` to disable it.
 Instructions limiting models to particular actions are not a sandbox.
 
-Run the app **from the root of the project you want it to work on**.
+Launch OpenCode at the worktree root and switch to `agenticale/autonomous`.
+Try these requests in order.
+
+- “Plan CSV export with tests. Show me the backlog before implementing.”
+- “How far along are we?”
+- “Resume. For the next session, preserve the existing column order.”
+- “Pause after the current session.”
+
+Planning runs one session. To go straight through execution, ask to start
+the project and authorize unattended work and local commits. The supervisor
+runs in the background. Ask for status again to see results. Wait for a pause
+to take effect before resuming. A chat pause clears on chat resume. A separate
+`mode: pause` in `steering.md` must be removed manually. Use that file for
+instructions that should persist across sessions.
+
+By default Glimmer handles chat. Ask for an Astra analysis before starting
+to get a read-only opinion from `consult-hard`. The Astra coordinator plans
+the backlog, coordinates tasks and assesses milestones. See
+[model routing](../../guides/model-routing.md) for custom assignments.
+
+## Run directly for scheduling and diagnostics
+
+The checkout CLI uses the same project state. With no installed coordinator,
+pass `--no-agent`. Run the app **from the root of the project you want it to work on**.
 Set `AGENTICALE` to the absolute path of your AgenticAle checkout. You can
 put the export in your shell profile so it works across projects.
 
