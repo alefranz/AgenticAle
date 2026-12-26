@@ -328,6 +328,14 @@ export function classifyQuotaError(error, stderrText = "") {
   return QUOTA_PATTERNS.some((pattern) => pattern.test(combined));
 }
 
+export function isConnectionFailure(error, stderr = "") {
+  const data = error?.data ?? error;
+  const status = data?.statusCode ?? data?.status ?? error?.status;
+  if (status >= 400 && status < 500) return false;
+  const message = error ? [error.code, error.message, data.code, data.message].join(" ") : stderr;
+  return /\b(?:ECONNRESET|ECONNREFUSED|ETIMEDOUT|EAI_AGAIN)\b|connection lost while reading the response/i.test(message);
+}
+
 export async function readOptionalFile(filePath) {
   try {
     return await readFile(filePath, "utf8");

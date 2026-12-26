@@ -286,6 +286,9 @@ try {
       writeFileSync("README.md", "edited");
       writeFileSync("partial.ts", "partial");
       emit({ type: "error", error: { type: "provider.quota" } });
+    } else if (goal === "disconnect" || goal === "dirty disconnect") {
+      if (goal === "dirty disconnect") writeFileSync("partial.ts", "partial");
+      emit({ type: "error", error: { message: "Connection lost while reading the response: ECONNRESET" } });
     } else if (goal === "quota") {
       emit({ type: "error", error: { type: "provider.quota" } });
     } else {
@@ -365,6 +368,22 @@ try {
   check((await read()).active.role === "task", "failed retry retains interruption");
   check(await readFile(join(repoDir, "unrelated"), "utf8") === "partial", "preserved partial edits");
   await rm(join(repoDir, "unrelated"));
+  await repo.save({ ...interrupted, goal: "disconnect" });
+  const single = { ...options, maxSessions: 1 };
+  await runLoop({ ...single, retry: true });
+  for (const delay of [10, 20, 40]) {
+    const waiting = await read();
+    const last = waiting.sessions.at(-1);
+    check(last.outcome === "connection" && !waiting.active && !waiting.blocked &&
+      waiting.retryAt >= last.started + last.durationMs + delay * 1000, "connection backoff " + delay);
+    await repo.save({ ...waiting, retryAt: 0 });
+    await runLoop(single);
+  }
+  check(/exhausted/.test((await read()).blocked), "connection retries bounded across resumes");
+  await repo.save({ ...interrupted, tasks: prior.tasks, goal: "dirty disconnect" });
+  const dirty = await runLoop({ ...options, retry: true });
+  check(dirty.exitCode === 1 && /partial edits/.test(dirty.reason), "dirty disconnect requires inspection");
+  await rm(join(repoDir, "partial.ts"));
   await repo.save({ ...interrupted, goal: "quota" });
   const quota = await runLoop({ ...options, retry: true, quotaCooldownMinutes: 0, maxQuotaRetries: 1 });
   check(quota.exitCode === 1 && (await read()).retries === 2, "quota retries bounded");

@@ -95,6 +95,13 @@ to bound work. Local 24-hour times for `--start`, `--no-new-after` and
 `--quota-cooldown-minutes` and `--max-quota-retries`. The runner never changes
 models automatically.
 
+If OpenCode reports a connection reset, refused connection, network timeout
+or temporary DNS failure, the runner retries the same unit in fresh sessions
+after 10, 20 and 40 seconds. These retries require a clean worktree, count
+toward the session limit and respect the schedule. The delay and retry count
+survive a restart. Partial edits or exhausted retries require inspection and
+`--retry`.
+
 ### Resume an interrupted task
 
 Check that the previous process has stopped. Inspect the ledger, `git status`,
