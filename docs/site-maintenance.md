@@ -32,6 +32,39 @@ canonical GitHub URL. Keep a direct published page path working; the build
 check validates output pages, internal links, fragments, assets, and the
 `/AgenticAle/` base.
 
+## Homepage artwork
+
+The README and `docs/index.md` leads use the same compact Mermaid flow
+(coordinator → fresh-context implementation → independent review →
+targeted fix or evidence report) and the same `reviewed-work.webp` image,
+with equivalent prose beside them, so the flow reads with or without an
+image.
+
+Artwork provenance: the asset is a user-generated image, supplied as
+`1C2596B3-72E3-49B1-ADB5-880F260C1EEC.JPEG` at 2688×1512 (16:9). No
+generating tool, generation date, or exact original prompt is recorded for
+the supplied file, so the prompt below is a corrected reconstruction
+intended to state the required flow explicitly; it is not claimed to be
+verbatim. Conversion and optimization: the supplied JPEG was resized to
+1920×1080 (16:9) and encoded as WebP with Python Pillow 13.0.0
+(`quality=85`, `method=6`) at `docs/assets/reviewed-work.webp` (65,720
+bytes, under 300 KB). Readability and directional flow were inspected at
+GitHub README width from an 800×450 preview derived from the final asset,
+confirming task → coordinator → implementation → inspection → checked
+output, with the only correction arrow running from inspection back to
+implementation. Both surfaces reference it with a relative Markdown path —
+`docs/assets/reviewed-work.webp` from `README.md`,
+`./assets/reviewed-work.webp` from `docs/index.md` — with meaningful alt
+text and nearby prose conveying the same flow. Intended licensing:
+original generated artwork for this repository, released under the
+repository's MIT License (`LICENSE`).
+
+Corrected generation prompt (reconstructed, not verbatim):
+
+```text
+Create an original, clean 16:9 editorial vector-style infographic for an open-source developer tool. Show exactly one left-to-right flow: a task card on the left enters a coordinator hub; the coordinator then passes work only to an implementation station; implementation passes work only to a separate independent inspection station; inspection passes work only to a checked change with evidence on the right. Draw one clearly curved correction arrow only from inspection back to implementation. Do not draw any arrow from implementation directly to the checked output, and do not draw any arrow from the coordinator directly to inspection. Restrained teal and amber accents, generous whitespace, light neutral background, crisp geometric forms. No text, logos, brand characters, or tiny details. Readable at GitHub README width.
+```
+
 ## Static presentation pages
 
 The repository-root `presentation/` directory is the canonical source for the

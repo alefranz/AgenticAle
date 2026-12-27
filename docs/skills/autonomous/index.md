@@ -7,6 +7,73 @@ planning, task coordination and milestone assessment to Astra.
 To choose your own models, include both `autonomous` and `coordinator` in
 your [model map](../../guides/model-routing.md#opencode-models-are-set-at-install-time).
 
+## At a glance
+
+- **Outcome.** A multi-task project advanced one accepted task at a time:
+  a planned backlog, evidence-checked task commits made locally, and a
+  milestone assessment against the original goal.
+- **When to use it.** A project that spans many tasks over time on
+  **OpenCode only**. Autonomous is a primary agent, not a skill or slash
+  command: select **`agenticale/autonomous`** as the OpenCode primary agent
+  (the default installation includes it). It is not available on other
+  clients.
+- **Realistic input.** In a clean, dedicated worktree on a named branch
+  with an initial commit: “Plan CSV export with tests. Show me the backlog
+  before implementing.” To execute, authorize local commits explicitly —
+  for example, “Resume. You may commit each accepted task locally.”
+- **Expected output.** An ordered backlog with acceptance criteria in the
+  worktree's private plan, then one locally committed, review-checked task
+  at a time, and a milestone assessment (with a fresh round of planning for
+  any gaps). Progress is summarized in the primary conversation; detailed
+  sessions are the native child sessions.
+- **Next step.** Inspect the backlog before execution, then say “start” or
+  “resume” with local-commit authorization. “Pause after this task” stops
+  dispatching; “Resume” first checks whether unfinished tasks remain —
+  dispatching the first unfinished item in the same worktree if one
+  remains, or going straight to milestone assessment if none do.
+
+```mermaid
+flowchart TD
+    Goal[Goal] --> Plan[Plan milestone]
+    Plan -->|Plan only| Pause[Pause / inspect]
+    Plan -->|Start authorized| Task[Next unfinished task]
+    Pause -->|Resume authorized| Remaining{Unfinished tasks?}
+    Remaining -->|Yes| Task[Next unfinished task]
+    Remaining -->|No| Assess[Assess milestone]
+    Task --> Accept[Accept<br/>with evidence]
+    Accept -->|Accepted change| Commit[Commit locally]
+    Accept -->|Investigation| Record[Record outcome]
+    Commit --> More{More tasks?}
+    Record --> More
+    More -->|Yes| Task
+    More -->|Paused| Pause
+    More -->|No| Assess
+    Assess -->|Gaps| Plan
+    Assess -->|Goal met| Done[Done<br/>with evidence]
+```
+
+In prose: plan one milestone with a fresh coordinator, then work through
+its tasks one at a time through Work, looping back for the next unfinished
+task until the milestone is complete. Pause to inspect a plan, or after a
+task, and resume only after checking whether unfinished tasks remain:
+if one remains, start from the first unfinished item once local-commit
+authorization is given; if none remain — for example, paused after the
+final task — go straight to milestone assessment without dispatching
+another task. Commit accepted changes locally; investigations record
+their outcome instead of being committed. Only after every task in the
+milestone is done does a fresh coordinator assess the milestone against
+the original goal — replanning only the remaining work if gaps remain.
+
+**Boundaries.** Keep other writers out of the dedicated worktree; execution
+requires a clean tree, a named branch, an initial commit, and authorization
+for local commits per accepted task. Delegation is two levels deep —
+Autonomous → `agenticale/coordinator` children → their specialists — so
+`experimental.subagent_depth` must be at least 2. Autonomous **never pushes,
+opens a pull request, or changes permissions**; only the parent commits
+accepted tasks, and no child may commit or edit the plan. There is no
+background supervisor: keep OpenCode running, and resume by reopening the
+same worktree.
+
 ## Start a project
 
 Use a clean, dedicated Git worktree on a named branch with an initial

@@ -21,6 +21,72 @@ coordinates the task. Throughout the task, concise progress narration keeps
 the decisions visible in the main conversation, even when your client
 collapses the subagent activity.
 
+## At a glance
+
+- **Outcome.** A bounded task implemented in fresh contexts, checked, and
+  independently reviewed at the lowest sufficient tier — finished as
+  uncommitted changes on the current branch, or delivered as a pull request
+  when you ask for `--pr`.
+- **When to use it.** A feature, bug fix, investigation that should end in a
+  concrete recommendation, existing changes to finish, or review findings to
+  address. See [When to use it](#when-to-use-it).
+- **Realistic input.** `/work Fix the date filtering bug in the report view`
+  (add `--pr` for PR delivery, `--consult` for a task-framing recommendation
+  first, or `--outcome` for a measured objective).
+- **Expected output.** The implemented change with verification and review
+  evidence, and any remaining limitations. An investigation-only request
+  returns findings and a recommended next step instead of code.
+- **Next step.** Check the reported checks and diff; request more rounds or a
+  replan if a bounded stop left work unfinished, or ask for `--pr` delivery
+  in a fresh invocation if you want a pull request.
+
+```mermaid
+flowchart TD
+    Task[Task] --> Slice[One slice]
+    Slice --> Gate[Check / review]
+    Gate -->|Blockers| Fix[Focused fix]
+    Fix --> Gate
+    Gate -->|Pass| More{More slices?}
+    More -->|Yes| Slice
+    More -->|No| Accept[Acceptance<br/>all slices]
+    Accept -->|Blockers| FixAccept[Focused<br/>acceptance fix]
+    FixAccept --> Confirm[Scoped<br/>confirmation]
+    Confirm -->|Pass| Report[Finish / deliver<br/>with evidence]
+    Confirm -->|Blockers| FixAccept
+    Accept -->|Pass| Report
+```
+
+In prose: implement one slice at a time, check it at the lowest sufficient
+tier, and fix blocking findings until it passes; repeat until every slice
+passes. Only then run a stepped-up acceptance review over the complete
+change. If acceptance finds blockers, correct them with a focused fix and
+re-check with a scoped confirmation pass — not another full acceptance
+review. A passing scoped confirmation leads to finish or delivery; a
+failing one loops back to a focused acceptance fix. Finish or deliver
+only after acceptance passes, reporting the verification and review
+evidence. The two detailed diagrams
+in [How a change request moves through Work](#how-a-change-request-moves-through-work)
+are the advanced reference for tier selection and the findings gate.
+
+Two distinctions matter. A **mechanical closure** (Tier 0) closes only that
+slice when its deterministic check passes; it does not replace the final
+**product-change acceptance review**, which still runs before finishing or
+PR delivery and steps one tier above the highest tier used during
+implementation, up to the Tier 2 ceiling — Tier 2 stays at Tier 2. A
+passing prior independent review at the required acceptance tier already
+satisfies acceptance only when it covered the complete, unchanged
+deliverable; any later product edit invalidates that coverage. **Bounded
+stops** are deliberate: Work defaults to 24 worker rounds (including
+remediation), reassesses every 4 rounds, and the worker allowance gates
+worker dispatch only — any pending required slice or acceptance review of
+the last allowed worker still runs at zero allowance. When the allowance
+or a non-convergence stop is reached and work or blocking findings
+remain, it stops incomplete with verified progress and a copyable
+continuation prompt — it does not silently keep going. The default Git
+policy leaves accepted changes **uncommitted on the current branch**;
+commits and pushes happen only for `--pr` delivery or an explicit
+user or repository instruction.
+
 ## Try Work
 
 Invoke the installed skill for a bounded task and describe the outcome you want:
@@ -161,6 +227,12 @@ un-invalidated review at that tier already covers the full changeset). The
 coordinator routes review findings through the shared implementation policy,
 verifies the result, and delivers it according to your request.
 
+### Advanced reference: detailed flow
+
+The compact flow in [At a glance](#at-a-glance) is enough for most tasks. The
+two diagrams below expand it: the first covers exploration, tier selection,
+and acceptance; the second covers how blocking findings close.
+
 ```mermaid
 flowchart TD
     Task[Task] --> ExploreNeeded{Explore first?}
@@ -183,13 +255,21 @@ flowchart TD
     Review -->|gate passed| SliceAccepted
     SliceAccepted --> MoreSlices{More slices useful?}
     MoreSlices -->|Yes| Implement
-    MoreSlices -->|No| AcceptanceGate{Stepped-up acceptance satisfied?}
-    AcceptanceGate -->|Tier 0 only| AcceptReview[Acceptance review · Tier 1 review]
-    AcceptanceGate -->|Tier 1 used| AcceptDeep[Acceptance review · Tier 2 review-deep]
-    AcceptanceGate -->|Already covered at Tier 2| Checks[Acceptance checks and report]
+    MoreSlices -->|No| AcceptanceReuse{Passing independent review<br/>at required acceptance tier<br/>covers complete, unchanged<br/>deliverable?}
+    AcceptanceReuse -->|Yes| Checks[Acceptance checks and report]
+    AcceptanceReuse -->|No| AcceptanceTier{Highest tier required<br/>during implementation?}
+    AcceptanceTier -->|Tier 0 only| AcceptReview[Acceptance review · Tier 1 review]
+    AcceptanceTier -->|Tier 1 or Tier 2| AcceptDeep[Acceptance review · Tier 2 review-deep]
     AcceptReview -->|passed| Checks
     AcceptDeep -->|passed| Checks
 ```
+
+Reuse is distinct from slice coverage: a review that covered only a slice,
+or that a later product change invalidated, does not satisfy acceptance.
+When reuse does not apply, missing acceptance coverage is Tier 1 if
+implementation required Tier 0 only, and Tier 2 if it required Tier 1 or
+Tier 2. Tier 2 is the ceiling, not a bypass — a Tier 2 slice review alone
+still requires a Tier 2 acceptance review of the complete deliverable.
 
 Work uses the [shared routing policy](https://github.com/alefranz/AgenticAle/blob/main/skills/work/references/rounds.md#routing-policy).
 It routes mechanical, routine, straightforward work and remediation to
@@ -285,11 +365,15 @@ with no escalation beyond the highest configured tier). An earlier review
 already satisfies acceptance if it covered the complete changeset at the
 required tier and was not invalidated by subsequent edits — for instance, a
 single high-risk slice whose standing-in `review-deep` passed clean with no later
-edits, or an initial explicit `review-deep` request that stayed clean. Purely
-mechanical findings from acceptance review close by their deterministic check;
-judgemental findings return through normal fix routing (converging cheaply first
-if substantial) and close via a scoped confirmation pass at the changeset's
-required acceptance tier. Non-functional prose polish or edge-case hairsplitting
+edits, or an initial explicit `review-deep` request that stayed clean.
+A deterministic check can close an iterative mechanical finding, but it
+does not replace independent confirmation after acceptance remediation:
+after an acceptance pass finds blockers and remediation lands, a scoped
+confirmation pass at the changeset's required acceptance tier still
+confirms each cited finding by ID, targeted regressions, and the
+deterministic acceptance checks. Judgemental findings likewise return
+through normal fix routing (converging cheaply first if substantial) and
+close via that scoped confirmation pass. Non-functional prose polish or edge-case hairsplitting
 in internal design/spike notes when behavior and acceptance checks pass stay
 non-blocking nits.
 An investigation-only request ends after exploration with findings and a

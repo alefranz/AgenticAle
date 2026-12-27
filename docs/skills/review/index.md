@@ -12,6 +12,28 @@ on a recorded comparison instead of a completed worker slice: no worker
 report, accepted-slice history, or implementation history is needed, and the
 reviewer inspects the comparison and verifies its evidence itself.
 
+## At a glance
+
+- **Outcome.** One fresh reviewer independently inspects the branch's net
+  changes and returns findings — verdict, locations, impact, and required
+  actions. Nothing is fixed, committed, pushed, or published.
+- **When to use it.** When you want a second pair of eyes on existing branch
+  changes (committed, uncommitted, or both) before you decide what to do
+  next. It is not the way to implement fixes.
+- **Realistic input.** `/review main check the migration commit for
+  regressions` — or just `/review` for the default local base.
+- **Expected output.** A findings-only report naming the reviewed branch,
+  base, and recorded comparison, with the commands the reviewer ran and any
+  checks it could not run. A clean verdict is only claimed with evidence.
+- **Next step.** Decide whether to address the findings. If you want them
+  fixed, run `/work` **in the same session** — it uses this review's findings
+  and scope directly. A fresh `/work` elsewhere re-derives the task instead.
+
+The detailed comparison and base rules below are the advanced reference;
+the short version is: by default Review covers the merge base to the current
+working-tree result, including relevant untracked files, and an explicit
+scope such as "only my uncommitted changes" narrows it to `HEAD`.
+
 ## Try Review
 
 Invoke the installed skill on a branch whose committed changes you want

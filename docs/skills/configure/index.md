@@ -17,6 +17,28 @@ Examples:
 The slash form is conceptual; use the invocation supported by your client in
 [installation and client setup](../../setup.md).
 
+## At a glance
+
+- **Outcome.** A proposed, exact configuration — per-role model routing and/or
+  the Work worker-round allowance — that you approve before anything is
+  written. Discovery itself changes nothing.
+- **When to use it.** Only when *you* ask to set up or change AgenticAle's
+  model routing or the Work round allowance. Configure is explicit-only: it
+  never starts on its own, never runs inside a `work` or `review` round, and
+  no workflow ever writes preference files. (By contrast, the supporting
+  skills `source-code-lookup` and `pull-request-description` may be loaded
+  contextually by Work when their trigger applies — Configure is not one of
+  them.)
+- **Realistic input.** `/configure Set the Work worker-round allowance to 8`
+  — or just `/configure` to set up routing on this installation.
+- **Expected output.** The exact target path and content (or minimal diff)
+  for your confirmation, followed — only after you confirm the exact path
+  and content, re-read before writing — by the write and a statement of what
+  remains unverified.
+- **Next step.** Verify routing with the host's user-driven check (for
+  example a small `/work --stats` run on OpenCode) rather than assuming a
+  successful write means the routing took effect.
+
 ## What it proposes
 
 The output depends on the host, detected from the actual runtime surface —

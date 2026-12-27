@@ -7,10 +7,13 @@ and three supporting skills
 (`source-code-lookup`, `pull-request-description`, and the user-invoked
 `configure` setup skill). Runtime specifics are kept
 out of the skills, and the workflow never resolves a model at activation:
-Copilot, Codex, and Antigravity dispatch native children, and OpenCode gets a
-generated set of agent profiles carrying the per-role model (with its
-reasoning variant) from install time as a compatibility adapter, plus an
-optional dual-mode coordinator profile when the config assigns one.
+Copilot, Codex, and Antigravity dispatch native children with per-spawn
+model selection, while OpenCode and Qwen Code get generated agent profiles
+carrying the per-role model from install time as compatibility adapters —
+OpenCode's under `agents/agenticale/` with command entries, Qwen Code's as
+flat `agents/agenticale-<role>.md` files with natively exposed skill slash
+commands. Each may also generate an optional coordinator profile when the
+config assigns one, with different binding semantics (see below).
 
 Live runtime behavior is tracked in
 [runtime-compatibility.md](runtime-compatibility.md): most capabilities remain
@@ -25,7 +28,7 @@ Four concerns are separated so each can change independently:
 | --- | --- |
 | Workflow skills | `skills/work/SKILL.md`, `skills/review/SKILL.md` |
 | Task contracts | `skills/work/references/tasks/<role>.md` (five: `explore`, `implement`, `review`, `review-deep`, `consult`) |
-| Flat model config | `adapters/opencode/models.json` (role → `"provider/model[#variant]"`, plus the optional top-level `coordinator` session key; unlisted roles inherit) |
+| Flat model config | `adapters/opencode/models.json` (the packaged build and OpenCode installer default: role → `"provider/model[#variant]"`, plus the optional top-level `coordinator` session key; unlisted roles inherit); `adapters/qwen-code/models.json` is the Qwen Code installer default |
 | Plugin preference fragment | `adapters/plugin/model-configuration.md` (appended to the workflow skills in plugin and standalone outputs) |
 | Runtime bindings | `skills/work/references/runtimes/<host>.md` (six: `copilot`, `copilot-local`, `codex`, `opencode`, `qwen-code`, `antigravity`) |
 | Outcome-evaluation protocol (opt-in) | `skills/work/references/outcome-evaluation.md` (Work only; loaded only when invoked with `--outcome`) |
@@ -41,7 +44,14 @@ assign a `coordinator` session model: the build then generates one visible
 dual-mode `agenticale/coordinator` profile and binds the workflow command
 entries to it, so the workflow runs in the current session on that model from
 the first turn; the `configure` command
-entry always stays a caller-session launcher. Without a configured
+entry always stays a caller-session launcher. On Qwen Code a `coordinator`
+value must be Qwen-direct and generates a flat `agenticale-coordinator`
+agent file whose body the coordinating session adopts as posture, but there
+is no session-primary switch or command binding — the requested model takes
+effect only when the user selects it in the session. A codex-routed value
+is skipped (with a `coordinatorSkipped` record) by the shared build but
+rejected by `qwen-install` before it writes to its target; use a
+Qwen-direct value or omit the key. Without a configured
 coordinator the invoking session coordinates on its own model. The session
 owns its own model and effort, and it dispatches fresh children using the
 task-specific instructions; it never selects a model.
@@ -79,7 +89,8 @@ explicit user request (never a review-only loop over unchanged code), and any
 pending required slice or acceptance review of the last allowed worker still
 runs at zero worker budget. A limit or safeguard stop with remaining work is
 always an incomplete stop carrying a self-contained continuation prompt.
-The six task contracts are capability-neutral: they carry only the role's
+The five task contracts are capability-neutral (the hard dispatch roles
+share the `implement` and `consult` contracts): they carry only the role's
 instructions, with no host-specific protocol. `implement` and `implement-hard` share the same implementation contract, and
 `consult` and `consult-hard` share the consultation contract; the hard roles
 are dispatch roles, not separate contracts. Review remediation uses the
@@ -136,7 +147,9 @@ coordination.
 The flat model config is a flat per-role inventory: a role with no entry
 inherits the session model, and the packaged config is an inventory, not a
 verified account mapping. The optional worker route (`consult-hard`) renders only when listed, and the optional top-level
-`coordinator` key assigns the coordinating session's model on OpenCode.
+`coordinator` key assigns the coordinating session's model on OpenCode
+(and, Qwen-direct only, generates the adopted-posture coordinator file on
+Qwen Code).
 Fresh-agent review can use the same model as the
 worker. Work reports explicit provider quota exhaustion to its caller;
 Autonomous may make one safe bounded phase retry when its state requirements
@@ -146,7 +159,7 @@ The authored source-of-truth layout is what `scripts/validate.mjs` asserts
 exists: the two workflow skills plus their `agents/openai.yaml`, the shared
 `rounds.md`, `pr-delivery.md`, `decomposition.md`, and `outcome-evaluation.md`
 references, the `session-stats.mjs` helper, the six
-runtime bindings, the six task contracts, the `adapters/opencode/` metadata, the
+runtime bindings, the five task contracts, the `adapters/opencode/` metadata, the
 `adapters/qwen-code/` metadata, the plugin preference fragment
 (`adapters/plugin/model-configuration.md`), the three supporting skills
 (including `configure` with its `agents/openai.yaml` and six discovery
@@ -159,18 +172,23 @@ The retired layout (`commands/`, `agents/autonomous/`,
 ## Model configuration
 
 Model selection is a build-time input only: the workflow never resolves a
-model at activation. Two authored files own it:
+model at activation. Three authored files own it:
 
 - `adapters/opencode/models.json` — the flat model config: a JSON object
   mapping a role to `"provider/model"` or `"provider/model[#variant]"`, plus
   the optional top-level `coordinator` key (a session assignment, not a
   worker role). Missing roles inherit the session model; there are no tiers,
-  fallbacks, runtime sections, or profiles. It is the packaged default and is
-  also a usable `--models` path.
+  fallbacks, runtime sections, or profiles. It is the packaged build and
+  OpenCode installer default and is also a usable `--models` path.
+- `adapters/qwen-code/models.json` — the Qwen Code installer default, in the
+  same flat shape. The shared build still renders Qwen Code profiles from
+  the build's `--models` config (the OpenCode default when none is given);
+  only `qwen-install` substitutes this file when neither `--models` nor
+  `--no-model` is given.
 - `adapters/plugin/model-configuration.md` — the preference fragment the
   build appends as the final top-level section of the workflow skills in the
-  plugin and standalone outputs (not the OpenCode output, not the three
-  non-workflow skills). It documents the one optional preference file the
+  plugin and standalone outputs (not the OpenCode or Qwen Code outputs, not
+  the three non-workflow skills). It documents the one optional preference file the
   workflow reads at activation on per-spawn hosts: the seven child worker keys
   (no coordinator key — the host owns the session model), the combined
   `provider/model[#variant]` value form alongside the legacy comma-effort
@@ -196,10 +214,17 @@ The build and every installer accept the same model options:
 - `--models PATH|PRESET` — the flat config from a JSON file or a bundled
   preset (`example`, `local`, `openai`, `gpt`, `zen`, the example files in
   `examples/`); a missing role inherits the session model.
-- `--no-model` — every role inherits the session model.
+- `--no-model` — every generated OpenCode and Qwen Code profile inherits
+  the session model. On preference-file outputs (the plugin and standalone
+  builds), it does not disable or override the preference file: assignments
+  in the active preference file still control dispatch where the host can
+  honor per-spawn model selection, and only unassigned roles inherit the
+  session model.
 
-These are explicit build-time operations, not remembered invocation
-preferences.
+The standalone installer requires one of the two options (it has no
+packaged-default fallback); other installers use their packaged default
+when neither is given. These are explicit build-time operations, not
+remembered invocation preferences.
 
 ### The preference file (per-spawn hosts)
 
@@ -211,7 +236,9 @@ normal (no customization). The format is a list of direct role assignments,
 one per line (`- <role>: <provider/model[#variant]>`, or the legacy
 `- <role>: <model>` / `- <role>: <model>, <effort>` forms);
 nothing else is interpreted. A leading `--profile NAME` selects
-`preferences.NAME.md` at the same locations instead; a missing selected file
+`preferences.NAME.md` at the same locations instead — on preference-file
+hosts only: OpenCode does not support `--profile` and Qwen Code has no
+preference-file role selection at all. A missing selected file
 is a concise, actionable error listing the files that exist, never a silent
 fallback. The selected file is read once at activation and stays fixed for
 the activation. The same file may carry the top-level `## Work` section (the
@@ -224,9 +251,11 @@ and content.
 
 ## Generated OpenCode binding
 
-OpenCode V2 is the one runtime whose documented subagent interface selects a
-preconfigured profile with no documented per-call model override, so the flat
-model config is materialized as generated profiles under `agents/agenticale/`:
+OpenCode V2's documented subagent interface selects a preconfigured profile
+with no documented per-call model override — Qwen Code is likewise
+profile-based (see [Generated Qwen Code binding](#generated-qwen-code-binding)) —
+so the flat model config is materialized as generated profiles under
+`agents/agenticale/`:
 the **six base worker profiles** always render — `explore`, `implement`,
 `implement-hard`, `review`, `review-deep`, and `consult` — while `consult-hard`
 renders only when the config lists it.
@@ -293,6 +322,27 @@ so an omitted route has no entry even when a modified file was preserved
 and left behind. A missing, unreadable, or ambiguous manifest leaves intent
 unestablished and is reported as a conservative limitation without blocking
 unrelated base roles.
+
+## Generated Qwen Code binding
+
+Qwen Code likewise has no per-call model parameter by default, so the flat
+model config is materialized at install time from the authored adapter at
+`adapters/qwen-code/` (`adapter.json`, `coordinator.md`, and the install
+default `models.json`). The build renders flat `agents/agenticale-<role>.md`
+files at the agents root (the host scans only the top level of
+`.qwen/agents/` or `~/.qwen/agents/`): the six base worker profiles always,
+`consult-hard` only when listed, and `agenticale-coordinator` only for a
+Qwen-direct `coordinator` value. A direct value renders one bare `model:`
+line (resolved against the host's `settings.json` provider registry); an
+`openai/` value renders a pinned Codex executor block instead. Qwen Code
+exposes the skills' `slash` fields natively as `/work`, `/review`, and
+`/configure`, so no command entries are rendered. Configured-route intent
+and coordinator adoption are established read-only, once at activation,
+from the installer's `.agenticale-install.json` at the effective install
+root; sessions read `agents/` at startup, so a reinstall needs a fresh
+session. Preference-file role lines and `--profile` do not apply here; the
+`## Work` allowance section does. `scripts/install.mjs qwen-install` is the
+installer entry point.
 
 ## Distribution
 
