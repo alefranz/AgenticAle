@@ -22,7 +22,7 @@ const srcExclude = sourceFiles.filter((path) => !publishedPages.has(path))
 
 export default withMermaid(defineConfig({
   title: 'AgenticAle',
-  description: 'Portable coding workflows with independent review.',
+  description: 'Bounded coding workflows with independent scrutiny and visible evidence.',
   lang: 'en-US',
   base: '/AgenticAle/',
   cleanUrls: false,
@@ -32,6 +32,7 @@ export default withMermaid(defineConfig({
     nav: [
       { text: 'Start here', link: '/getting-started' },
       { text: 'Skills', link: '/skills/work/' },
+      { text: 'Autonomous (OpenCode)', link: '/skills/autonomous/' },
       { text: 'Guides', link: '/guides/model-routing' },
       { text: 'Reference', link: '/architecture' },
       { text: 'Presentation', link: '/presentation/', target: '_self' },
@@ -57,7 +58,7 @@ export default withMermaid(defineConfig({
       {
         text: 'Guides',
         items: [
-          { text: 'Autonomous app (OpenCode)', link: '/skills/autonomous/' },
+          { text: 'Autonomous — OpenCode primary agent', link: '/skills/autonomous/' },
           { text: 'Model configuration', link: '/guides/model-routing' },
           { text: 'Troubleshooting', link: '/guides/troubleshooting' },
         ],

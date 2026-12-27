@@ -32,6 +32,33 @@ canonical GitHub URL. Keep a direct published page path working; the build
 check validates output pages, internal links, fragments, assets, and the
 `/AgenticAle/` base.
 
+## Homepage artwork
+
+The README and `docs/index.md` leads use the same compact Mermaid flow
+(coordinator → fresh-context implementation → independent review →
+targeted fix or evidence report), with equivalent prose beside it, so the
+flow reads without an image. This is a fallback, not a placeholder: there is
+no public image reference until a real asset exists.
+
+Artwork provenance: on 27 December 2026 an image was requested with the
+exact prompt below (16:9, temporary output). The generation tool returned
+`Invalid credential` and produced no file, so no `docs/assets/reviewed-work.webp`
+was committed. If the coordinator regenerates it, save the result as
+`docs/assets/reviewed-work.webp`, inspect readability and directional flow
+at GitHub README width, and optimize to WebP, preferably under 300 KB. Then
+reference it with a relative Markdown path from each surface — `docs/assets/reviewed-work.webp`
+from `README.md`, `./assets/reviewed-work.webp` from `docs/index.md` — with
+meaningful alt text and nearby prose conveying the same flow. Intended
+licensing: original generated artwork for this repository, released under
+the repository's MIT License (`LICENSE`); record the generating tool and
+date alongside the asset when it lands.
+
+Ready-to-paste generation prompt:
+
+```text
+Create an original, clean 16:9 editorial vector-style infographic for an open-source developer tool. On the left one task card enters a coordinator hub; in the middle distinct implementation and independent inspection stations exchange a focused correction; on the right a finished change and evidence checklist emerge. Clear directional flow, restrained teal and amber accents, generous whitespace, light neutral background, crisp geometric forms. No text, logos, brand characters, or tiny details. Readable at GitHub README width.
+```
+
 ## Static presentation pages
 
 The repository-root `presentation/` directory is the canonical source for the
