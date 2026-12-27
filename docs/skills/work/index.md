@@ -255,13 +255,21 @@ flowchart TD
     Review -->|gate passed| SliceAccepted
     SliceAccepted --> MoreSlices{More slices useful?}
     MoreSlices -->|Yes| Implement
-    MoreSlices -->|No| AcceptanceGate{Stepped-up acceptance satisfied?}
-    AcceptanceGate -->|Tier 0 only| AcceptReview[Acceptance review · Tier 1 review]
-    AcceptanceGate -->|Tier 1 used| AcceptDeep[Acceptance review · Tier 2 review-deep]
-    AcceptanceGate -->|Already covered at Tier 2| Checks[Acceptance checks and report]
+    MoreSlices -->|No| AcceptanceReuse{Passing independent review<br/>at required acceptance tier<br/>covers complete, unchanged<br/>deliverable?}
+    AcceptanceReuse -->|Yes| Checks[Acceptance checks and report]
+    AcceptanceReuse -->|No| AcceptanceTier{Highest tier required<br/>during implementation?}
+    AcceptanceTier -->|Tier 0 only| AcceptReview[Acceptance review · Tier 1 review]
+    AcceptanceTier -->|Tier 1 or Tier 2| AcceptDeep[Acceptance review · Tier 2 review-deep]
     AcceptReview -->|passed| Checks
     AcceptDeep -->|passed| Checks
 ```
+
+Reuse is distinct from slice coverage: a review that covered only a slice,
+or that a later product change invalidated, does not satisfy acceptance.
+When reuse does not apply, missing acceptance coverage is Tier 1 if
+implementation required Tier 0 only, and Tier 2 if it required Tier 1 or
+Tier 2. Tier 2 is the ceiling, not a bypass — a Tier 2 slice review alone
+still requires a Tier 2 acceptance review of the complete deliverable.
 
 Work uses the [shared routing policy](https://github.com/alefranz/AgenticAle/blob/main/skills/work/references/rounds.md#routing-policy).
 It routes mechanical, routine, straightforward work and remediation to
