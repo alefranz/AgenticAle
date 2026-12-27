@@ -126,13 +126,16 @@ Remove the plugin with:
 copilot plugin uninstall agenticale
 ```
 
-### Codex plugin (CLI, VS Code extension, and ChatGPT desktop app)
+<a id="codex-plugin-cli-vs-code-extension-and-chatgpt-desktop-app"></a>
+
+### Codex plugin (CLI and ChatGPT desktop app)
 
 The published `plugins/agenticale` package contains all five skills, including
 `agents/openai.yaml` metadata for the `work`, `review`, and
 `configure` skills. This plugin path below is for the Codex CLI and the
-ChatGPT desktop app; the VS Code extension does not support plugins, so
-install for the extension with the standalone skills in the next section.
+ChatGPT desktop app only; the VS Code extension does not support plugins, so
+do not use the `codex plugin` commands for it — install for the extension
+with the standalone skills in the next section instead.
 The repository also contains a Codex marketplace at
 `.agents/plugins/marketplace.json`. Install it with the Codex CLI:
 
@@ -146,9 +149,11 @@ For a local checkout during development, use
 GitHub source. Then install with
 the same `codex plugin add` command. You can also open Plugins in the ChatGPT
 desktop app, select the AgenticAle marketplace, and install the plugin there.
-Start a new chat or session afterward. In CLI and VS Code, use `/skills` or
+Start a new chat or session afterward. In the CLI, use `/skills` or
 mention `$work` or `$review`; in the desktop app, open Skills
-or mention the skill in your prompt.
+or mention the skill in your prompt. For the VS Code extension, use the
+standalone skills in the next section — the plugin install above does not
+install anything for the extension.
 
 Refresh a Git-backed marketplace with
 `codex plugin marketplace upgrade agenticale`. Inspect installs with
@@ -413,20 +418,24 @@ contract.
 ### Google Antigravity (App and CLI)
 
 Antigravity uses the `agy` command-line tool and installs plugins from a local
-repository clone. Clone or pull this repository, then install it directly with
-`agy`:
+clone of this repository. The plugin package is the `plugins/agenticale`
+directory — its manifest is `plugins/agenticale/plugin.json` (there is no
+plugin manifest at the repository root). Clone or pull this repository, then
+install that plugin directory from inside the clone:
 
 ```sh
-agy plugin install .
+agy plugin install ./plugins/agenticale
 ```
 
-From another directory, pass the path to the repository root:
+From another directory, pass the absolute path to the plugin directory, not
+the repository root:
 
 ```sh
-agy plugin install /path/to/AgenticAle
+agy plugin install /path/to/AgenticAle/plugins/agenticale
 ```
 
-The command discovers the plugin definition in the repository and installs the
+The command discovers the plugin definition in `plugins/agenticale/plugin.json`
+and installs the
 package into the user plugin root (`~/.gemini/config/plugins/agenticale`, or
 `%USERPROFILE%\.gemini\config\plugins\agenticale` on Windows), where both the
 Antigravity desktop IDE and the `agy` CLI discover it.
@@ -454,11 +463,11 @@ binding documents no slash invocation, so do not assume `/work` or
 `/review` there — use the client's skill selection.
 
 To update after pulling new changes in your local clone, rerun the install
-command:
+command for the plugin directory from the repository root:
 
 ```sh
 git pull
-agy plugin install .
+agy plugin install ./plugins/agenticale
 ```
 
 To remove the plugin:
@@ -471,7 +480,8 @@ agy plugin uninstall agenticale
 
 Inside an interactive Antigravity chat or CLI session, run the `/plugin`
 command, select **Discover** > **Install from local directory**, and choose the
-repository root or `plugins/agenticale`.
+`plugins/agenticale` directory inside the checkout — not the repository root,
+which has no plugin manifest.
 
 See the [Antigravity installation reference](https://antigravity.google/docs/cli/install/)
 and [model configuration guide](guides/model-routing.md).
@@ -554,9 +564,10 @@ node scripts/install.mjs --replace --no-model
 # config applies; pass one only to change the model routing)
 node scripts/install.mjs qwen-install --replace
 
-# Antigravity (re-run install from the updated local checkout)
+# Antigravity (re-run install for the plugin directory from the updated
+# local checkout's repository root)
 git pull
-agy plugin install .
+agy plugin install ./plugins/agenticale
 ```
 
 Uninstall removes only the files owned by the package and deletes its state

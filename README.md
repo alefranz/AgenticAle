@@ -51,9 +51,11 @@ Install for your client from the [setup guide](docs/setup.md) — the
 shortcuts below are starting points, not the whole setup:
 
 - **GitHub Copilot (CLI):** `copilot plugin marketplace add alefranz/AgenticAle`, then `copilot plugin install agenticale@agenticale`. App and VS Code: [setup guide](docs/setup.md#github-copilot-app-cli-and-vs-code).
-- **Codex (CLI, VS Code, ChatGPT desktop app):** `codex plugin marketplace add alefranz/AgenticAle`, then `codex plugin add agenticale@agenticale`. [Codex installation](docs/setup.md#codex-plugin-cli-vs-code-extension-and-chatgpt-desktop-app).
+- **Codex (CLI and ChatGPT desktop app):** `codex plugin marketplace add alefranz/AgenticAle`, then `codex plugin add agenticale@agenticale`. [Codex plugin installation](docs/setup.md#codex-plugin-cli-vs-code-extension-and-chatgpt-desktop-app).
+- **Codex in VS Code:** the extension does not support plugins, so install the standalone skills instead — from a clone of this repository, `node scripts/install-standalone.mjs --no-model --scope user`. [Standalone Codex skills](docs/setup.md#alternative-standalone-codex-skills).
 - **OpenCode V2:** `curl -fsSL https://raw.githubusercontent.com/alefranz/AgenticAle/main/scripts/install.sh | sh` (Windows PowerShell: download `install.ps1` first). [OpenCode installation](docs/setup.md#opencode-v2-generated-profiles). The default install includes the Autonomous primary agent.
-- **Google Antigravity:** from a clone of this repository, `agy plugin install .`. [Antigravity installation](docs/setup.md#google-antigravity-app-and-cli).
+- **Qwen Code:** from a clone of this repository, `node scripts/install.mjs qwen-install --no-model`. [Qwen Code installation](docs/setup.md#qwen-code-flat-agent-profiles).
+- **Google Antigravity:** from a clone of this repository, `agy plugin install ./plugins/agenticale`. [Antigravity installation](docs/setup.md#google-antigravity-app-and-cli).
 
 Then start a new session and invoke a workflow explicitly, using the
 invocation your client supports (the examples below use conceptual slash
