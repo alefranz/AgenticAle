@@ -3,15 +3,22 @@
 Choose your client below to install AgenticAle. This page is the canonical
 installation guide; the [getting started page](getting-started.md) is the short
 reader entry point. Live runtime behavior is tracked separately in
-[runtime compatibility](runtime-compatibility.md), and is **not tested** until
-live evidence is recorded.
+[runtime compatibility](runtime-compatibility.md): most capabilities remain
+**not tested**, with only narrow recorded OpenCode passes.
 
-The package exposes two public workflows, all explicit-only skills:
+The package exposes two public workflows, both explicit-only. The bare
+`/work` and `/review` spellings below are the OpenCode and Qwen Code forms;
+Copilot uses the `/agenticale:` namespaced forms, Codex uses `$work` and
+`$review`, VS Code shows a suggested autocomplete entry, and Antigravity
+documents no slash invocation — see the client sections below:
 
 - `/work [task]` (optionally `/work --pr <task>`) for a reviewed everyday task;
-- `/review [base or criteria]` (optionally `/review --deep` and
-  `/review --profile NAME`) for an independent review of the current branch's
-  net changes up to the working-tree result.
+- `/review [base or criteria]` (optionally `/review --deep`) for an
+  independent review of the current branch's net changes up to the
+  working-tree result. A leading `--profile NAME` selects a named
+  preference file (`preferences.NAME.md`) only on the preference-file
+  hosts — Copilot, Codex, and Antigravity plugin or standalone installs.
+  It is unsupported on OpenCode and is not part of the Qwen Code binding.
 
 For long-running projects, select [Autonomous](skills/autonomous/index.md)
 as the `agenticale/autonomous` primary agent in OpenCode. The default install
@@ -19,16 +26,40 @@ supports native delegation. Allow two levels of subagents for task specialists.
 
 The other three skills are supporting: `source-code-lookup` and
 `pull-request-description` are loaded by the workflows when their tasks
-arise, and `configure` is the user-invoked setup skill for model routing and
-the Work worker-round allowance (`/configure` on OpenCode). The session
-you invoke a skill in is the coordinator. On OpenCode you may optionally
-configure a coordinator model at install time. The `/work` and `/review`
-command entries then run in the current session on the generated
-`agenticale/coordinator` profile from the first turn; without it they stay
-caller-session launchers. The `/configure` command entry always stays a
-caller-session launcher. There is no `commands/` entry in the authored core.
+arise, and `configure` is the user-invoked, explicit-only setup skill for
+model routing and the Work worker-round allowance (`/configure` on OpenCode
+and Qwen Code; explicit skill selection on the other clients). The session
+you invoke a skill in is the coordinator. Coordinator *binding* is
+OpenCode-specific: you may optionally configure a coordinator model at
+install time, and then the `/work` and `/review` command entries run in the
+current session on the generated `agenticale/coordinator` profile from the
+first turn; without it they stay caller-session launchers. The `/configure`
+command entry always stays a caller-session launcher. There is no
+`commands/` entry in the authored core. Qwen Code is different: a
+Qwen-direct `coordinator` value generates a flat
+`agenticale-coordinator` agent file whose body the coordinating session
+adopts as posture, but there is no session-primary switch and no command
+binding — the requested model only takes effect when you select it in the
+session (for example with `/model <id>`). On the remaining hosts the
+invoking session coordinates on its own model.
 
 ## Install: choose your client
+
+Before installing, make sure the client for your section is installed and
+authenticated as that client requires. Checkout-based installers below are
+Node scripts run from a clone of this repository (the repository declares
+Node.js 24 or later); the OpenCode download wrappers require Node.js 20 or
+later plus `curl` and `tar`. Installing is not invoking: after installing,
+start a fresh session in the client and then invoke a workflow explicitly —
+an ordinary prompt does not start one. An installer default (such as the
+packaged `adapters/opencode/models.json` or the Qwen Code install default)
+is an inventory of provider/model names, not a guarantee that your account
+or provider registry exposes them; check availability in the client or use
+the `configure` skill. On OpenCode and Qwen Code, use `--no-model` (or omit
+a role in a `--models` config) to inherit the session model instead; on
+preference-file hosts (Copilot, Codex, and Antigravity), leave a role
+unassigned — no line for it in the active preference file — for the same
+session-model inheritance.
 
 ### GitHub Copilot (App, CLI, and VS Code)
 
@@ -99,8 +130,10 @@ copilot plugin uninstall agenticale
 
 The published `plugins/agenticale` package contains all five skills, including
 `agents/openai.yaml` metadata for the `work`, `review`, and
-`configure` skills. The
-repository also contains a Codex marketplace at
+`configure` skills. This plugin path below is for the Codex CLI and the
+ChatGPT desktop app; the VS Code extension does not support plugins, so
+install for the extension with the standalone skills in the next section.
+The repository also contains a Codex marketplace at
 `.agents/plugins/marketplace.json`. Install it with the Codex CLI:
 
 ```sh
@@ -130,8 +163,14 @@ Codex CLI, the official VS Code extension, and Codex mode in the ChatGPT
 desktop app can discover these standalone skills. The installer requires no
 native agent or plugin.
 
-A model selection is required (`--models PATH|PRESET`, or `--no-model` for
-session-model inheritance); the examples below show each. The default
+A build-time model selection is required (`--models PATH|PRESET` or
+`--no-model`); the installer passes it to the build, but neither option
+embeds model assignments in the standalone skills themselves. `--no-model`
+therefore does not guarantee session-model inheritance here: on
+preference-file hosts, assignments in the active preference file still
+control dispatch where the host can honor per-spawn model selection, and
+only a role with no active assignment inherits the session model. The
+examples below show each. The default
 destination is project scope, `<cwd>/.agents/skills`. Because of the overlap
 guard, running it from a checkout of this repository installs into the
 repository itself and is rejected, so from a checkout use user scope:
@@ -299,13 +338,32 @@ two installs were meant to be a single one.
 
 ### Qwen Code (flat agent profiles)
 
-Installs the *generated* Qwen Code binding: the five skills, plus the flat
+Installs the *generated* Qwen Code binding, rendered from the authored
+adapter at `adapters/qwen-code/` (`adapter.json`, `models.json`,
+`coordinator.md`, and its README): the five skills, plus the flat
 `agents/agenticale-<role>.md` worker profiles — the six base roles, the
 optional `consult-hard` role, and a flat
 `agents/agenticale-coordinator.md` agent file when your model config assigns
 a Qwen-direct `coordinator` value. Qwen Code exposes the installed skills as
 the slash commands `/work`, `/review`, and `/configure`
-directly, so no separate command entries are installed.
+directly, so no separate command entries are installed. Unlike OpenCode,
+there is no session-primary switch or command binding: the coordinator
+file's body is adopted as posture by the coordinating session, and its
+model only takes effect when you select it in the session.
+
+Prerequisites: Qwen Code installed, and a clone or checkout of this
+repository with Node.js available — the installer builds the generated
+bundle from the authored sources and then copies it into the Qwen Code
+configuration directory; it does not link to the checkout. Register any
+direct-provider models in your Qwen Code `settings.json` before installing
+with a packaged or custom default that names them (see the model forms
+below). The packaged default (used when neither `--models` nor
+`--no-model` is given) names `openai/` routes (`review-deep` and
+`consult-hard`), so those routes' prerequisites apply without a custom
+`--models` config: the `codex` executable on `PATH`, authenticated by
+Codex's own means, a non-safe, non-container session mode, and folder
+trust in both Codex's and Qwen Code's configuration (see the model forms
+below).
 
 From a clone or your current checkout, run the installer from the repository
 root:
@@ -336,14 +394,19 @@ Model values render in one of two forms by the value's provider:
   unresolvable model id silently falls back to the session model.
 - **`openai/` values** — the profile carries a Codex executor block that pins
   the model (and the `#effort` level) through `codex -c` overrides.
-  Prerequisites: the `codex` executable on `PATH`, the working folder
+  Prerequisites: the `codex` executable on `PATH`, authenticated by Codex's
+  own means, a non-safe, non-container session mode, the working folder
   trusted in Codex's configuration, and the workspace trusted by Qwen Code
-  itself.
+  itself. If the session mode or folder trust is unmet, the route is
+  reported unavailable without substituting another route.
 
-A `coordinator` value must be Qwen-direct: a codex-routed coordinator value
-is skipped, so the install carries no coordinator file and the coordinating
-session runs on its own model. After installing, start a fresh Qwen Code
-session and paste the verification prompt the installer prints. See the
+A `coordinator` value must be Qwen-direct: `qwen-install` rejects a
+codex-routed (`openai/…`) coordinator value before writing anything to the
+target, so use a Qwen-direct value or omit the `coordinator` key. (The
+shared `scripts/build.mjs` is different: it skips a codex-routed
+coordinator, records `coordinatorSkipped` in the build state, and renders
+no coordinator file, rather than failing.) After installing, start a fresh
+Qwen Code session and paste the verification prompt the installer prints. See the
 [model configuration guide](guides/model-routing.md) for the flat-config
 contract.
 
@@ -380,8 +443,15 @@ Expected output:
 Installed plugins:
 - agenticale (enabled, <version>)
     Source:     antigravity
-    Components: 6 skills
 ```
+
+This guide does not assert a component count from `agy plugin list` output:
+the authored package ships five skills (`work`, `review`, `configure`,
+`pull-request-description`, and `source-code-lookup`). After installing or
+updating, restart any running CLI or IDE session, then select the `work`
+or `review` skill explicitly in the App or CLI. The authored Antigravity
+binding documents no slash invocation, so do not assume `/work` or
+`/review` there — use the client's skill selection.
 
 To update after pulling new changes in your local clone, rerun the install
 command:
@@ -402,9 +472,6 @@ agy plugin uninstall agenticale
 Inside an interactive Antigravity chat or CLI session, run the `/plugin`
 command, select **Discover** > **Install from local directory**, and choose the
 repository root or `plugins/agenticale`.
-
-Restart any running CLI or IDE session after installing or updating so the
-skills are loaded into active context.
 
 See the [Antigravity installation reference](https://antigravity.google/docs/cli/install/)
 and [model configuration guide](guides/model-routing.md).

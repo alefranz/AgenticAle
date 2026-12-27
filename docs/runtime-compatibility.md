@@ -51,10 +51,11 @@ embeds a harness.
 | 2 | Copilot Agent Host / standalone Copilot app | Copilot SDK-aligned runtime; same binding, verify bundled runtime/version |
 | 3 | VS Code Local harness | `runSubagent` with an explicit model argument; separate restrictions and controls |
 | 4 | Codex CLI | Direct skill invocation plus per-spawn model/reasoning dispatch |
-| 5 | Official Codex VS Code extension | Shared plugin through the Codex marketplace, or standalone skill folders |
+| 5 | Official Codex VS Code extension | Standalone skill folders only, under `.agents/skills` (no Codex marketplace plugin — the extension does not support plugins) |
 | 6 | Codex in the ChatGPT desktop app | Shared plugin through the Codex marketplace, or standalone skill folders |
 | 7 | OpenCode V2 | Generated model-carrying agent profiles, command entries, and direct skill invocation |
 | 8 | Google Antigravity (App and CLI) | Shared plugin installed from a local clone; direct skill invocation; `antigravity` runtime binding |
+| 9 | Qwen Code | Generated flat `agenticale-<role>` profiles from `adapters/qwen-code/`; native skill slash commands; `qwen-code` runtime binding |
 
 ## Capabilities to record per runtime
 
@@ -93,13 +94,12 @@ inferred onto another client.
 ## Model configuration status
 
 Model configuration uses the flat per-role config installed at build time
-(OpenCode profiles) and the one optional Markdown preference file described in
-[setup.md](setup.md#customizing-model-routing). The automated model-config,
-build, installer, validation, and publication checks pass. One narrow live
-OpenCode routing pass and one narrow model-listing shape pass are recorded
-below; the routing pass used a temporary install and a temporary
-flat config, and changed no personal profile. Every other row remains
-**not tested** for live dispatch.
+(OpenCode and Qwen Code generated profiles) and the one optional Markdown
+preference file described in [setup.md](setup.md#customizing-model-routing).
+One narrow live OpenCode routing pass and one narrow model-listing shape
+pass are recorded below; the routing pass used a temporary install and a
+temporary flat config, and changed no personal profile. Every other row
+remains **not tested** for live dispatch.
 
 | Surface | Customization capability | Status |
 | --- | --- | --- |
@@ -110,8 +110,10 @@ flat config, and changed no personal profile. Every other row remains
 | OpenCode V2 | Model changes via installer rerun with a different `--models` config | **not tested** (live profile mutation disallowed; temp-dir installer tests cover ownership/collision/rollback) |
 | OpenCode V2 | Live model listing for `configure` proposals (models tool; `opencode models` CLI) | **limited** — listing shapes recorded 2026-11-16 (read-only); no live configure flow, installer rerun, or dispatch verified |
 | Google Antigravity (App and CLI) | Preference-file interpretation and direct child dispatch of role assignments | **not tested** (live); deterministic model-config validation is covered by `scripts/test-models.mjs` |
+| Qwen Code | Generated flat-profile rendering from the flat config (direct `model:` form and `openai/` executor form), including the Qwen installer default | **not tested** live; Qwen flat-profile rendering is covered deterministically by the fixtures in `scripts/test-build.mjs` and `scripts/test-installer.mjs` (local fixtures, not live runs) |
+| Qwen Code | Coordinator adoption from `agenticale-coordinator` and `openai/` coordinator rejection by `qwen-install` (the shared build skips such a value instead) | **not tested** live; the rejection and skip are covered deterministically by `scripts/test-installer.mjs` and `scripts/test-build.mjs` |
 | All surfaces | Install/update/uninstall preservation of user-owned preference files | **not tested** live; deterministic evidence in `scripts/test-installer.mjs` |
-| All surfaces | `--profile NAME` selection of `preferences.NAME.md`, including the missing-file error | **not tested** live; the workflow interprets the file itself, with no deterministic coverage |
+| Preference-file hosts only (Copilot, Codex, Antigravity plugin or standalone installs) | `--profile NAME` selection of `preferences.NAME.md`, including the missing-file error | **not tested** live; the workflow interprets the file itself, with no deterministic coverage. OpenCode does not support `--profile`; Qwen Code has no preference-file role selection. |
 | OpenCode V2 | [Autonomous](skills/autonomous/index.md) | Build and installer checks cover native delegation profiles. Live nested execution remains unverified. |
 
 Live interpretation and dispatch
