@@ -47,7 +47,7 @@ const starterPackagedLink = "[preferences.example.md](references/preferences.exa
 export const pluginManifest = {
   $schema: "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   name: "agenticale",
-  version: "0.43.0",
+  version: "0.44.0",
   description: "Reviewed coding tasks with focused specialist agents and optional PR delivery.",
   author: { name: "Ale Franz" },
   homepage: "https://github.com/alefranz/AgenticAle",
@@ -132,13 +132,13 @@ export function parseArguments(argv) {
 
 // The effective flat model config for this build: --models reads a caller
 // config (a preset name or a path) directly; --no-model makes every role
-// inherit and generates no coordinator; with neither, the packaged flat
+// inherit and generates no primary profiles; with neither, the packaged flat
 // default is used.
 async function loadModelOptions(options) {
-  if (options.noModel) return { config: {}, coordinator: null, modelsSource: "none (--no-model)" };
+  if (options.noModel) return { config: {}, coordinator: null, autonomous: null, modelsSource: "none (--no-model)" };
   const value = options.models ?? DEFAULT_MODEL_CONFIG;
-  const { config, coordinator } = await loadModelConfig(value);
-  return { config, coordinator, modelsSource: options.models ? `--models ${options.models}` : DEFAULT_MODEL_CONFIG };
+  const { config, coordinator, autonomous } = await loadModelConfig(value);
+  return { config, coordinator, autonomous, modelsSource: options.models ? `--models ${options.models}` : DEFAULT_MODEL_CONFIG };
 }
 
 // Each OpenCode worker profile is one role, so the profile name IS the role.
@@ -501,7 +501,7 @@ async function assertBuildOutputOwned(output) {
 
 export async function buildBundles(options) {
   await assertSafeOutput(options.output);
-  const { config, coordinator, modelsSource } = await loadModelOptions(options);
+  const { config, coordinator, autonomous, modelsSource } = await loadModelOptions(options);
 
   const adapter = JSON.parse(
     await readFile(join(repositoryRoot, "adapters", "opencode", "adapter.json"), "utf8"),
@@ -643,6 +643,7 @@ export async function buildBundles(options) {
     outputs: OUTPUT_ROOTS,
     profiles: profileRecords,
     coordinator: coordinatorProfile ? { name: coordinatorProfile.meta.name, model: formatModelValue(coordinatorProfile.assignment) } : null,
+    autonomous: autonomous ? { name: "autonomous", model: formatModelValue(autonomous) } : null,
     qwenCode: {
       profiles: qwenProfileRecords,
       coordinator: qwenCoordinatorProfile ? { name: qwenCoordinatorProfile.meta.name, model: formatModelValue(qwenCoordinatorProfile.assignment) } : null,
@@ -665,11 +666,13 @@ export async function buildBundles(options) {
   }
   if (coordinatorProfile) {
     await writeText(join(openCodeRoot, coordinatorProfile.meta.outputPath), coordinatorProfile.text);
+  }
+  if (autonomous) {
     const body = await readFile(join(repositoryRoot, "adapters/opencode/autonomous.md"), "utf8");
     const profile = renderOpenCodeProfile({
       mode: "primary", description: "Plan, start and supervise autonomous OpenCode projects.",
       permissions: [{ action: "edit", resource: "*", effect: "deny" }],
-    }, coordinatorProfile.assignment, body);
+    }, autonomous, body);
     await writeText(join(openCodeRoot, "agents/agenticale/autonomous.md"), profile);
   }
   await populateCommandEntries(openCodeRoot, adapter, coordinator);

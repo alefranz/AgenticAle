@@ -69,6 +69,7 @@ const ALL_ROLES = ["consult", "consult-hard", "explore", "implement", "implement
 // workers, each with its exact provider/model#variant value.
 const EXAMPLE_ASSIGNMENTS = {
   coordinator: "alibaba-token-plan/qwen4-max#high",
+  autonomous: "local-llama/qwen3.8-27b#medium",
   explore: "local-llama/qwen3.8-27b#low",
   implement: "local-llama/qwen3.8-27b#medium",
   "implement-hard": "alibaba-token-plan/qwen3.8-flash#medium",
@@ -169,6 +170,9 @@ try {
   }
   const packagedCoordinator = await readText(join(fixture.openCodeRoot, "agents", "agenticale", "coordinator.md"));
   check(packagedCoordinator.includes(`model: ${defaultModels.coordinator}`) && packagedCoordinator.includes("mode: all"), "default coordinator profile renders the packaged model line in primary mode");
+  const packagedAutonomous = await readText(join(fixture.openCodeRoot, "agents", "agenticale", "autonomous.md"));
+  check(packagedAutonomous.includes(`model: ${defaultModels.autonomous}`), "default autonomous profile renders its independent packaged model line");
+  check(!packagedAutonomous.includes(`model: ${defaultModels.coordinator}`), "default autonomous profile does not reuse the coordinator model");
 
   // Each profile keeps its adapter metadata (subagent mode + exact deny set).
   const readOnly = ["explore", "consult", "consult-hard"];
@@ -251,6 +255,7 @@ try {
   check(JSON.stringify(state.profiles.map((p) => p.name).sort()) === JSON.stringify([...ALL_ROLES].sort()), "build state records the seven worker profiles");
   check(state.profiles.every((p) => p.mode === "explicit" && typeof p.model === "string" && p.model === defaultModels[p.name] && p.reasoningEffort === undefined), "build state profiles all carry one exact configured model value for the packaged defaults");
   check(state.coordinator !== null && state.coordinator.name === "coordinator" && state.coordinator.model === defaultModels.coordinator, "default build state records the packaged coordinator assignment");
+  check(state.autonomous !== null && state.autonomous.name === "autonomous" && state.autonomous.model === defaultModels.autonomous, "default build state records the independent autonomous assignment");
   check(state.outputs.includes("qwen-code"), "build state outputs include the qwen-code root");
   const qwenStateModes = Object.fromEntries(state.qwenCode.profiles.map((p) => [p.name, p.mode]));
   check(JSON.stringify(state.qwenCode.profiles.map((p) => p.name).sort()) === JSON.stringify([...ALL_ROLES].sort()), "build state qwenCode profiles record the seven worker roles");
@@ -337,6 +342,8 @@ try {
     }
     const exampleCoordinator = await readText(join(exampleFixture.openCodeRoot, "agents", "agenticale", "coordinator.md"));
     check(exampleCoordinator.includes("mode: all") && exampleCoordinator.includes(`model: ${EXAMPLE_ASSIGNMENTS.coordinator}`), "example preset: the coordinator is a primary agent with its exact model");
+    const exampleAutonomous = await readText(join(exampleFixture.openCodeRoot, "agents", "agenticale", "autonomous.md"));
+    check(exampleAutonomous.includes(`model: ${EXAMPLE_ASSIGNMENTS.autonomous}`), "example preset: autonomous renders its independent exact model");
     check(!/- action: subagent/.test(exampleCoordinator), "example preset: the coordinator can dispatch children (no subagent denial)");
     for (const name of ["work", "review"]) {
       const text = await readText(join(exampleFixture.openCodeRoot, "commands", `${name}.md`));

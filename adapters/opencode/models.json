@@ -1,5 +1,6 @@
 {
   "coordinator": "openai/gpt-6.3-astra#medium",
+  "autonomous": "local-llama/muse-glimmer-1.5#medium",
   "explore": "local-llama/muse-glimmer-1.5#medium",
   "implement": "local-llama/muse-glimmer-1.5#high",
   "implement-hard": "openai/gpt-6.2-sol#high",

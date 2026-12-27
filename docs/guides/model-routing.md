@@ -30,12 +30,14 @@ How a role gets its model depends on the host:
 ## OpenCode installer defaults
 
 With no model flags, the OpenCode installer reads `adapters/opencode/models.json`.
-The [Autonomous app](../skills/autonomous/index.md) uses the coordinator for
-planning, task coordination and milestone assessment.
+The [Autonomous agent](../skills/autonomous/index.md) keeps your conversation
+on local Glimmer. It delegates planning, each task and milestone assessment
+to fresh Astra coordinator sessions.
 
 | Roles | OpenCode model |
 | --- | --- |
-| Coordinator and Autonomous | `openai/gpt-6.3-astra#medium` |
+| `autonomous` | `local-llama/muse-glimmer-1.5#medium` |
+| `coordinator` | `openai/gpt-6.3-astra#medium` |
 | `review-deep`, `consult-hard` | `openai/gpt-6.3-astra#high` |
 | `explore` | `local-llama/muse-glimmer-1.5#medium` |
 | `implement` | `local-llama/muse-glimmer-1.5#high` |
@@ -79,7 +81,19 @@ The installer bakes the model configuration into the generated agent
 profiles under `agents/agenticale/` in your OpenCode configuration directory:
 the six base worker profiles always render, `consult-hard` renders only when your config lists it, and an optional
 `coordinator` profile renders only when your config assigns the top-level
-`coordinator` key. The model flags are:
+`coordinator` key. To include Autonomous in a custom map, assign both
+session models. For example, this map lets the base workers inherit their
+session model.
+
+```json
+{
+  "autonomous": "local-llama/muse-glimmer-1.5#medium",
+  "coordinator": "openai/gpt-6.3-astra#medium"
+}
+```
+
+Omitting `autonomous` leaves it out of the installation. The installer
+rejects an `autonomous` assignment without a `coordinator`.
 
 ```sh
 # No model selection: the packaged default config is used

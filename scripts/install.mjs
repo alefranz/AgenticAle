@@ -821,6 +821,7 @@ async function installBundle(options) {
       console.log(`  backup: ${collisions.length + migration.removes.length} path(s) under ${backupDirectoryName}/`);
     }
     console.log("Dry run complete; no files were changed.");
+    if (entries.some(entry => entry.path === "agents/agenticale/autonomous.md")) printAutonomousDepthWarning();
     return;
   }
 
@@ -835,6 +836,7 @@ async function installBundle(options) {
     console.log("Already up to date.");
     console.log("Next: use the /work and /review commands in OpenCode; a running server reloads the installed profiles automatically (/reload forces a full reload), so no app restart is needed. This installer leaves opencode.jsonc unchanged.");
     console.log("See docs/setup.md for child-session permissions.");
+    if (entries.some(entry => entry.path === "agents/agenticale/autonomous.md")) printAutonomousDepthWarning();
     return;
   }
 
@@ -1021,12 +1023,16 @@ async function installBundle(options) {
 
   await removeEmptyPackageDirectories(options.target);
   console.log("Installation complete.");
-  if (entries.some(entry => entry.path === "agents/agenticale/autonomous.md")) {
-    console.log("Autonomous needs nested subagents. If your OpenCode depth limit is below 2, set experimental.subagent_depth to 2 in your OpenCode config.");
-  }
   console.log("Next: use the /work and /review commands in OpenCode; a running server reloads the installed profiles automatically (/reload forces a full reload), so no app restart is needed. This installer leaves opencode.jsonc unchanged.");
   console.log(`Verify your model configuration after install (and after any reinstall with a different model configuration) by pasting this prompt into an OpenCode session: ${verifyPromptFor(options.target)}`);
   console.log("See docs/setup.md for child-session permissions.");
+  if (entries.some(entry => entry.path === "agents/agenticale/autonomous.md")) printAutonomousDepthWarning();
+}
+
+function printAutonomousDepthWarning() {
+  console.log("");
+  console.log("⚠️  IMPORTANT: If OpenCode `experimental.subagent_depth` is below 2, Autonomous cannot complete nested delegation.");
+  console.log("Set `experimental.subagent_depth` to `2` or higher in your OpenCode config. This installer leaves your config unchanged.");
 }
 
 // Qwen Code install: same generated-copy, ownership, backup, and rollback
@@ -1530,6 +1536,11 @@ async function setupPersonalRouting(options) {
     console.log("");
     console.log(`Verify your model configuration by pasting this prompt into an OpenCode session: ${verifyPromptFor(options.target)}`);
   };
+  const printAutonomousWarningIfInstalled = async () => {
+    if ((await pathStatus(join(options.target, "agents", "agenticale", "autonomous.md"))) !== null) {
+      printAutonomousDepthWarning();
+    }
+  };
 
   const present = (await pathStatus(personalPath)) !== null;
   console.log(`${options.dryRun ? "Dry-run " : ""}Preferences setup -> ${personalPath}`);
@@ -1541,6 +1552,7 @@ async function setupPersonalRouting(options) {
   if (options.dryRun) {
     printGuidance(personalPath);
     console.log("Dry run complete; no files were changed.");
+    await printAutonomousWarningIfInstalled();
     return;
   }
   if (!present) {
@@ -1554,12 +1566,14 @@ async function setupPersonalRouting(options) {
       if (error.code === "EEXIST") {
         console.log(`  left untouched: ${personalPath} already exists; preference files are never overwritten, migrated, or removed`);
         printGuidance(personalPath);
+        await printAutonomousWarningIfInstalled();
         return;
       }
       throw error;
     }
   }
   printGuidance(personalPath);
+  await printAutonomousWarningIfInstalled();
 }
 
 async function main() {

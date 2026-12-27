@@ -116,14 +116,19 @@ at `examples/preferences.example.md`. Configure adds no scaffold command, no
 profile management, and no persistent state; the workflows never invoke it
 and never write preference files themselves.
 
-[Autonomous](skills/autonomous/index.md) is an OpenCode primary agent
-rendered from `adapters/opencode/autonomous.md` with the coordinator model.
-The coordinator uses mode `all` so commands can select it directly and
-Autonomous can delegate to fresh coordinator children. They dispatch
-specialists at depth two. Only the parent maintains the worktree's Markdown
-plan and commits accepted tasks. Checks and recovery rely on agent
-instructions and OpenCode permissions. There is no independent process
-enforcing the loop or validating handoffs.
+[Autonomous](skills/autonomous/index.md) is a lightweight OpenCode outer
+dispatcher rendered from `adapters/opencode/autonomous.md` with the
+`autonomous` model. Its fresh `agenticale/coordinator` children use the
+`coordinator` model to plan milestones, execute one task at a time through the
+Work skill, and assess completed milestones. Custom model maps must include
+both keys for Autonomous. The coordinator uses mode `all` so commands can
+select it directly and Autonomous can delegate to fresh coordinator children.
+They dispatch specialists at depth two. Only the parent maintains the
+worktree's Markdown plan and commits accepted tasks. Quota retries are limited
+to one per phase, require explicit host/provider evidence and an unchanged
+worktree and HEAD, and honor a reported reset time. Checks and recovery rely
+on agent instructions and OpenCode permissions. There is no independent
+process enforcing the loop or validating handoffs.
 
 Everyday `work` uses session state and its 24-round worker allowance for task
 coordination.
@@ -133,8 +138,9 @@ inherits the session model, and the packaged config is an inventory, not a
 verified account mapping. The optional worker route (`consult-hard`) renders only when listed, and the optional top-level
 `coordinator` key assigns the coordinating session's model on OpenCode.
 Fresh-agent review can use the same model as the
-worker. Work stops and reports explicit provider quota exhaustion without
-durable recovery.
+worker. Work reports explicit provider quota exhaustion to its caller;
+Autonomous may make one safe bounded phase retry when its state requirements
+are met. There is no background retry or scheduled recovery.
 
 The authored source-of-truth layout is what `scripts/validate.mjs` asserts
 exists: the two workflow skills plus their `agents/openai.yaml`, the shared
@@ -228,6 +234,9 @@ When the config assigns the top-level `coordinator` key, the build also
 generates one visible dual-mode `agenticale/coordinator` profile (no step
 ceiling, normal ability to dispatch children) from the adapter-owned
 coordinator body; it is a session assignment, never a worker route.
+Autonomous additionally requires the `autonomous` key and renders as the
+`agenticale/autonomous` primary profile; custom maps that omit either key do
+not provide the complete Autonomous app.
 `implement` and `implement-hard` are distinct profiles that
 reuse the `implement` task-contract body, and `consult`/`consult-hard` reuse
 the `consult` body; their models come from the flat config like every other
@@ -313,7 +322,7 @@ adapters and writes four output roots beneath `--output` (default `dist`):
 | --- | --- |
 | `<output>/plugin/agenticale` | Agent Plugins 1.0 package (`plugin.json` + the five skills and their resources, with the preference fragment appended to the workflow skills) |
 | `<output>/standalone/.agents/skills` | the five standalone skills, no plugin dependency, with the preference fragment appended to the workflow skills |
-| `<output>/opencode` | the six base worker profiles (plus optional `consult-hard` and `coordinator` profiles when configured — eight with the packaged default), the same skills, and the three command entries |
+| `<output>/opencode` | the six base worker profiles, optional `consult-hard`, and the `coordinator` and `autonomous` profiles when configured — nine with the packaged default — plus the same skills and three command entries |
 | `<output>/qwen-code` | the flat `agents/agenticale-<role>.md` worker profiles (six base roles, optional `consult-hard`, and the flat coordinator when configured — seven profiles with the shared build default and eight with the Qwen installer default), the same five skills; codex-routed model values render a pinned codex executor block instead of a model line |
 
 The build writes `.agenticale-build.json` (schemaVersion 3) describing the

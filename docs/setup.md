@@ -174,13 +174,18 @@ worker profiles under `agents/agenticale/` (plus the optional
 `consult-hard` worker profile and the optional primary
 `coordinator` profile when your model config lists them,
 plus the `autonomous` primary agent
-whenever a coordinator is configured), and the three
+when both `autonomous` and `coordinator` are configured), and the three
 command entries `commands/work.md`, `commands/review.md`,
 and `commands/configure.md` that expose `/work`,
 `/review`, and `/configure` in the OpenCode TUI. It copies into
 the OpenCode configuration directory and does not link to the repository
 source. The default target is
 `$XDG_CONFIG_HOME/opencode` when set, otherwise `~/.config/opencode`.
+
+**Autonomous requires two levels of subagents.** If your limit is lower,
+set `experimental.subagent_depth` to at least 2. The installer displays a
+reminder and leaves your OpenCode settings unchanged.
+See [Autonomous setup](skills/autonomous/index.md) for the JSON example.
 
 Quick start without a checkout, POSIX (Linux, macOS, WSL):
 
