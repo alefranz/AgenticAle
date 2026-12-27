@@ -23,7 +23,7 @@ session. An ordinary coding request does not start Work or Review.
 | Codex VS Code extension | [Standalone Codex skills](./setup.md#alternative-standalone-codex-skills) | `/skills` or `$work Fix the date filtering bug` / `$review main` |
 | OpenCode V2 | [OpenCode setup](./setup.md#opencode-v2-generated-profiles) | Slash commands from generated command entries: `/work`, `/review`, `/configure` |
 | Qwen Code | [Qwen Code setup](./setup.md#qwen-code-flat-agent-profiles) | Slash commands exposed natively by the installed skills: `/work`, `/review`, `/configure` |
-| Google Antigravity (App and CLI) | [Antigravity setup](./setup.md#google-antigravity-app-and-cli) | Select the `work` or `review` skill explicitly in the App or CLI. The authored Antigravity binding documents no slash invocation, so do not assume `/work` there |
+| Google Antigravity (App and CLI) | [Antigravity setup](./setup.md#google-antigravity-app-and-cli) | Open the `/` menu and select the installed Work or Review skill when offered. Don’t assume `/work` or `/review` works as a typed command. If the skill is not offered, use explicit skill selection instead |
 
 Configure is the user-invoked setup skill for model routing: `/configure` on
 OpenCode and Qwen Code, and explicit skill selection on the other clients. It
@@ -103,7 +103,9 @@ you — it never implements, fixes, commits, or publishes. Use the Review
 invocation for your client from the table above: `/review main` on OpenCode
 and Qwen Code, `/agenticale:review main` on the Copilot CLI and Copilot
 app, the suggested autocomplete entry in VS Code, `$review main` on Codex,
-and explicit skill selection on Antigravity. Add `--deep` where the client
+and, on Antigravity, open the `/` menu and select the installed Review
+skill when offered (if it is not offered, use explicit skill selection;
+don’t assume `/review` works as a typed command). Add `--deep` where the client
 supports it for the deeper review contract. Read the [Review skill guide](./skills/review/index.md) for
 its scope, bases, and outputs.
 

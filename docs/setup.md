@@ -7,10 +7,13 @@ reader entry point. Live runtime behavior is tracked separately in
 **not tested**, with only narrow recorded OpenCode passes.
 
 The package exposes two public workflows, both explicit-only. The bare
-`/work` and `/review` spellings below are the OpenCode and Qwen Code forms;
+`/work` and `/review` spellings below are the OpenCode and Qwen Code forms.
 Copilot uses the `/agenticale:` namespaced forms, Codex uses `$work` and
-`$review`, VS Code shows a suggested autocomplete entry, and Antigravity
-documents no slash invocation — see the client sections below:
+`$review`, and VS Code shows a suggested autocomplete entry. On Antigravity,
+open the `/` menu and select the installed Work or Review skill when
+offered; if the skill is not offered, use explicit skill selection instead.
+Don’t assume `/work` or `/review` works as a typed command there. See the
+client sections below:
 
 - `/work [task]` (optionally `/work --pr <task>`) for a reviewed everyday task;
 - `/review [base or criteria]` (optionally `/review --deep`) for an
@@ -457,10 +460,11 @@ Installed plugins:
 This guide does not assert a component count from `agy plugin list` output:
 the authored package ships five skills (`work`, `review`, `configure`,
 `pull-request-description`, and `source-code-lookup`). After installing or
-updating, restart any running CLI or IDE session, then select the `work`
-or `review` skill explicitly in the App or CLI. The authored Antigravity
-binding documents no slash invocation, so do not assume `/work` or
-`/review` there — use the client's skill selection.
+updating, restart any running CLI or IDE session, then in the App or CLI
+open the `/` menu and select the installed Work or Review skill when
+offered. Don’t assume `/work` or `/review` works as a typed command. If
+the skill is not offered in the menu, fall back to explicit skill
+selection instead.
 
 To update after pulling new changes in your local clone, rerun the install
 command for the plugin directory from the repository root:
