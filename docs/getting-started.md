@@ -54,45 +54,199 @@ proposes exact content with you before anything is written.
   preference-file hosts — it is unsupported on OpenCode and is not part of
   the Qwen Code binding.
 
-## An illustrative example: an inclusive end date
+## Your first exercise: make an end date inclusive
 
-> **Illustrative only.** The steps below are a sample walkthrough written to
-> show the shape of a Work run. The sample findings, commands, and results
-> are not actual test evidence and do not record a run of this repository.
+Do this in a disposable project of your own, not in the AgenticAle checkout.
+You will create two small files, watch a test fail for the right reason, make
+a local baseline commit yourself, and then ask Work to fix the code. You need
+Git and a Node.js installation with the built-in `node:test` runner. There is
+no `npm install` and no dependency: both files use only Node built-ins.
 
-Suppose a report filters events by a start and end date, but records on the
-end date itself are missing. Using your client's invocation from the table
-above, ask for the fix — for example, on OpenCode or Qwen Code:
+### 1. Create an empty disposable directory and a local Git repository
 
-```text
-/work Fix the date filtering bug: events on the end date are excluded
+Create a new empty folder outside this checkout and open it in your terminal.
+This guide uses the name `first-exercise`; any name is fine.
+
+```sh
+mkdir first-exercise
+cd first-exercise
+git init
 ```
 
-A sample run might look like this:
+### 2. Create the starting code
 
-1. **Implementation.** A fresh implementation context changes the end-date
-   comparison to include the end date and adds a regression test: an event
-   dated on the end date is included, and one dated the day after is not.
-   The initial test uses a date-only (midnight) timestamp for the end-date
-   event, so it passes even though records later on that day are still
-   excluded.
-2. **Independent finding.** A separate fresh review context checks the
-   sample diff and reports a blocking finding: the end date is parsed as
-   midnight, so records later on that day are still excluded by the
-   comparison. The first implementation is not accepted as-is.
-3. **Focused fix.** Work addresses only that finding — for example, by
-   comparing dates rather than timestamps, or by treating the end date as
-   inclusive through its end — and extends the regression test to cover a
-   record later on the end date.
-4. **Verification.** The regression test and the focused existing tests are
-   re-run, and the changed result is reviewed again. In the sample, the
-   reviewer reports no blocking findings.
-5. **Uncommitted result.** Without `--pr`, the changes stay in your working
-   tree. Nothing is committed, pushed, or published by default.
+Create `filter.mjs` with exactly this content. The function compares
+timestamps, and its end comparison is intentionally exclusive: `start` and
+`end` are ISO date-only strings, so `Date.parse(end)` is midnight at the
+start of the end date, and `<` drops every event on that date.
 
-**What you inspect next.** Read the delivery report, then check the diff and
-the new regression test yourself (`git status` and `git diff` in the project)
-before committing, pushing, or asking for a pull request with `--pr`.
+```js
+export function filterByDateRange(events, start, end) {
+  return events.filter((event) => {
+    const timestamp = Date.parse(event.timestamp);
+    return timestamp >= Date.parse(start) && timestamp < Date.parse(end);
+  });
+}
+```
+
+Create `filter.test.mjs` with exactly this content. The tests use only the
+built-in `node:test` runner and `node:assert/strict`, with fixed UTC
+timestamps (`Z`) and the date-only bounds `2026-01-10` and `2026-01-20`:
+
+```js
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { filterByDateRange } from './filter.mjs';
+
+const events = [
+  { id: 'before', timestamp: '2026-01-09T23:59:59.999Z' },
+  { id: 'start', timestamp: '2026-01-10T00:00:00.000Z' },
+  { id: 'end-midnight', timestamp: '2026-01-20T00:00:00.000Z' },
+  { id: 'late-end', timestamp: '2026-01-20T23:59:59.999Z' },
+  { id: 'following', timestamp: '2026-01-21T00:00:00.000Z' },
+];
+
+const ids = filterByDateRange(events, '2026-01-10', '2026-01-20').map((event) => event.id);
+
+test('includes an event at the start of the start date', () => {
+  assert.ok(ids.includes('start'));
+});
+
+test('includes an event at midnight on the end date', () => {
+  assert.ok(ids.includes('end-midnight'));
+});
+
+test('includes an event later on the end date', () => {
+  assert.ok(ids.includes('late-end'));
+});
+
+test('excludes an event before the start date', () => {
+  assert.ok(!ids.includes('before'));
+});
+
+test('excludes an event at midnight on the day after the end date', () => {
+  assert.ok(!ids.includes('following'));
+});
+```
+
+### 3. Confirm the baseline fails, then commit it yourself
+
+Run:
+
+```sh
+node --test filter.test.mjs
+```
+
+Before Work runs, this must exit non-zero. Three tests pass and exactly two
+fail: the event at midnight on the end date and the event later on the end
+date are missing. If all five pass, or a different test fails, stop and
+check that you copied both files exactly.
+
+Now make a local baseline commit. This is reader setup, not Work delivery:
+Work has not run yet, and this commit goes to no remote and opens no pull
+request. Name the two files explicitly, so any project-scoped install files
+you add later stay untracked and out of the baseline.
+
+Git needs an author identity for this commit (`user.name` and `user.email`);
+set them locally first if they are not already configured. Then:
+
+```sh
+git add filter.mjs filter.test.mjs
+git commit -m "Baseline: exclusive end date filter"
+```
+
+Record the baseline commit for step 5:
+
+```sh
+git rev-parse HEAD
+```
+
+Copy the full hash it prints into a note that survives this terminal
+session — do not rely on a shell variable, which a new session would lose.
+Step 5 substitutes that exact hash wherever it shows `<baseline-hash>`.
+
+### 4. Install AgenticAle, then submit one shared prompt
+
+Install first, following the [setup guide](./setup.md) for your client, and
+then start a fresh session opened on the disposable directory. Installation
+is not invocation: a plain prompt does not start Work. The task text below
+is shared; only the invocation form changes by client (and by UI variant).
+
+| Client | How to submit this exercise |
+| --- | --- |
+| GitHub Copilot CLI | `/agenticale:work` followed by the shared prompt |
+| GitHub Copilot in VS Code | Select the suggested autocomplete entry, shown as `/agenticale work`, then add the shared prompt. Do not assume the CLI's colon form appears there |
+| GitHub Copilot app | Use the namespaced `/agenticale:work` form for the shared prompt. The setup guide's read-only app example uses the same namespaced pattern for Review (`/agenticale:review main`) |
+| Codex CLI | `$work` followed by the shared prompt, or open `/skills` and choose the Work skill |
+| Codex VS Code extension | Use the standalone skills only — the Codex plugin does not install for the extension. Use `$work` followed by the shared prompt, or open `/skills` and choose the Work skill |
+| ChatGPT desktop app (Codex) | Open **Skills** or mention the Work skill in your prompt, then add the shared prompt |
+| OpenCode V2 | `/work` followed by the shared prompt |
+| Qwen Code | `/work` followed by the shared prompt |
+| Google Antigravity (App and CLI) | Open the `/` menu and select the installed Work skill when offered. If it is not offered, use explicit skill selection. Do not assume `/work` works as a typed command |
+
+Shared prompt — copy the text after your client's invocation form:
+
+```text
+Fix filter.mjs so filterByDateRange treats both ISO date-only bounds as inclusive UTC calendar dates: include events at any time on the start date and on the end date, and exclude events before the start date and from the following UTC midnight onward. Do not change filter.test.mjs: preserve every assertion and expected value exactly. Changing the end comparison from < to <= against the end date's midnight is not enough, because events later on the end date must also pass. Verify by rerunning node --test filter.test.mjs. Do not commit, push, publish, or open a pull request.
+```
+
+#### Project-scoped installation
+
+The setup guide documents a project-scoped install for only two routes, and
+the disposable directory is the right place for them: standalone Codex
+skills (default `<project>/.agents/skills`, installed by running the
+checkout's installer by absolute path from the disposable project) and Qwen
+Code (`qwen-install` with `--target` set to the project's `.qwen`
+directory). For Copilot, the Codex plugin, OpenCode, and Antigravity, the
+setup guide documents marketplace, user-scope, configuration-directory, and
+user plugin-root installs instead — use that documented install and do not
+invent a project-scoped flag for them. Whichever route you use, start a
+fresh session in the disposable directory afterwards, and use one install
+scope per machine unless you intentionally want separate copies (Codex can
+show duplicate skills when both user and project scopes are installed).
+
+### 5. Verify the result yourself
+
+After Work reports back, rerun the identical command in the disposable
+directory:
+
+```sh
+node --test filter.test.mjs
+```
+
+Require a successful exit with all five assertions passing. Then inspect
+the diff against the baseline hash recorded in step 3, replacing
+`<baseline-hash>` with that exact hash — a plain `git diff` compares only
+the index, so staged or committed changes to the tests could hide:
+
+```sh
+git diff <baseline-hash> -- filter.mjs
+git diff <baseline-hash> -- filter.test.mjs
+git rev-parse HEAD
+git status --short
+```
+
+The `filter.mjs` diff should show only the end-boundary fix. The
+`filter.test.mjs` diff should be empty: the expectations must be unchanged,
+whether the change was left unstaged, staged, or committed. The
+`git rev-parse HEAD` output must be identical to the baseline hash: a
+different value means something was committed. Read Work's report as a
+claim to check, not as proof — the passing command and the checks above
+are the evidence. Nothing should have been committed, pushed, or
+published; do not add `--pr` for this exercise.
+
+> **Hypothetical independent review — not a result.** Work normally checks
+> its change with a separate fresh review context. As a purely hypothetical
+> illustration, such a reviewer might accept a fix that moves the end
+> boundary to the next UTC midnight (or compares UTC calendar dates) and
+> reject a `<` to `<=` change because `late-end` still fails. That
+> illustration is not evidence that any client ran this exercise, and it is
+> separate from the deterministic `node --test` result: only the command
+> exit and the diff you inspected above verify the fix.
+
+When you are done, delete the whole disposable directory. Nothing in it
+needs to be kept — the local baseline commit was setup scaffolding for this
+exercise, not a delivery.
 
 ## Review an existing branch, read-only
 
