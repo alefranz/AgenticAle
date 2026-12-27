@@ -8,8 +8,8 @@ focused changes with clear verification are easiest to review.
 - Follow [AGENTS.md](AGENTS.md) for focused core development and the explicit
   core-only scope. Read the relevant skill source and architecture sections;
   defer packaging and cross-client convergence when requested.
-- Keep the Node.js supervisor in `autonomous/`. Only the OpenCode bundle
-  with a coordinator ships its runtime and the primary Autonomous agent.
+- Keep Autonomous in the OpenCode adapter. Only the OpenCode bundle
+  with a coordinator ships the primary Autonomous agent.
   Keep it out of skills, commands and other clients. See the
   [guide](docs/skills/autonomous/index.md).
 - The two workflow skills are `skills/work` and `skills/review`;
@@ -44,8 +44,6 @@ For integrated changes and release readiness, run the full sequence in this orde
 
 ```sh
 node scripts/validate.mjs
-node scripts/test-opencode-loop.mjs
-node scripts/test-autonomous-timeline.mjs
 node scripts/test-models.mjs
 node scripts/test-session-stats.mjs
 node scripts/test-installer.mjs
@@ -66,8 +64,6 @@ git diff --check
   capability-neutral task contracts, 7 OpenCode adapter worker profiles plus
   the conditional coordinator entry, 3 OpenCode
   command templates, the absence of the retired layout, and sanitation.
-- `test-opencode-loop.mjs` exercises the checkout app with disposable Git repositories, simulated OpenCode events, scheduling and recovery tests.
-- `test-autonomous-timeline.mjs` exercises the read-only session timeline against an isolated OpenCode V2 database fixture. Use Node.js 24 or later for this check.
 - `test-models.mjs` covers the flat model configuration
   (`scripts/model-config.mjs`) and its build/installer behavior: validation of
   the flat role map (seven worker roles plus the optional coordinator session

@@ -147,7 +147,7 @@ a pull request. See the [Work guide](https://alefranz.github.io/AgenticAle/skill
 
 Select `agenticale/autonomous` in OpenCode and ask it to plan a goal,
 resume with instructions or report progress. The default OpenCode install
-includes the supervisor. It commits accepted tasks locally. See the
+uses native child sessions and commits accepted tasks locally with your approval. See the
 [Autonomous guide](https://alefranz.github.io/AgenticAle/skills/autonomous/).
 
 ## Other included skills

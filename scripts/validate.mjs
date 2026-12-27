@@ -447,7 +447,7 @@ function validateAdapter() {
     }
     if (coordinator.name !== "coordinator") fail(coordinatorPath, "coordinator name must be 'coordinator'", "set name: coordinator");
     if (coordinator.outputPath !== "agents/agenticale/coordinator.md") fail(coordinatorPath, "coordinator outputPath must be agents/agenticale/coordinator.md", "restore the coordinator output path");
-    if (coordinator.mode !== "primary") fail(coordinatorPath, "coordinator mode must be 'primary'", "restore mode: primary");
+    if (coordinator.mode !== "all") fail(coordinatorPath, "coordinator must support native delegation", "restore mode: all");
     if (typeof coordinator.description !== "string" || coordinator.description.length === 0) {
       fail(coordinatorPath, "coordinator description must be non-empty", "describe the coordinator in one line");
     }

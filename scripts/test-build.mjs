@@ -87,7 +87,7 @@ try {
 
   check(pluginRel.length === 32, "plugin bundle has 32 files (manifest + 31 skill files)");
   check(standaloneRel.length === 31, "standalone bundle has 31 skill files");
-  check(openCodeRel.length === 48, "OpenCode bundle has 48 files (9 profiles + 5 runtime files + 3 commands + 31 skill files)");
+  check(openCodeRel.length === 43, "OpenCode bundle has 43 files (9 profiles + 3 commands + 31 skill files)");
   const qwenRel = await listRelative(fixture.qwenCodeRoot);
   check(qwenRel.length === 38, "Qwen Code bundle has 38 files (7 flat profiles + 31 skill files)");
   check(JSON.stringify(await listRelative(join(fixture.qwenCodeRoot, "skills"))) === JSON.stringify(standaloneRel), "Qwen Code bundle ships the exact five-skill inventory (file set identical to the standalone bundle)");
@@ -168,7 +168,7 @@ try {
     check(!/^reasoningEffort:/m.test(text), `${role} profile has no separate reasoningEffort line`);
   }
   const packagedCoordinator = await readText(join(fixture.openCodeRoot, "agents", "agenticale", "coordinator.md"));
-  check(packagedCoordinator.includes(`model: ${defaultModels.coordinator}`) && packagedCoordinator.includes("mode: primary"), "default coordinator profile renders the packaged model line in primary mode");
+  check(packagedCoordinator.includes(`model: ${defaultModels.coordinator}`) && packagedCoordinator.includes("mode: all"), "default coordinator profile renders the packaged model line in primary mode");
 
   // Each profile keeps its adapter metadata (subagent mode + exact deny set).
   const readOnly = ["explore", "consult", "consult-hard"];
@@ -320,14 +320,14 @@ try {
   const callerRel = await listRelative(callerFixture.openCodeRoot);
   check(!callerRel.some((path) => path.endsWith("coordinator.md") || path.endsWith("consult-hard.md")), "caller file: unlisted optional roles and the coordinator do not render");
 
-  // The exact example preset: 1 primary coordinator + 7 workers (48 files),
+  // The exact example preset: 1 primary coordinator + 7 workers (43 files),
   // exact model values, and the workflow commands bound to the coordinator in
   // the current session with the skill load and $ARGUMENTS retained; the
   // configure command stays a caller-session launcher even with a coordinator.
   {
     const exampleFixture = await buildFixture("example-preset", ["--models", "example"]);
     const exampleRel = await listRelative(exampleFixture.openCodeRoot);
-    check(exampleRel.length === 48, "example preset OpenCode bundle has 48 files (9 profiles + 5 runtime files + 3 commands + 31 skill files)");
+    check(exampleRel.length === 43, "example preset OpenCode bundle has 43 files (9 profiles + 3 commands + 31 skill files)");
     const exampleProfiles = exampleRel.filter((path) => path.startsWith("agents/agenticale/")).map((path) => path.split("/").pop().replace(".md", ""));
     check(JSON.stringify(exampleProfiles.sort()) === JSON.stringify([...ALL_ROLES, "coordinator", "autonomous"].sort()), "example preset renders exactly 2 primary + 7 worker profiles");
     for (const role of ALL_ROLES) {
@@ -336,7 +336,7 @@ try {
       check(!/^reasoningEffort:/m.test(text), `example preset: ${role} has no separate reasoningEffort line`);
     }
     const exampleCoordinator = await readText(join(exampleFixture.openCodeRoot, "agents", "agenticale", "coordinator.md"));
-    check(exampleCoordinator.includes("mode: primary") && exampleCoordinator.includes(`model: ${EXAMPLE_ASSIGNMENTS.coordinator}`), "example preset: the coordinator is a primary agent with its exact model");
+    check(exampleCoordinator.includes("mode: all") && exampleCoordinator.includes(`model: ${EXAMPLE_ASSIGNMENTS.coordinator}`), "example preset: the coordinator is a primary agent with its exact model");
     check(!/- action: subagent/.test(exampleCoordinator), "example preset: the coordinator can dispatch children (no subagent denial)");
     for (const name of ["work", "review"]) {
       const text = await readText(join(exampleFixture.openCodeRoot, "commands", `${name}.md`));

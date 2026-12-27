@@ -10,7 +10,7 @@ out of the skills, and the workflow never resolves a model at activation:
 Copilot, Codex, and Antigravity dispatch native children, and OpenCode gets a
 generated set of agent profiles carrying the per-role model (with its
 reasoning variant) from install time as a compatibility adapter, plus an
-optional primary coordinator profile when the config assigns one.
+optional dual-mode coordinator profile when the config assigns one.
 
 Live runtime behavior is tracked in
 [runtime-compatibility.md](runtime-compatibility.md): most capabilities remain
@@ -38,7 +38,7 @@ The invoking session is the coordinator, and there is no `commands/` entry in
 the authored core (the OpenCode binding ships three thin command entries — see
 the generated binding below). On OpenCode the flat config may optionally
 assign a `coordinator` session model: the build then generates one visible
-primary `agenticale/coordinator` profile and binds the workflow command
+dual-mode `agenticale/coordinator` profile and binds the workflow command
 entries to it, so the workflow runs in the current session on that model from
 the first turn; the `configure` command
 entry always stays a caller-session launcher. Without a configured
@@ -116,22 +116,14 @@ at `examples/preferences.example.md`. Configure adds no scaffold command, no
 profile management, and no persistent state; the workflows never invoke it
 and never write preference files themselves.
 
-[Autonomous](skills/autonomous/index.md) targets OpenCode only. When a
-coordinator is configured the OpenCode build renders a primary agent from
-`adapters/opencode/autonomous.md` using the explore model and installs the
-Node.js modules under `agenticale-autonomous/`. The profile names the absolute
-path to `control.mjs`, which reads status or launches the detached supervisor
-in `run.mjs`. The CLI and chat share the worktree lock and ledger. No skill
-or command entry launches Autonomous.
-
-The supervisor consumes OpenCode events, displays progress and validates a
-single final report before accepting a unit. An explicit retry can carry
-unstaged edits into a fresh session for the same stopped task. The supervisor
-validates the full change set against the recorded revision before committing.
-The separate `autonomous/timeline.mjs`
-diagnostic reads the worktree ledger and OpenCode V2 session database to
-reconstruct child timing and usage. The supervisor runs independently of
-database access.
+[Autonomous](skills/autonomous/index.md) is an OpenCode primary agent
+rendered from `adapters/opencode/autonomous.md` with the coordinator model.
+The coordinator uses mode `all` so commands can select it directly and
+Autonomous can delegate to fresh coordinator children. They dispatch
+specialists at depth two. Only the parent maintains the worktree's Markdown
+plan and commits accepted tasks. Checks and recovery rely on agent
+instructions and OpenCode permissions. There is no independent process
+enforcing the loop or validating handoffs.
 
 Everyday `work` uses session state and its 24-round worker allowance for task
 coordination.
@@ -233,7 +225,7 @@ the **six base worker profiles** always render — `explore`, `implement`,
 `implement-hard`, `review`, `review-deep`, and `consult` — while `consult-hard`
 renders only when the config lists it.
 When the config assigns the top-level `coordinator` key, the build also
-generates one visible primary `agenticale/coordinator` profile (no step
+generates one visible dual-mode `agenticale/coordinator` profile (no step
 ceiling, normal ability to dispatch children) from the adapter-owned
 coordinator body; it is a session assignment, never a worker route.
 `implement` and `implement-hard` are distinct profiles that
