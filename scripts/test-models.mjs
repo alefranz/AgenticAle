@@ -345,7 +345,7 @@ try {
     // profile renders its exact model line in the current session.
     const packagedCoordinator = await readText(join(fixture.openCodeRoot, "agents", "agenticale", "coordinator.md"));
     check(packagedCoordinator.includes(`model: ${defaultModels.coordinator}`), "default build: the coordinator renders the packaged model line");
-    check(packagedCoordinator.includes("mode: primary"), "default build: the coordinator is a visible primary agent");
+    check(packagedCoordinator.includes("mode: all"), "default build: the coordinator is a visible primary agent");
 
     // With the packaged coordinator the two workflow commands bind it in
     // the current session; the configure command stays a caller-session
@@ -437,7 +437,7 @@ try {
 
     const coordinator = await readText(join(example.openCodeRoot, "agents", "agenticale", "coordinator.md"));
     check(coordinator.includes(`model: ${EXAMPLE_ASSIGNMENTS.coordinator}`), "example build: the coordinator renders its exact model line");
-    check(coordinator.includes("mode: primary"), "example build: the coordinator is a visible primary agent");
+    check(coordinator.includes("mode: all"), "example build: the coordinator is a visible primary agent");
     check(!/^hidden:/m.test(coordinator), "example build: the coordinator is not hidden");
     check(!/^steps:/m.test(coordinator), "example build: the coordinator carries no step ceiling");
     check(!/- action: subagent/.test(coordinator), "example build: the coordinator keeps the normal ability to dispatch children");
@@ -538,7 +538,7 @@ try {
     const agentsRel = await listRelative(join(caller.openCodeRoot, "agents", "agenticale"));
     check(JSON.stringify(agentsRel) === JSON.stringify([...BASE_ROLES, "coordinator", "autonomous"].map((role) => `${role}.md`).sort()), "coordinator-only build: six inheriting workers plus both primary agents render");
     const coordinator = await readText(join(caller.openCodeRoot, "agents", "agenticale", "coordinator.md"));
-    check(coordinator.includes("model: acme/session#medium") && coordinator.includes("mode: primary"), "coordinator-only build: the coordinator renders its model and primary mode");
+    check(coordinator.includes("model: acme/session#medium") && coordinator.includes("mode: all"), "coordinator-only build: the coordinator renders its model and primary mode");
     for (const name of ["work", "review"]) {
       const text = await readText(join(caller.openCodeRoot, "commands", `${name}.md`));
       check(/^agent: agenticale\/coordinator$/m.test(text) && /^subagent: false$/m.test(text), `coordinator-only build: ${name} command binds the coordinator in the current session`);

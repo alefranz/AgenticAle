@@ -3,7 +3,7 @@
 // so these tests exercise the real install/update/migrate/collide/uninstall
 // behaviours end to end and assert on both the on-disk tree and the state file.
 import { spawnSync } from "node:child_process";
-import { realpath, mkdtemp, rm, readFile, writeFile, mkdir, symlink, access, readdir, cp, link, lstat, readlink, stat } from "node:fs/promises";
+import { mkdtemp, rm, readFile, writeFile, mkdir, symlink, access, readdir, cp, link, lstat, readlink, stat } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import { tmpdir } from "node:os";
 import { join, resolve, dirname } from "node:path";
@@ -85,13 +85,14 @@ try {
     check(state.schema === STATE_VERSION, "install flagless: state schema 7");
     check(state.mode === "copy", "install flagless: state mode copy");
     check(state.package === PACKAGE, "install flagless: state package");
-    check(state.entries.length === 48, "install flagless: 48 entries (9 profiles + 5 runtime files + 3 commands + 31 skill files)");
+    check(state.entries.length === 43, "install flagless: 43 entries (9 profiles + 3 commands + 31 skill files)");
     const profiles = state.entries.filter((e) => e.path.startsWith("agents/agenticale/")).map((e) => e.path.split("/").pop().replace(/\.md$/, ""));
     check(JSON.stringify(profiles.sort()) === JSON.stringify([...PROFILES, ...OPTIONAL_PROFILES].sort()), "install flagless: seven worker profiles plus two primary agents");
     const packaged = JSON.parse(await readFile(join(repo, "adapters", "opencode", "models.json"), "utf8"));
     const chat = await readFile(join(t, "agents/agenticale/autonomous.md"), "utf8");
-    check(chat.includes("mode: primary") && chat.includes("model: " + packaged.explore), "chat uses explore model");
-    check(chat.includes(join(await realpath(t), "agenticale-autonomous/control.mjs").replaceAll("\\", "/")), "chat targets installed supervisor");
+    check(chat.includes("mode: primary") && chat.includes("model: " + packaged.coordinator), "chat uses coordinator model");
+    check(chat.includes("agenticale/coordinator") && chat.includes("agenticale-autonomous.md"), "native delegation with Markdown memory");
+    check(r.out.includes("experimental.subagent_depth"), "installer explains nested dispatch");
     for (const [role, value] of Object.entries(packaged)) {
       const text = await readFile(join(t, "agents", "agenticale", `${role}.md`), "utf8");
       // Compare the complete frontmatter line, not a substring: a wrong
@@ -100,9 +101,9 @@ try {
       check(new RegExp(`^model: ${escapedValue}$`, "m").test(text), `install flagless: ${role} renders the packaged model line ${value}`);
       check(!/^reasoningEffort:/m.test(text), `install flagless: ${role} has no separate reasoningEffort line`);
     }
-    check((await readFile(join(t, "agents", "agenticale", "coordinator.md"), "utf8")).includes("mode: primary"), "install flagless: the coordinator is a primary agent");
+    check((await readFile(join(t, "agents", "agenticale", "coordinator.md"), "utf8")).includes("mode: all"), "install flagless: the coordinator is a primary agent");
     const files = (await relFiles(t)).filter((f) => f !== STATE);
-    check(files.length === 48, "install flagless: 48 files on disk");
+    check(files.length === 43, "install flagless: 43 files on disk");
   }
   {
     // The retired --routing option is now an unknown argument.
@@ -993,11 +994,11 @@ try {
     check(r.out.includes("Installation complete."), "example install: Installation complete");
     const state = await readState(t);
     check(state.schema === STATE_VERSION, "example install: state schema 7");
-    check(state.entries.length === 48, "example install: 48 entries (9 profiles + 5 runtime files + 3 commands + 31 skill files)");
+    check(state.entries.length === 43, "example install: 43 entries (9 profiles + 3 commands + 31 skill files)");
     const profiles = state.entries.filter((e) => e.path.startsWith("agents/agenticale/")).map((e) => e.path.split("/").pop().replace(/\.md$/, ""));
     check(JSON.stringify(profiles.sort()) === JSON.stringify([...PROFILES, ...OPTIONAL_PROFILES].sort()), "example install: two primary agents plus seven worker profiles");
     const files = (await relFiles(t)).filter((f) => f !== STATE && !f.startsWith(".agenticale-backups/"));
-    check(files.length === 48, "example install: 48 files on disk");
+    check(files.length === 43, "example install: 43 files on disk");
 
     // Every configured role renders its exact provider/model#variant line.
     const example = JSON.parse(await readFile(join(repo, "examples", "example.json"), "utf8"));
@@ -1007,7 +1008,7 @@ try {
       check(!/^reasoningEffort:/m.test(text), `example install: ${role} has no separate reasoningEffort line`);
     }
     const coordinator = await readFile(join(t, "agents", "agenticale", "coordinator.md"), "utf8");
-    check(coordinator.includes("mode: primary"), "example install: the coordinator is a primary agent");
+    check(coordinator.includes("mode: all"), "example install: the coordinator is a primary agent");
     check(!/^hidden:/m.test(coordinator), "example install: the coordinator is visible (not hidden)");
     check(!/^steps:/m.test(coordinator), "example install: the coordinator carries no step ceiling");
     check(!/- action: subagent/.test(coordinator), "example install: the coordinator keeps the normal ability to dispatch children");
@@ -1074,7 +1075,7 @@ try {
     const consult = await readFile(join(t, "agents", "agenticale", "consult.md"), "utf8");
     check(!/^model:/m.test(consult), "omitted optional: an unlisted ordinary role inherits (no model line)");
     const coordinator = await readFile(join(t, "agents", "agenticale", "coordinator.md"), "utf8");
-    check(coordinator.includes("model: acme/session#medium") && coordinator.includes("mode: primary"), "omitted optional: the configured coordinator renders as a primary agent");
+    check(coordinator.includes("model: acme/session#medium") && coordinator.includes("mode: all"), "omitted optional: the configured coordinator renders as a primary agent");
     for (const name of ["work", "review"]) {
       const text = await readFile(join(t, "commands", `${name}.md`), "utf8");
       check(/^agent: agenticale\/coordinator$/m.test(text) && /^subagent: false$/m.test(text), `omitted optional: ${name} command binds the coordinator in the current session`);
@@ -1082,7 +1083,7 @@ try {
     const omittedConfigure = await readFile(join(t, "commands", "configure.md"), "utf8");
     check(!/^agent:/m.test(omittedConfigure) && !/^subagent:/m.test(omittedConfigure), "omitted optional: the configure command stays a caller-session launcher");
     const state = await readState(t);
-    check(state.schema === STATE_VERSION && state.entries.length === 47, "omitted optional: 47 entries (8 profiles + 5 runtime files + 3 commands + 31 skill files)");
+    check(state.schema === STATE_VERSION && state.entries.length === 42, "omitted optional: 42 entries (8 profiles + 3 commands + 31 skill files)");
 
     // Listing one optional worker on a later update adds exactly that
     // profile; the other omitted optional stays absent.
@@ -1094,7 +1095,7 @@ try {
     const easy = await readFile(join(t, "agents", "agenticale", "consult-hard.md"), "utf8");
     check(easy.includes("model: acme/easy#low"), "omitted optional update: consult-hard renders its combined model line");
     const state2 = await readState(t);
-    check(state2.entries.length === 48, "omitted optional update: 48 entries (9 profiles + 5 runtime files + 3 commands + 31 skill files)");
+    check(state2.entries.length === 43, "omitted optional update: 43 entries (9 profiles + 3 commands + 31 skill files)");
   }
 
   // ---------------------------------------------------------------------

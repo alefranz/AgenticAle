@@ -15,7 +15,7 @@ The package exposes two public workflows, all explicit-only skills:
 
 For long-running projects, select [Autonomous](skills/autonomous/index.md)
 as the `agenticale/autonomous` primary agent in OpenCode. The default install
-includes its Node.js supervisor. It commits accepted tasks locally.
+supports native delegation. Allow two levels of subagents for task specialists.
 
 The other three skills are supporting: `source-code-lookup` and
 `pull-request-description` are loaded by the workflows when their tasks
@@ -173,7 +173,7 @@ Installs the *generated* OpenCode binding: the five skills, the six base
 worker profiles under `agents/agenticale/` (plus the optional
 `consult-hard` worker profile and the optional primary
 `coordinator` profile when your model config lists them,
-plus the `autonomous` primary agent and `agenticale-autonomous/` runtime
+plus the `autonomous` primary agent
 whenever a coordinator is configured), and the three
 command entries `commands/work.md`, `commands/review.md`,
 and `commands/configure.md` that expose `/work`,

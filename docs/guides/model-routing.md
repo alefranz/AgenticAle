@@ -35,14 +35,14 @@ planning, task coordination and milestone assessment.
 
 | Roles | OpenCode model |
 | --- | --- |
-| Coordinator | `openai/gpt-6.3-astra#medium` |
+| Coordinator and Autonomous | `openai/gpt-6.3-astra#medium` |
 | `review-deep`, `consult-hard` | `openai/gpt-6.3-astra#high` |
-| `explore`, Autonomous chat | `local-llama/muse-glimmer-1.5#medium` |
+| `explore` | `local-llama/muse-glimmer-1.5#medium` |
 | `implement` | `local-llama/muse-glimmer-1.5#high` |
 | `implement-hard` | `openai/gpt-6.2-sol#high` |
 | `review`, `consult` | `openai/gpt-6.2-sol#medium` |
 
-Autonomous chat shares the `explore` assignment and inherits the session model if omitted. Check `opencode models` for these
+Check `opencode models` for these
 provider and model IDs before installing. Use a custom map if yours differ.
 Qwen Code has a separate installer default.
 

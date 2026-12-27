@@ -11,7 +11,7 @@ not invoke its workflow.
 | --- | --- |
 | Everyday task workflow | `skills/work/SKILL.md` |
 | Standalone branch review | `skills/review/SKILL.md` |
-| OpenCode Autonomous agent and supervisor | `adapters/opencode/autonomous.md`, `autonomous/control.mjs`, `autonomous/run.mjs` |
+| OpenCode Autonomous agent | `adapters/opencode/autonomous.md`, `adapters/opencode/coordinator.md` |
 | Shared rounds, task packets, review and fix rules | `skills/work/references/rounds.md` |
 | Specialist behavior | `skills/work/references/tasks/*.md` |
 | Supporting capabilities | `skills/source-code-lookup/SKILL.md`, `skills/pull-request-description/SKILL.md`, `skills/configure/SKILL.md` (with `references/discovery/`), `examples/preferences.example.md` |
@@ -32,7 +32,7 @@ source. Do not search duplicate copies to understand core behavior.
 
 Prioritize functionality and usability on OpenCode. Other clients receive
 best-effort support where sharing functionality is straightforward. Autonomous
-is OpenCode-only. Keep its supervisor outside skills and slash commands.
+is OpenCode-only. Keep its primary agent outside skills and slash commands.
 
 ## Keep discovery focused
 

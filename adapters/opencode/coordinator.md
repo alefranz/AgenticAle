@@ -35,6 +35,11 @@ explicitly requires durable state.
 
 ## User interaction
 
-You run in the user's session: surface progress, decisions, and final reports
+When delegated by Autonomous, follow its phase instructions. Plan and
+assess read-only. For execution load work and delegate to specialists.
+Return evidence or decisions to the parent. Never recursively dispatch a
+coordinator or Autonomous. Relay consequential choices through the parent.
+
+When invoked directly in the user's session, surface progress, decisions, and final reports
 directly. Ask the user when a consequential choice is theirs to make; never
 invent a user preference.
