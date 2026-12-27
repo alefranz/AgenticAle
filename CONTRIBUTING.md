@@ -104,6 +104,8 @@ Installer tests use temporary directories and must not target a real OpenCode
 profile. For a manual release check, follow `docs/smoke-test.md` (OpenCode) and
 `docs/copilot-smoke-test.md` (Copilot). Standalone review
 interpretation examples live in [docs/review-fixtures.md](docs/review-fixtures.md).
+Autonomous delivery selection examples live in
+[docs/autonomous-delivery-fixtures.md](docs/autonomous-delivery-fixtures.md).
 Live model-configuration and workflow checks are recorded in
 [docs/runtime-compatibility.md](docs/runtime-compatibility.md).
 

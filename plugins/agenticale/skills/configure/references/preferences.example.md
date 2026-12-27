@@ -5,8 +5,9 @@ Copy-pasteable starter for the optional AgenticAle preference file.
 
 To use it:
 1. Copy this file to <project-root>/.agenticale/preferences.md (one
-   project) or ~/.agenticale/preferences.md (all projects). When both
-   exist, the project file wins; the files are never merged.
+   project) or ~/.agenticale/preferences.md (personal). For Work and
+   preference-file model routing, the project file wins; the files are
+   never merged. Autonomous reads its section only from the personal file.
 2. Replace each <placeholder> with a real model name from your host's live
    model listing (or one you know your account exposes), then uncomment
    the lines you want. The `configure` skill can discover the names with
@@ -18,8 +19,9 @@ To use it:
 Host notes:
 On OpenCode, role lines in this file do NOT apply — models are fixed in
 the generated agent profiles at install time. Use the configure skill (or
-the installer's --models option) to change them. The ## Work section below
-DOES apply on OpenCode.
+the installer's --models option) to change them. The ## Work section applies
+to Work on OpenCode. The ## Autonomous section is for the OpenCode Autonomous
+agent only and is edited by hand, not by Configure.
 On Antigravity, only the fixed enum values inherit, flash_lite, flash, and
 pro are valid model selections, and no #variant/effort is accepted.
 On hosts without per-child effort control, omit the #variant suffix.
@@ -27,7 +29,7 @@ Value forms: `- <role>: <provider/model[#variant]>` (combined), or the
 legacy `- <role>: <model>` / `- <role>: <model>, <effort>`. Use one form
 per line. Variants: low, medium, high, xhigh, max — where the host
 supports them.
-Nothing else is interpreted: no tiers, no runtime sections, no merging.
+Role routing has no tiers, runtime sections or merging.
 There is no coordinator key; the host owns the session model.
 -->
 
@@ -72,6 +74,28 @@ invocations; an active invocation keeps the allowance it read at
 activation.
 -->
 <!-- - worker rounds: 24 -->
+
+## Autonomous
+
+<!--
+Optional, only in ~/.agenticale/preferences.md. The default selects a
+mode (local, trunk, pr) or strategy (ask, auto) for new goals; it does not
+authorize writes. A goal's explicit choice or project recommendation
+overrides it. With no applicable choice, use local once commits are authorized.
+The optional local commit grant must name the exact canonical absolute Git
+checkout root. It covers accepted task commits there, not other worktrees,
+branch creation or remote writes. Remote grants are separate opt-ins that
+never authorize local commits. Uncomment only the grants you intend, replacing
+the checkout path or OWNER, REPO and the example branches. No aliases or
+wildcards. A PR grant covers the exact feature head and PR base, not a direct
+push to the base. If no head was requested, a single available granted head
+can supply the new feature branch. No grant overrides restrictions.
+Autonomous and Configure never set these lines.
+-->
+<!-- - Default delivery: auto -->
+<!-- - Allow Autonomous local commits: /absolute/path/to/checkout -->
+<!-- - Allow Autonomous direct pushes: github.com/OWNER/REPO#refs/heads/main -->
+<!-- - Allow Autonomous PR delivery: github.com/OWNER/REPO#refs/heads/feat/csv-export -> github.com/OWNER/REPO#refs/heads/main -->
 
 <!--
 Packaging: this authored root copy is the canonical starter. The build

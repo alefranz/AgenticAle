@@ -11,6 +11,8 @@ metadata:
 
 User-initiated setup skill for per-role model routing and the `## Work` worker-round allowance. It writes only configuration the user explicitly confirms, adds no scaffold command or packaged model inventory, and keeps no persistent state.
 
+Leave any `## Autonomous` section untouched. Autonomous delivery settings and write grants are for the user to edit by hand, not for Configure to propose or save.
+
 Explicit-only: run only when the user asks to configure AgenticAle (e.g., `/configure`). Never start it automatically or from inside a `work` or `review` round.
 
 ## Safety rules
@@ -54,7 +56,7 @@ Start new files from [preferences.example.md](references/preferences.example.md)
 
 ## OpenCode and Qwen Code (`--models` JSON + install refresh)
 
-On OpenCode and Qwen Code, models are baked into generated agent files at install time; preference-file role lines do not apply (only `## Work` applies there). Never edit installed profiles, `opencode.jsonc`, `default_agent`, or Qwen's `settings.json` directly.
+On OpenCode and Qwen Code, models are baked into generated agent files at install time; preference-file role lines do not apply. Never edit installed profiles, `opencode.jsonc`, `default_agent`, or Qwen's `settings.json` directly.
 
 Follow the host discovery reference ([OpenCode](references/discovery/opencode.md) or [Qwen Code](references/discovery/qwen-code.md)) for live evidence, flat `--models` JSON rules (including optional `coordinator` key constraints and Qwen `openai/` codex executor details), and the exact installer refresh command (`install.mjs install` or `install.mjs qwen-install`). Each write and installer run requires separate explicit confirmation under the Safety rules.
 
