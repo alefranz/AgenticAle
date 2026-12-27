@@ -90,9 +90,16 @@ try {
     check(JSON.stringify(profiles.sort()) === JSON.stringify([...PROFILES, ...OPTIONAL_PROFILES].sort()), "install flagless: seven worker profiles plus two primary agents");
     const packaged = JSON.parse(await readFile(join(repo, "adapters", "opencode", "models.json"), "utf8"));
     const chat = await readFile(join(t, "agents/agenticale/autonomous.md"), "utf8");
-    check(chat.includes("mode: primary") && chat.includes("model: " + packaged.coordinator), "chat uses coordinator model");
+    check(chat.includes("mode: primary") && chat.includes("model: " + packaged.autonomous), "Autonomous uses its independently configured model");
     check(chat.includes("agenticale/coordinator") && chat.includes("agenticale-autonomous.md"), "native delegation with Markdown memory");
     check(r.out.includes("experimental.subagent_depth"), "installer explains nested dispatch");
+    check(r.out.includes("below 2") && r.out.includes("2` or higher") && r.out.includes("leaves your config unchanged"), "installer warning is actionable and promises no config edits");
+    check(r.out.trimEnd().endsWith("Set `experimental.subagent_depth` to `2` or higher in your OpenCode config. This installer leaves your config unchanged."), "Autonomous depth warning is the final install output");
+    const repeated = run("install.mjs", ["install", "--target", t]);
+    check(repeated.exit === 0 && repeated.out.includes("Already up to date."), "Autonomous up-to-date install succeeds");
+    check(repeated.out.trimEnd().endsWith("Set `experimental.subagent_depth` to `2` or higher in your OpenCode config. This installer leaves your config unchanged."), "Autonomous depth warning is final on up-to-date install");
+    const dry = run("install.mjs", ["install", "--target", join(scratch, "a-default-dry"), "--dry-run"]);
+    check(dry.exit === 0 && dry.out.trimEnd().endsWith("Set `experimental.subagent_depth` to `2` or higher in your OpenCode config. This installer leaves your config unchanged."), "Autonomous depth warning is final on dry-run install");
     for (const [role, value] of Object.entries(packaged)) {
       const text = await readFile(join(t, "agents", "agenticale", `${role}.md`), "utf8");
       // Compare the complete frontmatter line, not a substring: a wrong
@@ -206,6 +213,17 @@ try {
     check(!/^reasoningEffort:/m.test(review), "models: review.md has no separate reasoningEffort line");
     const consult = await readFile(join(t, "agents", "agenticale", "consult.md"), "utf8");
     check(!consult.includes("model: "), "models: consult.md has no model line");
+  }
+  {
+    // A coordinator-only custom map does not imply an Autonomous assignment.
+    const t = join(scratch, "a-coordinator-only");
+    const map = join(scratch, "a-coordinator-only.json");
+    await writeFile(map, JSON.stringify({ coordinator: "acme/glimmer" }));
+    const r = run("install.mjs", ["install", "--target", t, "--models", map]);
+    check(r.exit === 0, "coordinator-only custom map installs");
+    check(await exists(join(t, "agents", "agenticale", "coordinator.md")), "coordinator-only custom map installs coordinator");
+    check(!(await exists(join(t, "agents", "agenticale", "autonomous.md"))), "coordinator-only custom map does not install Autonomous");
+    check(!r.out.includes("experimental.subagent_depth"), "coordinator-only custom map does not print Autonomous depth warning");
   }
   {
     // Invalid model mappings are rejected before anything is written.
@@ -846,6 +864,15 @@ try {
     check(r.out.includes("Remember that role lines in this file do not apply to this OpenCode installation"), "setup: the paste prompt states that role lines do not apply");
     assertVerifyPrompt("setup", r.out, join(fakeXDG, "opencode"));
 
+    // Setup repeats the depth requirement only when its selected OpenCode
+    // target has the Autonomous profile, and leaves the warning last.
+    const autonomousTarget = join(scratch, "e2-setup-autonomous-target");
+    const autonomousInstall = run("install.mjs", ["install", "--target", autonomousTarget]);
+    check(autonomousInstall.exit === 0, "setup warning fixture installs Autonomous");
+    const setupAutonomous = run("install.mjs", ["setup", "--target", autonomousTarget, "--personal-path", join(scratch, "e2-setup-autonomous", "preferences.md")], { env });
+    check(setupAutonomous.exit === 0, "setup with Autonomous target exits 0");
+    check(setupAutonomous.out.includes("experimental.subagent_depth") && setupAutonomous.out.trimEnd().endsWith("Set `experimental.subagent_depth` to `2` or higher in your OpenCode config. This installer leaves your config unchanged."), "setup warning is actionable and final when Autonomous is installed");
+
     // Idempotent: a second run leaves the scaffold byte-identical.
     const again = run("install.mjs", ["setup", "--personal-path", personal], { env });
     check(again.exit === 0, "setup re-run: exits 0");
@@ -1083,7 +1110,7 @@ try {
     const omittedConfigure = await readFile(join(t, "commands", "configure.md"), "utf8");
     check(!/^agent:/m.test(omittedConfigure) && !/^subagent:/m.test(omittedConfigure), "omitted optional: the configure command stays a caller-session launcher");
     const state = await readState(t);
-    check(state.schema === STATE_VERSION && state.entries.length === 42, "omitted optional: 42 entries (8 profiles + 3 commands + 31 skill files)");
+    check(state.schema === STATE_VERSION && state.entries.length === 41, "omitted optional: 41 entries (7 profiles + 3 commands + 31 skill files)");
 
     // Listing one optional worker on a later update adds exactly that
     // profile; the other omitted optional stays absent.
@@ -1095,7 +1122,7 @@ try {
     const easy = await readFile(join(t, "agents", "agenticale", "consult-hard.md"), "utf8");
     check(easy.includes("model: acme/easy#low"), "omitted optional update: consult-hard renders its combined model line");
     const state2 = await readState(t);
-    check(state2.entries.length === 43, "omitted optional update: 43 entries (9 profiles + 3 commands + 31 skill files)");
+    check(state2.entries.length === 42, "omitted optional update: 42 entries (8 profiles + 3 commands + 31 skill files)");
   }
 
   // ---------------------------------------------------------------------

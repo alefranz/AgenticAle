@@ -2,7 +2,10 @@
 
 Select **agenticale/autonomous** in OpenCode to manage a project across
 multiple tasks. The default [installation](../../setup.md) includes this
-primary agent. Custom model maps must specify `coordinator`.
+primary agent. Local Glimmer keeps the conversation and checklist open
+while fresh Astra coordinators plan, supervise tasks and assess results.
+To choose your own models, include both `autonomous` and `coordinator` in
+your [model map](../../guides/model-routing.md#opencode-models-are-set-at-install-time).
 
 ## Start a project
 
@@ -27,10 +30,10 @@ dispatches its own specialists. The primary conversation summarizes results,
 checks and blockers. A fresh assessment checks the milestone against your
 goal before the agent declares completion or plans more work.
 
-This requires two levels of subagents. If your OpenCode configuration
-limits nesting to fewer than two levels, merge this setting into your
-OpenCode config and check that the coordinator may dispatch specialists.
-The installer leaves your settings unchanged.
+This requires two levels of subagents. The installer displays a prominent
+warning to configure at least two levels. If your limit is lower, merge this setting into your
+OpenCode config and check that the coordinator may dispatch specialists. The
+installer leaves your settings unchanged.
 
 ```json
 {
@@ -40,11 +43,16 @@ The installer leaves your settings unchanged.
 
 ## Resume after interruption
 
-Keep OpenCode running while work proceeds. There is no background supervisor,
-scheduled restart or automatic quota retry. A pause request may take effect
-after the active child finishes. If the session ends, reopen the same
-worktree and ask Autonomous to resume. Check any unfinished edits and active
-children with the agent before retrying.
+Keep OpenCode running while work proceeds. There is no background supervisor
+or scheduled restart. Autonomous can retry an explicit provider quota failure
+once per phase only when the failed child is terminal and the worktree and
+HEAD are unchanged from before dispatch. It honors an explicit reset time and
+allows one brief in-session backoff for a transient rate limit without a reset
+time. If quota runs out without a known reset time, Autonomous pauses. It
+stops when partial work needs reconciliation or the reset cannot be reached in
+this session. A pause request may take effect after the active child finishes.
+If the session ends, reopen the same worktree and ask Autonomous to resume.
+Check any unfinished edits and active children with the agent before retrying.
 
 The agent keeps a Markdown checklist with the goal, current task, review
 evidence and commit history outside the tracked files. Find it from the

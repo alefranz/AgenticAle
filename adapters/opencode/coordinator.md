@@ -37,8 +37,12 @@ explicitly requires durable state.
 
 When delegated by Autonomous, follow its phase instructions. Plan and
 assess read-only. For execution load work and delegate to specialists.
-Return evidence or decisions to the parent. Never recursively dispatch a
-coordinator or Autonomous. Relay consequential choices through the parent.
+Return evidence or decisions to the parent. If quota or rate-limit evidence
+stops execution, report the exact host evidence, whether every dispatched
+child is terminal, completed and unchecked work, and the current partial
+state. Do not retry the phase yourself; Autonomous owns its bounded retry
+decision. Never recursively dispatch a coordinator or Autonomous. Relay
+consequential choices through the parent.
 
 When invoked directly in the user's session, surface progress, decisions, and final reports
 directly. Ask the user when a consequential choice is theirs to make; never

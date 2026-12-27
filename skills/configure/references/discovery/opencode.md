@@ -23,6 +23,7 @@ Propose a flat `--models` JSON mapping worker roles (`explore`, `implement`, `im
 
 - Omitted roles inherit the session model; leave `consult-hard` unlisted unless the user opts in.
 - Optional top-level `coordinator` generates the primary `agenticale/coordinator` profile and binds command entries to it; propose only if the user wants the coordinator session itself configured.
+- Optional top-level `autonomous` assigns the separate OpenCode Autonomous primary. It requires `coordinator` in the same map, and a coordinator assignment alone does not install Autonomous. Preserve both keys when the user wants both profiles; preserve any existing intended worker and optional-role entries when proposing a revised map.
 - Variants (`low`, `medium`, `high`, `xhigh`, `max`) ride on the model string; there is no separate effort field.
 - The flat-config loader rejects unknown keys (retired `deep-review` is now `review-deep`), whitespace/control characters, and invalid variants.
 - Bundled `--models` presets are example inventories only; configure proposals come from live listings or the user.

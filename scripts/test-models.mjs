@@ -3,9 +3,9 @@
 // Tests the flat model configuration (scripts/model-config.mjs) and its
 // build/installer behavior: validation of the flat role map (a JSON object
 // mapping worker roles to "provider/model[#effort]" plus the optional
-// top-level coordinator session key, missing roles inherit), the rendering
+// top-level coordinator and autonomous session keys, missing roles inherit), the rendering
 // of the OpenCode profiles from the flat config (six base workers always,
-// consult-hard and the coordinator only when configured), the
+// consult-hard and each primary only when configured), the
 // build state's modelsSource, the model-configuration fragment spliced into
 // the plugin/standalone workflow skills (verbatim, with its content contract:
 // seven child keys, no coordinator assignment, no retired deep-review key,
@@ -151,6 +151,7 @@ const ALL_ROLES = ["explore", "implement", "implement-hard", "review", "review-d
 // workers, each with its exact provider/model#variant value.
 const EXAMPLE_ASSIGNMENTS = {
   coordinator: "alibaba-token-plan/qwen4-max#high",
+  autonomous: "local-llama/qwen3.8-27b#medium",
   explore: "local-llama/qwen3.8-27b#low",
   implement: "local-llama/qwen3.8-27b#medium",
   "implement-hard": "alibaba-token-plan/qwen3.8-flash#medium",
@@ -170,6 +171,7 @@ try {
     const validFull = join(scratch, "valid-full.json");
     await writeFile(validFull, JSON.stringify({
       coordinator: "acme/coordinator#medium",
+      autonomous: "acme/autonomous#low",
       explore: "acme/explore-low#low",
       implement: "acme/implement",
       "implement-hard": "acme/hard#xhigh",
@@ -178,12 +180,13 @@ try {
       consult: "acme/consult#max",
       "consult-hard": "acme/consult-hard#xhigh",
     }), "utf8");
-    const { config, coordinator, sourcePath } = await loadModelConfig(validFull);
+    const { config, coordinator, autonomous, sourcePath } = await loadModelConfig(validFull);
     check(Object.keys(config).sort().join(",") === ALL_ROLES.sort().join(","), "valid full file: all seven worker roles load");
     check(sourcePath === validFull, "valid full file: sourcePath is the resolved path");
     check(config.explore.model === "acme/explore-low" && config.explore.effort === "low", "valid full file: model#effort splits into model and effort");
     check(config.implement.model === "acme/implement" && config.implement.effort === null, "valid full file: a value without #effort carries no effort");
     check(coordinator !== null && coordinator.model === "acme/coordinator" && coordinator.effort === "medium", "valid full file: the coordinator key loads as the session assignment, not a worker role");
+    check(autonomous !== null && autonomous.model === "acme/autonomous" && autonomous.effort === "low", "valid full file: autonomous loads as an independent primary assignment");
     check(!Object.hasOwn(config, "coordinator"), "valid full file: the coordinator is kept out of the worker config map");
 
     // A missing role is legal: it inherits the session model.
@@ -200,6 +203,12 @@ try {
     const { config: coordConfig, coordinator: coordOnly } = await loadModelConfig(coordinatorOnly);
     check(Object.keys(coordConfig).length === 0, "coordinator-only: no worker roles are listed");
     check(coordOnly !== null && coordOnly.model === "acme/session" && coordOnly.effort === "high", "coordinator-only: the session assignment parses");
+
+    const autonomousOnly = join(scratch, "autonomous-only.json");
+    await writeFile(autonomousOnly, JSON.stringify({ autonomous: "acme/autonomous#medium" }), "utf8");
+    await expectConfigError(autonomousOnly, "autonomous requires coordinator", [
+      /assigns 'autonomous' without 'coordinator'/,
+    ]);
 
     await expectConfigError(join(scratch, "missing.json"), "missing file", [
       /Model config file not found/,
@@ -223,6 +232,7 @@ try {
     await expectConfigError(unknownRole, "unknown role", [
       /Unknown role in model config/,
       /'bogus'/,
+      /coordinator, autonomous/,
     ]);
 
     // The breaking deep-review -> review-deep rename is rejected with a
@@ -311,9 +321,10 @@ try {
     const { sourcePath: upper } = await loadModelConfig("LOCAL");
     check(upper === join(repository, "examples", "local.json"), "preset: preset names are case-insensitive");
     // The example preset carries the exact coordinator + seven-worker inventory.
-    const { config: exampleConfig, coordinator: exampleCoordinator } = await loadModelConfig("example");
+    const { config: exampleConfig, coordinator: exampleCoordinator, autonomous: exampleAutonomous } = await loadModelConfig("example");
     check(Object.keys(exampleConfig).sort().join(",") === ALL_ROLES.sort().join(","), "preset: the example preset lists all seven worker roles");
     check(exampleCoordinator !== null && `${exampleCoordinator.model}#${exampleCoordinator.effort}` === EXAMPLE_ASSIGNMENTS.coordinator, "preset: the example preset assigns the exact coordinator model");
+    check(exampleAutonomous !== null && `${exampleAutonomous.model}#${exampleAutonomous.effort}` === EXAMPLE_ASSIGNMENTS.autonomous, "preset: the example preset assigns an independent autonomous model");
     for (const role of ALL_ROLES) {
       check(`${exampleConfig[role].model}#${exampleConfig[role].effort}` === EXAMPLE_ASSIGNMENTS[role], `preset: the example preset assigns the exact ${role} model`);
     }
@@ -330,6 +341,7 @@ try {
     check(state.noModel === false, "default build: build state noModel is false");
     check(JSON.stringify(state.profiles.map((p) => p.name).sort()) === JSON.stringify(ALL_ROLES.sort()), "default build: build state records the seven worker profiles");
     check(state.coordinator !== null && state.coordinator.name === "coordinator" && state.coordinator.model === defaultModels.coordinator, "default build: build state records the packaged coordinator assignment");
+    check(state.autonomous !== null && state.autonomous.name === "autonomous" && state.autonomous.model === defaultModels.autonomous, "default build: build state records the independent autonomous assignment");
 
     const agentsRel = await listRelative(join(fixture.openCodeRoot, "agents", "agenticale"));
     check(JSON.stringify(agentsRel) === JSON.stringify([...ALL_ROLES, "coordinator", "autonomous"].map((role) => `${role}.md`).sort()), "default build: exactly nine profiles render (seven workers plus two primary agents)");
@@ -346,6 +358,9 @@ try {
     const packagedCoordinator = await readText(join(fixture.openCodeRoot, "agents", "agenticale", "coordinator.md"));
     check(packagedCoordinator.includes(`model: ${defaultModels.coordinator}`), "default build: the coordinator renders the packaged model line");
     check(packagedCoordinator.includes("mode: all"), "default build: the coordinator is a visible primary agent");
+    const packagedAutonomous = await readText(join(fixture.openCodeRoot, "agents", "agenticale", "autonomous.md"));
+    check(packagedAutonomous.includes(`model: ${defaultModels.autonomous}`), "default build: autonomous renders its independent packaged model line");
+    check(!packagedAutonomous.includes(`model: ${defaultModels.coordinator}`), "default build: autonomous does not inherit the coordinator model");
 
     // With the packaged coordinator the two workflow commands bind it in
     // the current session; the configure command stays a caller-session
@@ -438,6 +453,9 @@ try {
     const coordinator = await readText(join(example.openCodeRoot, "agents", "agenticale", "coordinator.md"));
     check(coordinator.includes(`model: ${EXAMPLE_ASSIGNMENTS.coordinator}`), "example build: the coordinator renders its exact model line");
     check(coordinator.includes("mode: all"), "example build: the coordinator is a visible primary agent");
+    const autonomous = await readText(join(example.openCodeRoot, "agents", "agenticale", "autonomous.md"));
+    check(autonomous.includes(`model: ${EXAMPLE_ASSIGNMENTS.autonomous}`), "example build: autonomous renders its independent model assignment");
+    check(!autonomous.includes(`model: ${EXAMPLE_ASSIGNMENTS.coordinator}`), "example build: autonomous does not reuse the coordinator assignment");
     check(!/^hidden:/m.test(coordinator), "example build: the coordinator is not hidden");
     check(!/^steps:/m.test(coordinator), "example build: the coordinator carries no step ceiling");
     check(!/- action: subagent/.test(coordinator), "example build: the coordinator keeps the normal ability to dispatch children");
@@ -534,9 +552,10 @@ try {
     const caller = buildFixture("build-coordinator-only", ["--models", coordOnly]);
     const state = JSON.parse(await readText(caller.buildState));
     check(state.coordinator !== null && state.coordinator.model === "acme/session#medium", "coordinator-only build: build state records the coordinator");
+    check(state.autonomous === null, "coordinator-only build: no autonomous assignment is recorded");
     check(state.profiles.every((p) => p.mode === "inherit"), "coordinator-only build: every worker profile inherits");
     const agentsRel = await listRelative(join(caller.openCodeRoot, "agents", "agenticale"));
-    check(JSON.stringify(agentsRel) === JSON.stringify([...BASE_ROLES, "coordinator", "autonomous"].map((role) => `${role}.md`).sort()), "coordinator-only build: six inheriting workers plus both primary agents render");
+    check(JSON.stringify(agentsRel) === JSON.stringify([...BASE_ROLES, "coordinator"].map((role) => `${role}.md`).sort()), "coordinator-only build: six inheriting workers and the coordinator render without an unassigned autonomous profile");
     const coordinator = await readText(join(caller.openCodeRoot, "agents", "agenticale", "coordinator.md"));
     check(coordinator.includes("model: acme/session#medium") && coordinator.includes("mode: all"), "coordinator-only build: the coordinator renders its model and primary mode");
     for (const name of ["work", "review"]) {

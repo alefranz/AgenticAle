@@ -1,9 +1,10 @@
 #!/usr/bin/env node
 // Flat model configuration: a JSON object mapping a worker role to
 // "provider/model" or "provider/model#effort", plus the optional top-level
-// "coordinator" key that assigns the session coordinator (a session
-// assignment, not a child worker role). Missing worker roles inherit the
-// session model; there are no tiers, fallbacks, runtimes, or profiles. This
+// "coordinator" and "autonomous" keys that assign the OpenCode primary
+// profiles (session assignments, not child worker roles). Missing worker
+// roles inherit the session model; there are no tiers, fallbacks, runtimes,
+// or profiles. This
 // module owns the role list, the effort levels, the preset-name mapping, and
 // the loader/validator that the build, the installers, and the validator all
 // share, so one schema is enforced everywhere.
@@ -32,6 +33,9 @@ export const optionalRoleSet = new Set(optionalRoles);
 // The session coordinator assignment is a distinct top-level config key, not
 // a worker role: it selects the model of the coordinating session itself.
 export const coordinatorKey = "coordinator";
+// The autonomous OpenCode primary is independently assigned, but only exists
+// alongside a configured coordinator session.
+export const autonomousKey = "autonomous";
 export const effortLevels = ["low", "medium", "high", "xhigh", "max"];
 export const effortSet = new Set(effortLevels);
 
@@ -146,16 +150,24 @@ export async function loadModelConfig(value) {
   }
   const config = {};
   let coordinator = null;
+  let autonomous = null;
   for (const [role, rawValue] of Object.entries(parsed)) {
     if (role === coordinatorKey) {
       coordinator = parseModelValue(rawValue, coordinatorKey);
       continue;
     }
+    if (role === autonomousKey) {
+      autonomous = parseModelValue(rawValue, autonomousKey);
+      continue;
+    }
     if (!roleSet.has(role)) {
       const renameHint = role === "deep-review" ? " The 'deep-review' role was renamed to 'review-deep'." : "";
-      throw new Error(`Unknown role in model config ${sourcePath}: '${role}' (expected one of ${roles.join(", ")}).${renameHint}`);
+      throw new Error(`Unknown role in model config ${sourcePath}: '${role}' (expected one of ${roles.join(", ")}, ${coordinatorKey}, ${autonomousKey}).${renameHint}`);
     }
     config[role] = parseModelValue(rawValue, role);
   }
-  return { config, coordinator, sourcePath };
+  if (autonomous && !coordinator) {
+    throw new Error(`Model config assigns '${autonomousKey}' without '${coordinatorKey}': ${sourcePath}. An autonomous profile requires a configured coordinator.`);
+  }
+  return { config, coordinator, autonomous, sourcePath };
 }

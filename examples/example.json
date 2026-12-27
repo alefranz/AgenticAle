@@ -1,5 +1,6 @@
 {
   "coordinator": "alibaba-token-plan/qwen4-max#high",
+  "autonomous": "local-llama/qwen3.8-27b#medium",
   "explore": "local-llama/qwen3.8-27b#low",
   "implement": "local-llama/qwen3.8-27b#medium",
   "implement-hard": "alibaba-token-plan/qwen3.8-flash#medium",
