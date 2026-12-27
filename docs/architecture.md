@@ -136,14 +136,39 @@ both keys for Autonomous. The coordinator uses mode `all` so commands can
 select it directly and Autonomous can delegate to fresh coordinator children.
 They dispatch specialists at depth two. The children do not write to Git or
 the hosting service; only the parent maintains the Markdown plan and delivers
-accepted tasks. Authorized local commits are the default. Plain-language opt-in
-can select per-task pushes to the current branch, or a new feature branch in the
-current checkout with per-task pushes and a single PR gated on independent
-whole-goal assessment. No worktree is created. The private worktree plan stores
-the choice, authorization, exact destination and pending and verified Git/host
-operations. The parent checks the live remote and scope before pushing and uses
-that record to reconcile interruptions rather than repeating uncertain writes.
-This is separate from Work's PR delivery; only PR body guidance is shared.
+accepted tasks. A new goal takes the explicit choice, applicable `AGENTS.md`
+recommendation, personal `## Autonomous` default, or `local`, in that order.
+The three concrete modes are `local` (commits only), `trunk` (direct per-task
+pushes to the current branch), and `pr` (new feature branch in the same
+checkout, per-task pushes and one PR gated on independent whole-goal
+assessment). No worktree is created. `auto` is opt-in and evaluates hosting
+rules on the intended remote repository's live default branch. A PR-required
+default permits only an authorized PR into that branch; direct delivery is
+automatic only when the current branch is the verified default and the exact
+push is allowed and authorized. Auto never switches to the default branch.
+Explicit current-branch pushes do not use the default-branch heuristic.
+Unavailable evidence or permission leads to `ask`. The parent uses OpenCode's
+native `question` picker to select or confirm available actions and exact
+targets for the goal.
+
+Selection and authorization are separate. Local task commits always need
+authority: user instructions, goal confirmation or a matching personal
+grant for the exact canonical Git checkout root. Remote actions require
+separate authority: user instructions, goal confirmation or a matching remote
+grant for exact repositories and refs, not Git aliases. When a new PR goal
+doesn't specify a head, a uniquely available exact grant may supply it after
+the repository and base are resolved. Grants come only from the user-controlled
+`~/.agenticale/preferences.md`; they must continue to match before writes.
+A project recommendation and a personal default confer no authority. Binding
+restrictions always win. Configure does not save Autonomous settings, and
+project preference files do not participate.
+
+The private worktree plan stores the concrete selection, authorization basis,
+exact destination and pending and verified Git/host operations. The parent
+reuses that selection on resume, verifies live destinations and outgoing scope,
+and reconciles interruptions against the original target rather than repeating
+uncertain writes. This is separate from Work's PR delivery; only PR body
+guidance is shared.
 Quota retries are limited to one per phase, require explicit host/provider
 evidence and an unchanged worktree and HEAD, and honor a reported reset time.
 Checks and recovery rely on agent instructions and OpenCode permissions.
@@ -249,8 +274,9 @@ hosts only: OpenCode does not support `--profile` and Qwen Code has no
 preference-file role selection at all. A missing selected file
 is a concise, actionable error listing the files that exist, never a silent
 fallback. The selected file is read once at activation and stays fixed for
-the activation. The same file may carry the top-level `## Work` section (the
-Work worker-round allowance), the only other supported section. Where a host
+the activation. Work also reads the top-level `## Work` section for its
+worker-round allowance. The OpenCode Autonomous agent independently reads
+`## Autonomous` from the personal file only. Where a host
 cannot select a model per child, a role assignment has no effect; the
 workflow creates or modifies no configuration file. The user-invoked
 `configure` skill is the guided setup path for this file (and for OpenCode's

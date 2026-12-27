@@ -11,8 +11,8 @@ your [model map](../../guides/model-routing.md#opencode-models-are-set-at-instal
 
 - **Outcome.** A multi-task project advanced one accepted task at a time:
   a planned backlog, evidence-checked task commits, and a milestone
-  assessment against the original goal. Commits stay local unless you
-  explicitly choose [remote delivery](#choose-how-to-deliver).
+  assessment against the original goal. Commits require your authorization
+  and stay local unless you authorize [remote delivery](#choose-how-to-deliver).
 - **When to use it.** A project that spans many tasks over time on
   **OpenCode only**. Autonomous is a primary agent, not a skill or slash
   command: select **`agenticale/autonomous`** as the OpenCode primary agent
@@ -82,27 +82,97 @@ Use the same checkout throughout the project. Try these requests in order:
 - “Pause after this task.”
 - “Resume and preserve the existing column order.”
 
-To go straight through planning and execution, ask to start the project
-and authorize local commits. Asking only for a plan or status never writes
-to Git or publishes anything, even if you have already selected remote
-delivery.
+To go straight through planning and execution, authorize local commits in
+the request or set up a [personal grant](#defaults-and-grants). Then a request
+like “Start. Implement CSV export with tests” can proceed without a picker
+if your delivery choice is settled and every action is already authorized.
+Asking only for a plan or status never writes to Git or publishes anything.
 
 ## Choose how to deliver
 
-Say what you want in plain English. There are no delivery flags or settings.
+Use plain English, not slash commands or flags. For a goal you’ve already
+described, `Start local`, `Start trunk` and `Start PR` select a mode. You can
+also name the goal and authorize actions in the same request:
 
-| Delivery | Example request |
-| --- | --- |
-| **Local only (default once authorized)** — commit each accepted change locally. | “Start CSV export with tests. You may commit each accepted task locally.” |
-| **Push the current branch** — push each accepted change directly to that branch, without opening a PR. Explicitly name `main`, `trunk`, or another default branch if that's where you intend to push. | “Start CSV export with tests. Commit each accepted task and push it directly to `origin/main`, my current branch. Don't open a PR.” |
-| **New feature branch and one PR** — create the branch in the current checkout and push each accepted change to it. Open one PR only when the entire goal passes assessment. | “Start CSV export with tests. Create `feat/csv-export` in this checkout, commit and push each accepted task to that branch on `origin`, then open one PR into `origin/main` when the whole goal passes assessment.” |
+| Mode | What it does | Example request |
+| --- | --- | --- |
+| **Local** | Commit each accepted change locally; no remote writes. | “Start CSV export with tests. You may commit each accepted task locally.” |
+| **Trunk** | Push each accepted change directly to the current branch on the named remote; no new branch or PR. | “Start CSV export with tests. Commit each accepted task and push it directly to `origin/main`, my current branch. Don't open a PR.” |
+| **PR** | Create a feature branch in this checkout, push accepted changes to it, and open one PR only when the whole goal passes assessment. | “Start CSV export with tests. Create `feat/csv-export` in this checkout, commit and push each accepted task to that branch on `origin`, then open one PR into `origin/main` when the whole goal passes assessment.” |
 
-Autonomous checks the destination, tool access and outgoing commits before
-starting remote delivery. It stops if authorization or the target is unclear,
-an unrelated commit would be published, or the remote has changed unexpectedly.
-It does not pick a different branch or push previous local commits on its own
-when you change the delivery choice. A plain “Resume” keeps the project's
-recorded choice and target; say explicitly if you want to change either.
+`Start auto` checks the live default branch of the intended remote repository
+and applies the rules for that branch, not the branch you happen to be on.
+It selects **PR** into that default branch if it requires a PR and the exact
+route is verified and authorized. If the default branch allows direct pushes,
+Auto selects **Trunk** only when you're already on that branch and the exact
+push is authorized. It never switches to the default branch. If there's no
+remote, Auto selects **Local** with commit authorization. If a destination,
+rule or permission is unclear, or you're on a different branch and direct
+pushes are allowed on the default, Autonomous asks. An explicit request to
+push to your current branch still uses that branch's rules. Say “Start, and ask
+me how to deliver” to choose for yourself.
+
+A short start request selects a mode or strategy, but doesn't grant write
+permission. When a choice or confirmation is needed, Autonomous presents the
+available modes in OpenCode's picker, recommends one based on the repository,
+and names the actions and targets your selection would authorize. It asks in
+the conversation if the picker is unavailable. It explains the decision and
+targets before proceeding and remembers the confirmed choice for that goal.
+
+### Defaults and grants
+
+For a new goal, the first applicable choice is your explicit request, a
+recommendation in the applicable `AGENTS.md`, your personal default, or
+finally **Local**. The project can recommend a mode and optionally its
+target (the destination for Trunk, or the base for PR), for example
+`- Autonomous delivery: PR.` or `- Autonomous delivery: trunk (origin/main).`
+Project recommendations never authorize writes. Explicit restrictions
+override choices and grants.
+
+To set your personal default, edit `~/.agenticale/preferences.md` by hand.
+For example, add `- Default delivery: auto` under `## Autonomous`.
+Valid defaults are `local`, `trunk`, `pr`, `ask`, and `auto`.
+This section is ignored in project preference files, and Configure does not
+set it. A default does not authorize commits or publication.
+
+Add only the explicit grants you want under that same personal section.
+The local commit grant and remote grants are independent. For example:
+
+```markdown
+## Autonomous
+- Default delivery: auto
+- Allow Autonomous local commits: /absolute/path/to/checkout
+- Allow Autonomous direct pushes: github.com/OWNER/REPO#refs/heads/main
+- Allow Autonomous PR delivery: github.com/OWNER/REPO#refs/heads/feat/csv-export -> github.com/OWNER/REPO#refs/heads/main
+```
+
+For local commits, use the canonical absolute path of the Git checkout root
+(resolve any symlinks in the path from `git rev-parse --show-toplevel`).
+The grant works without a remote, covers only accepted task commits, and
+doesn't apply to another clone or linked worktree at a different path.
+Remove the grant before reusing that path for another repository. With just
+this grant and no configured delivery choice, “Start. Implement CSV export
+with tests” can proceed locally without a picker.
+
+For remote grants, replace `OWNER/REPO` and the refs with the exact
+repositories and branches you intend. For a fork, specify the fork as the PR
+head and the target repository as the base. Don't use wildcards, aliases or
+credentials. A PR grant authorizes creating and pushing its feature branch
+and opening one reviewed PR, not committing locally or pushing to the base.
+If you haven't requested a head branch for a new PR goal, Autonomous can use
+the one available head that matches your grant and the verified repositories
+and base. Unless a base branch is provided, that base is the verified live
+default branch of the intended base repository. This lets you choose the
+head branch in advance instead of guessing what name Autonomous will
+generate. If the head is ambiguous or unverified, Autonomous asks.
+
+Autonomous checks the live destination, applicable restrictions, tool access
+and outgoing commits before starting remote delivery. It stops on conflicting
+state or missing access. A plain “Resume” keeps the goal's recorded mode and
+target; changing defaults does not change the active goal. Grants relied on
+must still match when Autonomous writes. Say explicitly if you want to change
+the goal's delivery. Autonomous does not pick a different target or publish
+earlier local commits on its own.
 
 ## How a goal becomes a backlog
 

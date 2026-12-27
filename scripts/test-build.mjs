@@ -110,6 +110,15 @@ try {
   const authoredStarter = await readText(join(repository, "examples", "preferences.example.md"));
   const authoredConfigure = await readText(join(repository, "skills", "configure", "SKILL.md"));
   check(authoredConfigure.includes("[examples/preferences.example.md](../../examples/preferences.example.md)"), "authored configure skill keeps the source-checkout starter link");
+  const autonomousStarter = authoredStarter.split("\n## Autonomous\n")[1] ?? "";
+  check(/<!-- - Default delivery: auto -->/.test(autonomousStarter)
+    && /<!-- - Allow Autonomous local commits: \/absolute\/path\/to\/checkout -->/.test(autonomousStarter)
+    && /<!-- - Allow Autonomous direct pushes: github\.com\/OWNER\/REPO#refs\/heads\/main -->/.test(autonomousStarter)
+    && /<!-- - Allow Autonomous PR delivery: .*#refs\/heads\/feat\/csv-export -> .*#refs\/heads\/main -->/.test(autonomousStarter)
+    && !/^- (?:Default delivery:|Allow Autonomous )/m.test(autonomousStarter),
+    "the starter ships commented checkout and exact-ref examples, with no active Autonomous defaults or grants");
+  check(authoredConfigure.includes("Leave any `## Autonomous` section untouched."),
+    "Configure does not propose or save Autonomous preferences");
   for (const [label, root, prefix] of [["plugin", fixture.pluginRoot, "skills/"], ["standalone", fixture.standaloneRoot, ""], ["opencode", fixture.openCodeRoot, "skills/"]]) {
     const starterPath = `${prefix}configure/references/preferences.example.md`;
     check((await listRelative(root)).includes(starterPath), `${label} bundle ships the packaged preferences starter`);
@@ -180,18 +189,61 @@ try {
 
   // Pin the delivery gates in the rendered prompt, not live agent behavior.
   const autonomousContract = autonomousBody.replace(/\s+/g, " ");
-  check(/Use plain English only: no flags or configuration.*Local commits only are the default once authorized.*only on an explicit request/.test(autonomousContract),
-    "Autonomous requires plain-language opt-in to remote delivery; authorized local only is the default");
+  check(/Start local.*Start trunk.*Start PR.*Start auto.*longer natural-language/.test(autonomousContract)
+    && /`ask`.*`auto`.*are selection strategies, never delivery modes or authorization/.test(autonomousContract),
+    "Autonomous recognizes short starts and longer steering; ask and auto are not delivery modes");
+  check(/1\. An explicit user choice.*2\. An advisory line in applicable project `AGENTS.md`.*3\. The user's home-scoped.*`- Default delivery: auto`.*4\. `local` if no choice or default is set/.test(autonomousContract),
+    "Autonomous new-goal precedence is explicit choice, project advice, personal default, then local");
+  check(/restrictions always take precedence over preferences and grants/.test(autonomousContract)
+    && /A project can recommend a mode and target, never grant permission/.test(autonomousContract)
+    && /Require clear authorization for local task commits in every mode.*`Start` or `Start <mode or strategy>`, or a default, is not permission to write/.test(autonomousContract),
+    "Autonomous separates choice from local and remote write authority and honors restrictions");
+  check(/Read grants only from active lines under `## Autonomous` in the real `~\/\.agenticale\/preferences\.md` outside project control\. Reject a symlinked/.test(autonomousContract)
+    && /local grant is independent of the default and remote grants/.test(autonomousContract)
+    && /Allow Autonomous local commits: \/absolute\/path\/to\/checkout/.test(autonomousContract)
+    && /Match the literal grant value to the verified canonical absolute Git worktree root.*current registered worktree.*identity cannot be verified/.test(autonomousContract)
+    && /No relative paths, aliases, globs, prefix matches or inherited scope for other checkouts or linked worktrees/.test(autonomousContract)
+    && /authorizes only local commits of accepted tasks.*not branch creation, pushes or PRs/.test(autonomousContract),
+    "only a verified exact checkout grant from the trusted personal file can pre-authorize local task commits");
+  check(/Allow Autonomous direct pushes: .*#refs\/heads\/main/.test(autonomousContract)
+    && /Allow Autonomous PR delivery: .*#refs\/heads\/feat\/csv-export -> .*#refs\/heads\/main/.test(autonomousContract)
+    && /Match the action and exact credential-free host\/repository and full refs/.test(autonomousContract)
+    && /Do not accept wildcards, remote aliases, unscoped or unverifiable grants, or use a remote grant to authorize local task commits/.test(autonomousContract),
+    "remote grants are separate and scoped to exact actions, repositories and refs in the personal file");
+  check(/new PR goal without an explicitly specified head ref.*matching the independently resolved push repository and PR base before generating a branch name/.test(autonomousContract)
+    && /If the winning PR choice supplies no base ref, use the verified live default branch of the intended base repository/.test(autonomousContract)
+    && /exactly one matching head is verified available.*If more than one head could qualify or availability is uncertain, ask/.test(autonomousContract)
+    && /Never substitute a granted branch for an explicitly requested one or broaden a grant to cover a generated name/.test(autonomousContract),
+    "a single available exact PR head grant can supply a new goal's head, never an ambiguous or substituted head");
+  check(/Use `auto` only when the user or personal default opts in/.test(autonomousContract)
+    && /no configured remote, resolve to `local` if local commits are authorized; otherwise ask/.test(autonomousContract)
+    && /live default branch as a full ref from authoritative host metadata or the remote's advertised symbolic HEAD, not from a local tracking ref, the current branch or a conventional name/.test(autonomousContract)
+    && /requires a PR, resolve to `pr` only with a valid route targeting that exact default branch as base and authorization for all required actions; otherwise ask, not `trunk`/.test(autonomousContract)
+    && /direct pushes are verified to be allowed there, resolve to `trunk` only if the current branch matches the verified default ref, the push destination is that exact repository and ref, and all required actions are authorized/.test(autonomousContract)
+    && /If the current branch differs, ask; never switch to the default branch/.test(autonomousContract)
+    && /destination, default branch or protection is unknown or conflicting, a required permission is missing.*use `ask`/.test(autonomousContract)
+    && /Explicitly requested current-branch pushes still use the named current-branch target and its rules/.test(autonomousContract),
+    "auto follows the verified remote default or asks; explicit current-branch pushes keep their own target");
+  const autonomousFrontmatter = packagedAutonomous.split("\n---\n", 1)[0];
+  check(/^mode: primary$/m.test(autonomousFrontmatter) && !/action: question/.test(autonomousFrontmatter)
+    && /parent uses OpenCode's native `question` picker.*Offer only relevant, available named modes \(Local, Trunk, PR\).*Recommend one of those options based on the actual checkout.*explicitly authorizes just those actions and targets for this goal/.test(autonomousContract)
+    && /When not using `ask`, skip the picker if the selected route is verified and every required action and target is already authorized/.test(autonomousContract)
+    && /announce the concrete choice, why it was selected and the exact targets/.test(autonomousContract),
+    "Autonomous can ask with the native picker, confirm concrete actions for the goal, and announce the decision");
   check(/Reuse the recorded choice and destination on resume.*new explicit authorization for a change in delivery/.test(autonomousContract),
     "Autonomous persists project delivery and does not infer a new target on resume");
+  check(/Record which grants were relied on and their verified scope\. Before writing, revalidate the scope and continued validity of relied-on grants/.test(autonomousContract),
+    "Autonomous records and revalidates relied-on grants before writes");
+  check(/reconcile any pending operation read-only against its original destination.*don't apply changed defaults.*if permission is lost, stop without silently changing the mode.*Do not silently publish earlier local commits/i.test(autonomousContract),
+    "changed defaults, lost permission and pending delivery do not silently retarget or publish prior work");
   check(/Both are read-only with respect to Git and hosting.*no branch creation, commits, pushes or PRs/.test(autonomousContract)
     && /Never create a worktree automatically/.test(autonomousContract),
     "Autonomous plan/status cannot mutate Git or host; execution uses the existing checkout");
   check(/no child may stage, commit, change branches, make any other Git or hosting writes/.test(autonomousContract)
     && /Only the parent performs authorized Git and hosting writes/.test(autonomousContract),
     "Autonomous delegates work but not delivery writes");
-  check(/Push each accepted changed task to that branch.*explicitly select that branch for direct pushes/.test(autonomousContract)
-    && /Create the new branch from the current HEAD in this checkout/.test(autonomousContract)
+  check(/Push each accepted changed task directly to the current branch.*Direct pushes require explicit authorization for that exact repository and branch/.test(autonomousContract)
+    && /Create a new feature branch from the current HEAD in this checkout/.test(autonomousContract)
     && /confirm that task's push before starting another task or assessment.*Tasks without changes only record their outcome; do not commit or push/.test(autonomousContract),
     "Autonomous supports direct and new-feature-branch pushes one accepted change at a time, never for no-ops");
   check(/read the actual destination's live tip.*Verify the full outgoing range.*Stop on unrelated outgoing commits, an unexpected remote tip, divergence/.test(autonomousContract)
