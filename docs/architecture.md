@@ -134,12 +134,20 @@ dispatcher rendered from `adapters/opencode/autonomous.md` with the
 Work skill, and assess completed milestones. Custom model maps must include
 both keys for Autonomous. The coordinator uses mode `all` so commands can
 select it directly and Autonomous can delegate to fresh coordinator children.
-They dispatch specialists at depth two. Only the parent maintains the
-worktree's Markdown plan and commits accepted tasks. Quota retries are limited
-to one per phase, require explicit host/provider evidence and an unchanged
-worktree and HEAD, and honor a reported reset time. Checks and recovery rely
-on agent instructions and OpenCode permissions. There is no independent
-process enforcing the loop or validating handoffs.
+They dispatch specialists at depth two. The children do not write to Git or
+the hosting service; only the parent maintains the Markdown plan and delivers
+accepted tasks. Authorized local commits are the default. Plain-language opt-in
+can select per-task pushes to the current branch, or a new feature branch in the
+current checkout with per-task pushes and a single PR gated on independent
+whole-goal assessment. No worktree is created. The private worktree plan stores
+the choice, authorization, exact destination and pending and verified Git/host
+operations. The parent checks the live remote and scope before pushing and uses
+that record to reconcile interruptions rather than repeating uncertain writes.
+This is separate from Work's PR delivery; only PR body guidance is shared.
+Quota retries are limited to one per phase, require explicit host/provider
+evidence and an unchanged worktree and HEAD, and honor a reported reset time.
+Checks and recovery rely on agent instructions and OpenCode permissions.
+There is no independent process enforcing the loop or validating handoffs.
 
 Everyday `work` uses session state and its 24-round worker allowance for task
 coordination.

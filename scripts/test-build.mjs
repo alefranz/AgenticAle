@@ -173,6 +173,37 @@ try {
   const packagedAutonomous = await readText(join(fixture.openCodeRoot, "agents", "agenticale", "autonomous.md"));
   check(packagedAutonomous.includes(`model: ${defaultModels.autonomous}`), "default autonomous profile renders its independent packaged model line");
   check(!packagedAutonomous.includes(`model: ${defaultModels.coordinator}`), "default autonomous profile does not reuse the coordinator model");
+  const stripFrontmatter = (text) => text.replace(/^---\n[\s\S]*?\n---\n/, "");
+  const autonomousBody = stripFrontmatter(packagedAutonomous).trim();
+  const authoredAutonomous = (await readText(join(repository, "adapters", "opencode", "autonomous.md"))).replace(/\r\n?/g, "\n").trim();
+  check(autonomousBody === authoredAutonomous, "Autonomous renders the complete authored parent instructions");
+
+  // Pin the delivery gates in the rendered prompt, not live agent behavior.
+  const autonomousContract = autonomousBody.replace(/\s+/g, " ");
+  check(/Use plain English only: no flags or configuration.*Local commits only are the default once authorized.*only on an explicit request/.test(autonomousContract),
+    "Autonomous requires plain-language opt-in to remote delivery; authorized local only is the default");
+  check(/Reuse the recorded choice and destination on resume.*new explicit authorization for a change in delivery/.test(autonomousContract),
+    "Autonomous persists project delivery and does not infer a new target on resume");
+  check(/Both are read-only with respect to Git and hosting.*no branch creation, commits, pushes or PRs/.test(autonomousContract)
+    && /Never create a worktree automatically/.test(autonomousContract),
+    "Autonomous plan/status cannot mutate Git or host; execution uses the existing checkout");
+  check(/no child may stage, commit, change branches, make any other Git or hosting writes/.test(autonomousContract)
+    && /Only the parent performs authorized Git and hosting writes/.test(autonomousContract),
+    "Autonomous delegates work but not delivery writes");
+  check(/Push each accepted changed task to that branch.*explicitly select that branch for direct pushes/.test(autonomousContract)
+    && /Create the new branch from the current HEAD in this checkout/.test(autonomousContract)
+    && /confirm that task's push before starting another task or assessment.*Tasks without changes only record their outcome; do not commit or push/.test(autonomousContract),
+    "Autonomous supports direct and new-feature-branch pushes one accepted change at a time, never for no-ops");
+  check(/read the actual destination's live tip.*Verify the full outgoing range.*Stop on unrelated outgoing commits, an unexpected remote tip, divergence/.test(autonomousContract)
+    && /ordinary non-force push/.test(autonomousContract),
+    "Autonomous checks live remote and outgoing scope and never uses force to reconcile");
+  check(/create the PR only with a passing whole-goal assessment, a non-empty reviewed PR diff, and the exact assessed commit confirmed at the pushed head/.test(autonomousContract)
+    && /Load `pull-request-description` by exact ID.*Confirm no PR exists for the exact head\/base repositories and refs/.test(autonomousContract)
+    && openCodeRel.includes("skills/pull-request-description/SKILL.md"),
+    "Autonomous gates a single PR on the assessed pushed diff, PR body guidance and exact-identity lookup");
+  check(/record the pending operation with its expected before\/after state/.test(autonomousContract)
+    && /If a push response is uncertain, check the exact live ref.*If a PR response is uncertain, look up the exact head\/base pair.*rather than repeating the write/.test(autonomousContract),
+    "Autonomous records pending writes and reconciles an uncertain push or PR before retrying");
 
   // Each profile keeps its adapter metadata (subagent mode + exact deny set).
   const readOnly = ["explore", "consult", "consult-hard"];
@@ -190,7 +221,6 @@ try {
 
   // Body is copied verbatim from the capability-neutral task contract.
   const reviewContract = (await readText(join(repository, "skills", "work", "references", "tasks", "review.md"))).replace(/\r\n?/g, "\n");
-  const stripFrontmatter = (text) => text.replace(/^---\n[\s\S]*?\n---\n/, "");
   const reviewProfile = await readText(join(fixture.openCodeRoot, "agents", "agenticale", "review.md"));
   check(stripFrontmatter(reviewProfile).trim() === reviewContract.trim(), "review profile body is verbatim the review task contract");
 
