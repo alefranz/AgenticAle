@@ -20,6 +20,8 @@ flowchart LR
     D -->|"clean / checks pass"| E["Report<br/>checks + evidence"]
 ```
 
+![Task → coordinator hub → implementation / independent inspection loop with correction → checked change + evidence](docs/assets/reviewed-work.webp)
+
 A clearly mechanical slice may close its iteration on its deterministic check
 alone, without independent slice review — that closes iteration only and does
 not replace the required independent acceptance review before delivery.
