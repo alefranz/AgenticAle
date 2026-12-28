@@ -238,6 +238,24 @@ function validateSkillWork() {
   if (!body.includes("references/tasks/")) {
     fail(path, "body must reference references/tasks/", "keep the task-contract routing reference");
   }
+  // Unattended coordinator reports go to the parent as a compact
+  // plain-language handoff (see adapters/opencode/autonomous.md Execution
+  // loop), never as a JSON envelope. The bullet's content list is the
+  // regression contract: it must keep both the success contents (status,
+  // changed paths, checks/review, budget) and the stop contents (`blocked`
+  // only for intervention, blockers, continuation for incomplete stops).
+  const unattendedStart = body.indexOf("- Only when the task finishes or must stop");
+  const unattendedBullet = unattendedStart < 0 ? "" : body.slice(unattendedStart, body.indexOf("\n", unattendedStart));
+  if (!unattendedBullet.includes("compact plain-language report to the parent")
+    || !unattendedBullet.includes("without a JSON envelope")
+    || unattendedBullet.includes("exactly one JSON object")) {
+    fail(path, "unattended final report must be a compact plain-language report to the parent without a JSON envelope", "restore the plain-language parent report rule");
+  }
+  for (const marker of ["completion status", "changed paths", "verification and review evidence", "remaining budget", "blockers", "Reserve `blocked`", "continuation details for incomplete stops", "Keep child reports internal"]) {
+    if (!unattendedBullet.includes(marker)) {
+      fail(path, `unattended final report must include '${marker}'`, "restore the preserved unattended-report contents");
+    }
+  }
 }
 
 // The shared round contract is a plain reference (no frontmatter), loaded by
