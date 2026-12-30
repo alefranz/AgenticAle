@@ -55,16 +55,17 @@ node scripts/check-plugin-version.mjs --base public/main
 git diff --check
 ```
 
-- `validate.mjs` checks the authored source of truth: 45 required files
+- `validate.mjs` checks the authored source of truth: 44 source-of-truth files
   (including the flat model config at `adapters/opencode/models.json`, the
   model-configuration fragment at `adapters/plugin/model-configuration.md`,
-  the adapter-owned coordinator and Autonomous bodies, the OpenCode-only
-  `autonomous-state.mjs` helper, the `session-stats.mjs` helper, the
-  configure skill's five discovery references, and the authored root
+  the adapter-owned coordinator and Autonomous bodies, the `session-stats.mjs`
+  helper, the configure skill's five discovery references, and the authored root
   preferences starter at `examples/preferences.example.md`), 5
   capability-neutral task contracts, 7 OpenCode adapter worker profiles plus
-  the conditional coordinator entry, 3 OpenCode
-  command templates, the absence of the retired layout, and sanitation.
+  the conditional coordinator entry, 3 OpenCode command templates, the 45 KiB
+  read budget (including `adapters/opencode/autonomous.md` and
+  `adapters/opencode/coordinator.md`), the absence of the retired layout, and
+  sanitation.
 - `test-models.mjs` covers the flat model configuration
   (`scripts/model-config.mjs`) and its build/installer behavior: validation of
   the flat role map (seven worker roles plus the optional coordinator session
@@ -85,16 +86,9 @@ git diff --check
   `--live` additionally exercises the CLI against the running OpenCode server
   for the calling session, and skips cleanly when it is unavailable.
 - `test-installer.mjs` covers the OpenCode and standalone
-  installers, including ownership, uninstall directory cleanup, per-role model
-  selection (`--models PATH|PRESET` or `--no-model`), and a smoke test of the
-  installed Autonomous Markdown state helper in isolated temporary directories.
-- `test-autonomous-state.mjs` exercises the plain-Markdown state helper's
-  read-only `status`, `init`/`save`/`close` lifecycle, linked-worktree
-  isolation, symlink/env-override rejection, and path-case stability. The
-  on-demand cross-platform workflow runs both suites on Windows and macOS.
-- `test-install-wrappers.mjs` tests the POSIX wrapper with a local fixture
-  server and verifies an installed Autonomous helper runs after the release
-  archive has been cleaned up.
+  installers, including ownership, uninstall directory cleanup, and per-role model
+  selection (`--models PATH|PRESET` or `--no-model`) rendered into the
+  generated profiles, in isolated temporary directories.
 - `test-build.mjs` covers the four build output roots, per-role model
   rendering from the flat model config, argument behavior, and artifact drift.
 - `publish-default-plugin.mjs --check` verifies the committed plugin and both

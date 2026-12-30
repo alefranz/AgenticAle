@@ -22,9 +22,9 @@ your [model map](../../guides/model-routing.md#opencode-models-are-set-at-instal
   initial commit: “Plan CSV export with tests. Show me the backlog before
   implementing.”
 - **Expected output.** An ordered backlog with acceptance criteria in the
-  worktree's private Markdown plan, followed by review-checked changes and an
-  assessment. Progress is summarized in the primary conversation; detailed
-  sessions are the native child sessions.
+  checkout's Markdown plan (`.agenticale/autonomous.md` by default), followed
+  by review-checked changes and an assessment. Progress is summarized in the
+  primary conversation; detailed sessions are the native child sessions.
 - **Next step.** Inspect the backlog, then say “Resume. You may commit each
   accepted task locally.” For remote delivery, say where to push and whether
   to open a pull request.
@@ -88,8 +88,7 @@ To go straight through planning and execution, authorize local commits in
 the request or set up a [personal grant](#defaults-and-grants). Then a request
 like “Start. Implement CSV export with tests” can proceed without a picker
 if your delivery choice is settled and every action is already authorized.
-Asking only for a plan or status never writes to Git or publishes anything,
-and “Status” creates no private state when absent.
+Asking only for a plan or status never writes to Git or publishes anything.
 
 ## Steer or stop work
 
@@ -210,7 +209,8 @@ You can skip writing a backlog or calling Astra yourself.
 1. **The coordinator proposes the first milestone.** It returns scope,
    exclusions, ordered tasks, hard dependencies vs. non-gating feedback, and
    verifiable acceptance criteria.
-2. **Autonomous saves the backlog** in the worktree’s private Markdown plan.
+2. **Autonomous saves the backlog** in the plan file
+   (`.agenticale/autonomous.md` by default).
    If you asked to **plan**, it stops here so you can inspect the tasks
    and request changes. If you asked to **start**, it proceeds once the checkout
    is ready, you’ve authorized task commits and any requested remote delivery
@@ -247,17 +247,13 @@ assessment.
 
 ## Portable progress and handoffs
 
-On orderly pause, blocker, transfer or completion, Autonomous prints a
-concise, pasteable handoff with the goal, exclusions, accepted work and
-revision, verification gaps, active restrictions, human decisions, local vs.
-published state, and next safe action.
+The plan file travels with the branch natively through Git. You can use the
+default `.agenticale/autonomous.md` (removed in a final cleanup commit when
+done) or point Autonomous at your own plan with an explicit request or an
+`AGENTS.md` convention:
 
-Tracked progress in the repository is optional (default: conversational
-handoff only). You can ask for a tracked file or add a convention in
-`AGENTS.md`:
-
-- `- Autonomous progress: docs/plans/` — creates a goal-specific plan file
-  such as `docs/plans/csv-export.md`.
+- `- Autonomous progress: docs/plans/` — uses a goal-specific plan file such
+  as `docs/plans/csv-export.md`.
 - `- Autonomous progress: docs/backlog.md` — updates an existing Markdown plan
   that can distinguish implementation from assessment.
 
@@ -265,6 +261,11 @@ A progress convention never grants Git permissions. Autonomous preserves human
 edits, excludes private details (grants, credentials, raw prompts, retries,
 pending writes), and folds updates into reviewed task scope rather than making
 bookkeeping-only pushes.
+
+On orderly pause, blocker, transfer or completion, Autonomous also prints a
+concise, pasteable handoff with the goal, exclusions, accepted work and
+revision, verification gaps, active restrictions, human decisions, local vs.
+published state, and next safe action.
 
 ## Follow the work
 
@@ -292,29 +293,33 @@ HEAD are unchanged from before dispatch. It honors an explicit reset time and
 allows one brief in-session backoff for a transient rate limit without a reset
 time. If quota runs out without a known reset time, Autonomous pauses.
 
+The project plan lives in one normal Markdown file in the checkout —
+default **`.agenticale/autonomous.md`**, or an explicit Markdown path requested
+by you or configured in `AGENTS.md` (for example,
+`- Autonomous progress: docs/plans/` for a goal-specific file like
+`docs/plans/csv-export.md`, or `- Autonomous progress: docs/backlog.md` for an
+existing plan/backlog). The same lifecycle applies in **Local**, **Trunk**, and
+**PR** modes: Autonomous updates the plan file and commits it along with
+accepted task changes, and when the whole goal passes assessment it removes
+the default `.agenticale/autonomous.md` in one final cleanup commit. User- or
+project-specified plan files stay in place unless you ask to remove them.
+
+Autonomous never stores credentials, secrets, or raw personal grants in the
+plan file (grants stay only in `~/.agenticale/preferences.md`).
+
 On **explicit resume** in the same checkout:
 
-- Autonomous reconciles pending branch, commit, push, or PR writes read-only
-  against their live state before retrying anything uncertain.
+- Autonomous reads the plan file and reconciles pending branch, commit, push,
+  or PR writes read-only against their live state before retrying anything
+  uncertain.
 - If an interrupted task left partial edits, Autonomous confirms descendants
   stopped, compares the diff against the task snapshot, and hands preserved
   edits and remaining checks to a fresh coordinator when ownership is clear
   (or asks you about unresolved conflicts).
 
-On **another machine** (no local state): paste the handoff or point to the
-tracked plan. Autonomous reconciles it with repo instructions, Git history,
-the checkout, and remote branch/PR state, resolves authorization for the new
-checkout, and starts fresh local state at the first unfinished step without
-replaying accepted tasks or inferring **Passed** from Git history.
-
-The worktree's private state lives outside Git at
-`~/.agenticale/state/autonomous/<worktree-id>/plan.md` (with `meta.json`
-alongside it), managed by the installed `autonomous-state.mjs` helper. Linked
-worktrees have separate goals. Ask Autonomous for “Status” to see the resolved
-location and next safe action.
-
-### Before updating from `.git` Markdown state
-
-Finish active runs in the old installation, or pause and save a handoff
-before updating. The new agent does not read, import, or remove the retired
-`.git/agenticale-autonomous.md` file; “Resume” does not transfer it.
+On **another machine**: pull the branch containing the plan file (or paste
+the handoff from an orderly pause/blocker/completion). Autonomous reconciles
+it with repo instructions, Git history, the checkout, and remote branch/PR
+state, resolves authorization for the new checkout, and continues at the first
+unfinished step without replaying accepted tasks or inferring **Passed** from
+Git history.

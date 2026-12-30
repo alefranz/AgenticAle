@@ -79,7 +79,6 @@ const requiredPaths = [
   "examples/preferences.example.md",
   "adapters/opencode/adapter.json",
   "adapters/opencode/autonomous.md",
-  "adapters/opencode/autonomous-state.mjs",
   "adapters/opencode/coordinator.md",
   "adapters/opencode/README.md",
   "adapters/opencode/commands/configure.md",

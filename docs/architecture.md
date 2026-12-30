@@ -135,7 +135,7 @@ Work skill, and assess completed milestones. Custom model maps must include
 both keys for Autonomous. The coordinator uses mode `all` so commands can
 select it directly and Autonomous can delegate to fresh coordinator children.
 They dispatch specialists at depth two. The children do not write to Git or
-the hosting service; only the parent maintains private worktree state and delivers
+the hosting service; only the parent maintains the Markdown plan and delivers
 accepted tasks. A new goal takes the explicit choice, applicable `AGENTS.md`
 recommendation, personal `## Autonomous` default, or `local`, in that order.
 The three concrete modes are `local` (commits only), `trunk` (direct per-task
@@ -163,38 +163,39 @@ A project recommendation and a personal default confer no authority. Binding
 restrictions always win. Configure does not save Autonomous settings, and
 project preference files do not participate.
 
-The private worktree plan lives outside Git at
-`~/.agenticale/state/autonomous/<worktree-id>/plan.md` (alongside a tiny
-`meta.json` recording checkout identity, starting revision and `active`/
-`closed` status), managed by the installed `agenticale-autonomous/autonomous-state.mjs`
-helper. Linked worktrees have separate slots. `status` is strictly read-only
-and creates no files when absent; `init`, `save` and `close` update state
-atomically with `0o700` dirs on POSIX and reject symlinked paths, state inside
-the checkout, and Git redirection env overrides. Unfinished goals cannot be
-overwritten.
+The project plan is one normal UTF-8 Markdown file in the checkout — default
+`.agenticale/autonomous.md`, or an explicit Markdown path requested by the
+user or configured via `- Autonomous progress: <path>` in `AGENTS.md`. No
+helper script or out-of-tree state directory is used; Git handles branches,
+worktrees and syncing across machines natively. The same lifecycle applies in
+every mode (`local`, `trunk`, `pr`): the plan file is updated and committed
+alongside accepted task changes, and when the whole goal passes independent
+assessment, the default `.agenticale/autonomous.md` is removed in one final
+cleanup commit (without invalidating the assessment or forcing reassessment
+before opening a PR). User- or project-specified plan files stay in place.
 
 The plan tracks scope, exclusions, steering and effect-based restrictions,
 milestones using the shared outcome vocabulary (**Planned**, **In progress**,
 **Implemented**, **Passed**, **Gaps**, **Incomplete**, **Blocked**), evidence
-with provenance, delivery choice/authorization/targets, pending and verified
-Git/host operations, and next action. Delivery is separate from acceptance and
-assessment. Accepted changes (including docs) run commit and push as separate
-checked steps with `--force-with-lease` against the recorded prior live tip
-across hosted Git, SSH, HTTPS and local remotes. Orderly pauses, blockers,
-transfers and completions emit a pasteable handoff; tracked repo progress is
-optional (explicit request or `- Autonomous progress: <path>` in `AGENTS.md`).
-Cross-machine resume reconciles a supplied handoff or tracked plan with Git
-history, checkout and remote state without replaying accepted tasks. Explicit
-resume of an interrupted task with partial edits hands preserved diffs and
-remaining checks to a fresh coordinator when ownership is clear. This is
-separate from Work's PR delivery; only PR body guidance is shared.
+with provenance, delivery choice/targets (never credentials or raw personal
+grants), pending and verified Git/host operations, and next action. Delivery
+is separate from acceptance and assessment. Accepted changes (including docs
+and cleanup) run commit and push as separate checked steps with
+`--force-with-lease` against the recorded prior live tip across hosted Git,
+SSH, HTTPS and local remotes. Orderly pauses, blockers, transfers and
+completions emit a pasteable handoff. Cross-machine resume reconciles the
+pulled plan file or a supplied handoff with Git history, checkout and remote
+state without replaying accepted tasks. Explicit resume of an interrupted
+task with partial edits hands preserved diffs and remaining checks to a fresh
+coordinator when ownership is clear. This is separate from Work's PR delivery;
+only PR body guidance is shared.
 
 Quota retries are limited to one per phase, require explicit host/provider
 evidence and an unchanged worktree and HEAD, and honor a reported reset time.
 Disruptive side effects trigger immediate suspension of the affected activity
-and equivalent commands across the run, recorded by observed effect in
-`plan.md`; active restrictions are relayed to descendants where supported,
-and restarting requires evidence of isolation or explicit user agreement.
+and equivalent commands across the run, recorded by observed effect in the
+plan file; active restrictions are relayed to descendants where supported, and
+restarting requires evidence of isolation or explicit user agreement.
 
 Everyday `work` uses session state and its 24-round worker allowance for task
 coordination.
@@ -213,8 +214,7 @@ are met. There is no background retry or scheduled recovery.
 The authored source-of-truth layout is what `scripts/validate.mjs` asserts
 exists: the two workflow skills plus their `agents/openai.yaml`, the shared
 `rounds.md`, `pr-delivery.md`, `decomposition.md`, and `outcome-evaluation.md`
-references, the `session-stats.mjs` and OpenCode-only `autonomous-state.mjs`
-helpers, the six
+references, the `session-stats.mjs` helper, the six
 runtime bindings, the five task contracts, the `adapters/opencode/` metadata, the
 `adapters/qwen-code/` metadata, the plugin preference fragment
 (`adapters/plugin/model-configuration.md`), the three supporting skills
@@ -322,9 +322,7 @@ ceiling, normal ability to dispatch children) from the adapter-owned
 coordinator body; it is a session assignment, never a worker route.
 Autonomous additionally requires the `autonomous` key and renders as the
 `agenticale/autonomous` primary profile; custom maps that omit either key do
-not provide Autonomous or its `agenticale-autonomous/autonomous-state.mjs`
-helper. The installed profile embeds the exact absolute helper path under the
-selected config target (plain staging output embeds `null`).
+not provide the complete Autonomous app.
 `implement` and `implement-hard` are distinct profiles that
 reuse the `implement` task-contract body, and `consult`/`consult-hard` reuse
 the `consult` body; their models come from the flat config like every other
@@ -431,7 +429,7 @@ adapters and writes four output roots beneath `--output` (default `dist`):
 | --- | --- |
 | `<output>/plugin/agenticale` | Agent Plugins 1.0 package (`plugin.json` + the five skills and their resources, with the preference fragment appended to the workflow skills) |
 | `<output>/standalone/.agents/skills` | the five standalone skills, no plugin dependency, with the preference fragment appended to the workflow skills |
-| `<output>/opencode` | the six base worker profiles, optional `consult-hard`, and the `coordinator` and `autonomous` profiles when configured — nine with the packaged default — plus the Autonomous state helper when enabled, the same skills, and three command entries |
+| `<output>/opencode` | the six base worker profiles, optional `consult-hard`, and the `coordinator` and `autonomous` profiles when configured — nine with the packaged default — plus the same skills and three command entries |
 | `<output>/qwen-code` | the flat `agents/agenticale-<role>.md` worker profiles (six base roles, optional `consult-hard`, and the flat coordinator when configured — seven profiles with the shared build default and eight with the Qwen installer default), the same five skills; codex-routed model values render a pinned codex executor block instead of a model line |
 
 The build writes `.agenticale-build.json` (schemaVersion 3) describing the
@@ -452,14 +450,12 @@ reported; replacements are backed up.
 | `scripts/install-copilot.mjs` | the modern shared plugin, via `copilot plugin install` | managed by the Copilot plugin store |
 | `codex plugin marketplace add` + `codex plugin add` | the shared plugin from `.agents/plugins/marketplace.json` | managed by the Codex plugin store |
 | `scripts/install-standalone.mjs` | the five standalone skills to project scope (`<cwd>/.agents/skills`, default) or user scope (`~/.agents/skills`) | `.agenticale-standalone-install.json` (schema 1) |
-| `scripts/install.mjs` | generated OpenCode skills, worker and optional profiles, three command entries, and the state helper when Autonomous is configured | `.agenticale-install.json` (package `opencode-agenticale`) |
+| `scripts/install.mjs` | generated OpenCode skills, worker and optional profiles, and three command entries | `.agenticale-install.json` (package `opencode-agenticale`) |
 | `scripts/install.mjs qwen-install` | generated Qwen Code skills and flat `agenticale-*` profiles | `.agenticale-install.json` |
 
 The OpenCode installer is copy-only. It builds to a temporary root and copies the
 generated output into the OpenCode configuration directory; it does not link to
-the repository source. An omitting reinstall or uninstall removes the helper
-only if its bytes match the ownership digest. Neither touches private run
-state or reads or migrates the retired Markdown plan.
+the repository source.
 The standalone installer provides an alternative local skill install for Codex
 CLI, the VS Code extension, and Codex in the ChatGPT desktop app.
 The Qwen Code installer is copy-only with no legacy migrations. It reuses the

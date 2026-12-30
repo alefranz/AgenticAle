@@ -42,8 +42,7 @@ stops execution, report the exact host evidence, whether every dispatched
 child is terminal, completed and unchecked work, and the current partial
 state. Do not retry the phase yourself; Autonomous owns its bounded retry
 decision. Never recursively dispatch a coordinator or Autonomous. Relay
-consequential choices through the parent. Do not invoke Autonomous's state
-helper or edit its private state.
+consequential choices through the parent. Do not edit Autonomous's plan file.
 
 When invoked directly in the user's session, surface progress, decisions, and final reports
 directly. Ask the user when a consequential choice is theirs to make; never

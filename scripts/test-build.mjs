@@ -9,7 +9,6 @@ import assert from "node:assert/strict";
 
 const repository = resolve(import.meta.dirname, "..");
 const build = join(repository, "scripts", "build.mjs");
-const autonomousHelper = "agenticale-autonomous/autonomous-state.mjs";
 const scratch = await mkdtemp(join(tmpdir(), "agenticale-build-test-"));
 let assertions = 0;
 
@@ -91,11 +90,6 @@ try {
   check(standaloneRel.includes("work/SKILL.md") && standaloneRel.includes("review/SKILL.md"), "standalone bundle contains workflow skills");
   check(openCodeRel.includes("commands/work.md") && openCodeRel.includes("agents/agenticale/autonomous.md"), "OpenCode bundle contains commands and Autonomous profile");
   const qwenRel = await listRelative(fixture.qwenCodeRoot);
-  check(![pluginRel, standaloneRel, qwenRel].some((paths) => paths.some((path) => path.endsWith("autonomous-state.mjs"))),
-    "the Autonomous helper is not distributed in the plugin, standalone or Qwen Code bundles");
-  check(openCodeRel.includes(autonomousHelper)
-    && (await readFile(join(fixture.openCodeRoot, autonomousHelper))).equals(await readFile(join(repository, "adapters/opencode/autonomous-state.mjs"))),
-    "the default OpenCode build ships the exact authored helper");
   check(JSON.stringify(await listRelative(join(fixture.qwenCodeRoot, "skills"))) === JSON.stringify(standaloneRel), "Qwen Code bundle ships the exact five-skill inventory (file set identical to the standalone bundle)");
 
   // No routing artifact ships in any output root (the flat model config is a
@@ -190,8 +184,7 @@ try {
   const stripFrontmatter = (text) => text.replace(/^---\n[\s\S]*?\n---\n/, "");
   const autonomousBody = stripFrontmatter(packagedAutonomous).trim();
   const authoredAutonomous = (await readText(join(repository, "adapters", "opencode", "autonomous.md"))).replace(/\r\n?/g, "\n").trim();
-  check(autonomousBody === authoredAutonomous.replace("@@AUTONOMOUS_STATE_HELPER@@", "null"),
-    "staging output renders the complete parent instructions without claiming an installed helper path");
+  check(autonomousBody === authoredAutonomous, "Autonomous renders the complete authored parent instructions");
   const autonomousFrontmatter = packagedAutonomous.split("\n---\n", 1)[0];
   check(/^mode: primary$/m.test(autonomousFrontmatter) && /- action: edit/.test(autonomousFrontmatter) && !/action: question/.test(autonomousFrontmatter),
     "Autonomous frontmatter keeps primary mode, denies edit, and allows question");
@@ -299,8 +292,8 @@ try {
   check(noModelState.coordinator === null, "--no-model build state records no coordinator");
   const noModelRel = await listRelative(noModel.openCodeRoot);
   check(!noModelRel.some((path) => path.endsWith("coordinator.md")), "--no-model bundle generates no coordinator profile");
-  check(!noModelRel.includes(autonomousHelper) && !noModelRel.includes("agents/agenticale/autonomous.md"),
-    "--no-model omits both Autonomous and its state helper");
+  check(!noModelRel.includes("agents/agenticale/autonomous.md"),
+    "--no-model omits the Autonomous profile");
   for (const name of BASE_ROLES) {
     const text = await readText(join(noModel.qwenCodeRoot, "agents", `agenticale-${name}.md`));
     check(!/^model:/m.test(text) && !text.includes("executor:"), `${name} Qwen profile inherits (no model line, no executor) under --no-model`);
@@ -356,7 +349,7 @@ try {
   {
     const exampleFixture = await buildFixture("example-preset", ["--models", "example"]);
     const exampleRel = await listRelative(exampleFixture.openCodeRoot);
-    check(exampleRel.includes(autonomousHelper) && exampleRel.includes("agents/agenticale/autonomous.md"), "example preset includes the Autonomous profile and state helper");
+    check(exampleRel.includes("agents/agenticale/autonomous.md"), "example preset includes the Autonomous profile");
     const exampleProfiles = exampleRel.filter((path) => path.startsWith("agents/agenticale/")).map((path) => path.split("/").pop().replace(".md", ""));
     check(JSON.stringify(exampleProfiles.sort()) === JSON.stringify([...ALL_ROLES, "coordinator", "autonomous"].sort()), "example preset renders exactly 2 primary + 7 worker profiles");
     for (const role of ALL_ROLES) {
@@ -426,8 +419,6 @@ try {
     await writeFile(codexCoordinatorModels, JSON.stringify({ coordinator: "openai/gpt-6.2-sol#high" }), "utf8");
     const codexCoordinatorFixture = await buildFixture("codex-coordinator", ["--models", codexCoordinatorModels]);
     const codexCoordinatorRel = await listRelative(codexCoordinatorFixture.qwenCodeRoot);
-    check(!(await listRelative(codexCoordinatorFixture.openCodeRoot)).includes(autonomousHelper),
-      "a coordinator-only map omits the Autonomous state helper");
     check(!codexCoordinatorRel.some((path) => path.endsWith("agenticale-coordinator.md")), "codex-routed coordinator is omitted from the qwen-code output");
     const codexCoordinatorState = JSON.parse(await readText(codexCoordinatorFixture.buildState));
     check(codexCoordinatorState.qwenCode.coordinator === null, "codex-routed coordinator build state records no qwenCode coordinator");

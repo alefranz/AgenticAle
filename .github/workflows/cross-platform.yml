@@ -34,9 +34,6 @@ jobs:
       - name: Test models
         run: node scripts/test-models.mjs
 
-      - name: Test Autonomous state helper
-        run: node scripts/test-autonomous-state.mjs
-
       - name: Test installers (OpenCode + standalone)
         run: node scripts/test-installer.mjs
 

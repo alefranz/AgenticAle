@@ -42,12 +42,6 @@ From this adapter plus the flat model config, the build emits:
   `mode: primary` agent with the normal ability to dispatch children (no
   `subagent` denial, no step ceiling) and the adapter-owned workflow-neutral
   body `adapters/opencode/coordinator.md`.
-- `dist/opencode/agents/agenticale/autonomous.md` and
-  `dist/opencode/agenticale-autonomous/autonomous-state.mjs` — the Autonomous
-  primary agent and its plain-Markdown private-state helper, only when
-  `autonomous` and `coordinator` are configured. `scripts/install.mjs` embeds
-  the installed helper path under the selected target; plain build output
-  embeds `null`. Neither file ships in the shared plugin.
 - `dist/opencode/skills/` — the five public skills copied with their discovery
   metadata (see §6).
 - `dist/opencode/commands/work.md`, `dist/opencode/commands/review.md`, and
@@ -66,7 +60,7 @@ coordinator is the session that runs the `work` or `review`
 skill; it becomes a profile only when explicitly configured, and it is never a
 `mode: subagent` worker.
 
-The adapter metadata contains no model values (those come
+This adapter is **metadata only**. It contains no model values (those come
 from the flat model config, `adapters/opencode/models.json` by default or the
 `--models PATH|PRESET` / `--no-model` option, at build and install time) and
 no neutral
