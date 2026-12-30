@@ -163,10 +163,22 @@ A project recommendation and a personal default confer no authority. Binding
 restrictions always win. Configure does not save Autonomous settings, and
 project preference files do not participate.
 
-The private worktree plan stores the concrete selection, authorization basis,
-exact destination and pending and verified Git/host operations. For any
-accepted change, including documentation, the parent records commit intent
-before staging. It checks the expected branch, HEAD, index and reviewed
+The private worktree plan records each milestone's agreed scope, exclusions,
+hard dependencies, outstanding human decisions, criteria, evidence and next
+action. The plan, coordinator reports, assessment, progress and resume use the
+same outcomes: **Planned** (ready to select work), **In progress** (reconcile
+active work), **Implemented** (tasks accepted, assessment pending), **Passed**
+(criteria met at the assessed revision), **Gaps** (targeted remediation),
+**Incomplete** (outstanding verification) and **Blocked** (unresolved
+dependency). Defects and missing evidence can coexist. Useful but non-gating
+feedback does not stop other safe, independent, authorized work; existing
+gates still apply.
+
+Delivery is tracked separately: the plan stores the concrete selection,
+authorization basis, exact destination and pending and verified Git/host
+operations. A pushed milestone can be **Implemented** without being
+**Passed**. For any accepted change, including documentation, the parent
+records commit intent before staging. It checks the expected branch, HEAD, index and reviewed
 paths and content, stages only those paths, and checks the entire staged diff
 before committing. It stops on any failure. It verifies the commit's parent,
 paths and content and a clean tree, then persists the verified commit before
@@ -190,6 +202,17 @@ matches the pending push's OID, it records success without repeating the
 write. PR creation still requires independent assessment tied to the exact
 pushed head and assessed base. This is separate from Work's PR delivery;
 only PR body guidance is shared.
+
+Evidence records tie each check to the criterion, tested revision or exact
+working-tree content, relevant environment, command or procedure, result
+and artifact provenance. A fresh assessor independently inspects applicable
+evidence and distinguishes reuse from reproduction. It reproduces uncertain
+or high-risk claims when safe and reports unavailable required evidence as
+**Incomplete**. Reuse waives neither mandatory project checks nor fresh
+specialist review for product changes or independent whole-goal assessment.
+On resume, the dispatcher reads the plan first and reconciles restrictions,
+outcomes, evidence and delivery with actual state. It resumes an unassessed
+push at assessment rather than replaying accepted tasks or inferring a pass.
 
 Quota retries are limited to one per phase, require explicit host/provider
 evidence and an unchanged worktree and HEAD, and honor a reported reset time.

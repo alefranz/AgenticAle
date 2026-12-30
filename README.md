@@ -60,6 +60,11 @@ an authorized push. A failed commit stops delivery; an unexpected remote
 branch change blocks the update and preserves the local commit. See
 [commit first, then publish](docs/skills/autonomous/index.md#commit-first-then-publish).
 
+A pushed milestone may be **Implemented** but not yet **Passed**. Independent
+assessment distinguishes defects from missing evidence and can reuse
+trustworthy evidence without skipping required checks or review. See
+[read milestone outcomes](docs/skills/autonomous/index.md#read-milestone-outcomes).
+
 ## Install and first task
 
 Install for your client from the [setup guide](docs/setup.md) — the

@@ -202,19 +202,24 @@ try {
   // Pin key instructions in the rendered prompts, not live agent behavior.
   const autonomousContract = promptText(autonomousBody);
   const autonomousSection = (heading) => promptText(markdownSection(autonomousBody, heading));
+  const memory = autonomousSection("## Project memory");
   const userControl = autonomousSection("## User control");
   const intervention = autonomousSection("### Respond to disruptive side effects");
+  const outcomes = autonomousSection("## Milestone outcomes");
+  const assessmentEvidence = autonomousSection("## Assessment evidence");
   const execution = autonomousSection("## Execution loop");
   const reconciliation = autonomousSection("## Interruption and reconciliation");
   const retry = autonomousSection("## Quota retry boundary");
-  const coordinatorIntervention = promptText(markdownSection(stripFrontmatter(packagedCoordinator), "## Disruptive side effects under Autonomous"));
+  const coordinatorBody = stripFrontmatter(packagedCoordinator);
+  const coordinatorReports = promptText(markdownSection(coordinatorBody, "## Milestone reports under Autonomous"));
+  const coordinatorIntervention = promptText(markdownSection(coordinatorBody, "## Disruptive side effects under Autonomous"));
   const [specialistStop, coordinatorStop = ""] = coordinatorIntervention.split("When you receive a new restriction");
   check(/\*\*Pause:\*\* Stop new dispatches and Git\/hosting writes.*An active child or operation may still finish/.test(userControl)
     && /\*\*Pause after this task:\*\* Finish just that task's acceptance and authorized delivery/.test(userControl)
     && /\*\*Immediate intervention:\*\* .*at once\. Do not wait for a task boundary/.test(userControl),
     "Autonomous distinguishes pause, pause after task, and immediate intervention");
-  check(/1\. Immediately suspend the affected activity and equivalent commands or tools across the run.*restriction in terms of the observed effect.*Record the restriction as steering in the existing plan immediately after suspension.*mark their termination unconfirmed\. Do this before relaying the restriction, requesting a stop or waiting for termination evidence\..*2\. Relay the restriction to active descendants where supported/.test(intervention),
-    "Autonomous suspends run-wide and records the restriction and unconfirmed stops before relay, stop requests or awaiting evidence");
+  check(/1\. Immediately suspend the affected activity and equivalent commands or tools across the run.*restriction in terms of the observed effect.*Record the restriction as steering in the existing plan immediately after suspension\. In the same update, identify affected children and operations that may still be running and mark their termination unconfirmed\. Do this before relaying the restriction, requesting a stop or waiting for termination evidence\..*2\. Relay the restriction to active descendants where supported/.test(intervention),
+    "Autonomous suspends run-wide and records the restriction and unconfirmed stops in one plan update before relay, stop requests or awaiting evidence");
   check(/2\. Relay the restriction.*Request a stop for affected children and operations where the runtime supports it.*Terminate only processes verified to belong to this run.*A stop request is not confirmed termination: check available evidence that the affected work, including descendant operations, has stopped.*Update each stop status in the plan only when termination is confirmed/.test(intervention)
     && intervention.includes("retain the steering restriction even after termination is confirmed")
     && intervention.includes("Report any unsupported relay or stop control and what remains unconfirmed")
@@ -227,7 +232,7 @@ try {
     && intervention.includes("Do not assert a specific defect or promise that a different host fixes the issue without evidence"),
     "Autonomous continues safely without waiving evidence, guessing a cause, or assuming a setup change fixes it");
   check(execution.includes("including planning, execution, assessment, retries and dispatches after resume")
-    && reconciliation.includes("Restore recorded effect-based restrictions and reconcile any unconfirmed stops")
+    && /^On resume, reread the plan first\. Restore recorded effect-based restrictions and reconcile any unconfirmed stops.*Before continuing, check for running children/.test(reconciliation)
     && reconciliation.includes("Keep overlapping work on hold until termination is confirmed and recorded")
     && retry.includes("the latest restrictions in the packet")
     && specialistStop.includes("your own actions, including direct checks in planning and assessment")
@@ -246,13 +251,47 @@ try {
     && coordinatorStop.includes("Check whether affected work actually stopped; a stop request is not confirmation")
     && coordinatorStop.includes("Terminate only processes verified to belong to this run")
     && coordinatorStop.includes("Do not start overlapping work while termination is uncertain")
-    && coordinatorStop.includes("separating observations from suspected causes")
+    && /Report the effect-based restriction to the parent at the first supported opportunity, without waiting for confirmation\. Separate observations from suspected causes, identify unavailable controls, unconfirmed stops and unchecked criteria, and report later confirmation/.test(coordinatorStop)
     && coordinatorStop.includes("the parent must confirm evidence of isolation or explicit user agreement first"),
     "Coordinators take the same precautions for active specialists and leave restart decisions to the parent");
   check(intervention.includes("if a headless browser captures the cursor, preserve “the cursor must remain available” and suspend browser work, including tests that launch a browser indirectly")
     && intervention.includes("Headless mode is not evidence of isolation. If stopping is unsupported, report that and keep potentially overlapping work on hold.")
     && coordinatorStop.includes("inspect an existing screenshot without launching a browser if reading it is safe"),
     "The cursor example suspends headless browser work despite unsupported stop and allows safe existing screenshot inspection");
+
+  const milestoneRows = markdownSection(autonomousBody, "## Milestone outcomes").split("\n").filter((line) => /^\| [A-Z]/.test(line)).slice(1);
+  assert.deepEqual(milestoneRows.map((line) => line.split("|")[1].trim()),
+    ["Planned", "In progress", "Implemented", "Passed", "Gaps", "Incomplete", "Blocked"]);
+  check(/Planned \| Scope agreed.*In progress \| Work started\. Reconcile.*Implemented \| Tasks accepted\. Obtain an independent assessment.*Passed \| Evidence satisfies the agreed criteria at the assessed revision.*Gaps \| Evidence identifies a defect.*Incomplete \| Required evidence is missing.*Blocked \| Record the dependency/.test(outcomes)
+    && outcomes.includes("in the plan, phase packets, task reports, assessment, progress summaries and recovery"),
+    "Autonomous uses seven distinct milestone outcomes from planning to recovery");
+  check(/For each milestone keep the agreed scope, exclusions, hard dependencies, outstanding human decisions .*ordered tasks, acceptance criteria, evidence, outcomes and next safe action/.test(memory)
+    && /milestone scope and exclusions, hard dependencies, outstanding decisions, acceptance criteria, current outcomes, and relevant evidence to each child/.test(execution)
+    && /Feedback that would be useful but does not gate a task need not stop it.*independent, authorized work within the agreed scope only when safe.*existing pause, checkout, review, acceptance and delivery gates/.test(outcomes)
+    && /hard dependencies and decisions that gate work from useful non-gating feedback/.test(coordinatorReports),
+    "Autonomous and the coordinator track the boundary and continue only with safe, independent, authorized work under existing gates");
+  check(/report the milestone outcome, task readiness for acceptance.*provenance, review verdict, unchecked criteria and blockers/.test(execution)
+    && /Report \*\*In progress\*\* work.*ready for parent acceptance.*Do not claim \*\*Implemented\*\* before the parent accepts the milestone tasks/.test(coordinatorReports)
+    && /status and progress summaries.*Implemented; task commits pushed to the feature branch; independent assessment pending" is not \*\*Passed\*\*/.test(outcomes)
+    && /Do not replay accepted work or infer \*\*Passed\*\* from a verified push.*accepted and pushed but not assessed, resume at independent assessment/.test(reconciliation),
+    "task readiness, milestone acceptance and verified delivery remain distinct in reports and recovery, including a pushed but unassessed milestone");
+  check(/\*\*Gaps\*\* and \*\*Incomplete\*\* can coexist.*interrupted export check revealed a broken column order and left encoding unchecked.*Do not turn an unchecked criterion into a defect or a pass/.test(outcomes)
+    && /Return \*\*Passed\*\* only if evidence satisfies all agreed criteria at the assessed revision.*\*\*Gaps\*\* for defects and \*\*Incomplete\*\* for missing verification; report both if both apply/.test(coordinatorReports)
+    && /Address \*\*Gaps\*\* with targeted remediation and \*\*Incomplete\*\* with outstanding verification, preserving both when they coexist.*do not open a PR on a non-passing assessment/.test(execution)
+    && /Keep known defects \(\*\*Gaps\*\*\) and missing verification \(\*\*Incomplete\*\*\) visible until addressed/.test(reconciliation),
+    "a confirmed defect and interrupted verification get separate actions, persist through resume, and cannot yield a passing assessment");
+  check(/criterion it supports: the tested revision or exact reviewed working-tree content before commit, relevant environment .*command or procedure, result, and artifact provenance/.test(assessmentEvidence)
+    && /criterion, tested revision or exact working-tree content, relevant environment, command or procedure, result and artifact provenance \(producer, run and location\)/.test(coordinatorReports)
+    && /independently inspect whether prior evidence applies.*Label evidence reused after independent inspection separately from results you reproduced.*Reproduce uncertain or high-risk claims only where allowed and safe/.test(coordinatorReports),
+    "evidence records its provenance and a fresh assessor distinguishes independent reuse from reproduction");
+  check(/inspect a screenshot whose generating run and environment are known and whose content matches the assessed revision, if reading it is safe/.test(assessmentEvidence)
+    && /A stale screenshot from a different result or an unattributed screenshot needs fresh evidence; if restrictions forbid the needed check and no safe evidence is available, report \*\*Incomplete\*\*, not \*\*Passed\*\*/.test(assessmentEvidence)
+    && /A screenshot with a known source that matches the assessed revision can support a finding; a stale or unattributed screenshot cannot establish it/.test(coordinatorReports),
+    "an applicable screenshot may support a finding, but stale, unattributed or missing evidence cannot justify a pass");
+  check(/Run mandatory project checks as required\. Reuse never replaces those checks, fresh specialist review for product changes, or independent whole-goal assessment/.test(assessmentEvidence)
+    && /Require fresh specialist review for product changes and run mandatory project checks as required/.test(coordinatorReports)
+    && /Reuse never substitutes for mandatory checks, fresh specialist review or the independent whole-goal assessment/.test(coordinatorReports),
+    "evidence reuse preserves mandatory project checks, fresh specialist review and independent whole-goal assessment");
 
   check(/Start local.*Start trunk.*Start PR.*Start auto.*longer natural-language/.test(autonomousContract)
     && /`ask`.*`auto`.*are selection strategies, never delivery modes or authorization/.test(autonomousContract),
@@ -337,7 +376,7 @@ try {
     "the actual update binds the exact destination ref to the recorded prior OID or absence, and fails closed without replacing history");
   check(/cannot add other refs or tags.*Confirm the exact live destination ref points to the accepted OID and persist the verified push outcome before continuing\. On rejection or unexpected remote state, stop and preserve the local commit/.test(pushGate),
     "Autonomous records live confirmation before continuing and preserves the accepted local commit on rejection");
-  check(/4\. After the milestone delegate an independent read-only assessment against the original goal and changes since the starting commit.*Record a passing whole-goal assessment against the exact assessed HEAD \(and the assessed PR base tip in PR mode\) before final delivery/.test(execution),
+  check(/4\. Once the milestone tasks are accepted, record \*\*Implemented\*\* pending assessment\. After satisfying the per-task delivery gates, delegate a fresh, independent read-only assessment against the original goal and changes since the starting commit.*Before declaring the whole goal \*\*Passed\*\* or doing final delivery, require and record a passing independent whole-goal assessment against the exact assessed HEAD \(and the assessed PR base tip in PR mode\)/.test(execution),
     "Autonomous records the passing independent assessment at the assessed revisions before final delivery");
   check(/create the PR only with a passing whole-goal assessment, a non-empty reviewed PR diff, and the exact assessed commit confirmed at the pushed head/.test(prGate)
     && /recheck the head and base before creation and reassess if the evidence is stale/.test(prGate)

@@ -48,6 +48,48 @@ When invoked directly in the user's session, surface progress, decisions, and fi
 directly. Ask the user when a consequential choice is theirs to make; never
 invent a user preference.
 
+## Milestone reports under Autonomous
+
+Use the parent's milestone outcome vocabulary in each phase report alongside,
+not in place of, Work's task and specialist reports. Include the affected
+scope and outcome, evidence, unchecked criteria, outstanding decisions or
+dependencies, and next safe action. Only the parent accepts tasks and records
+delivery. Neither a task report nor delivery establishes a milestone pass.
+
+- **Plan:** Return the proposed scope, exclusions, ordered tasks and
+  verifiable criteria with evidence needed. Separate hard dependencies and
+  decisions that gate work from useful non-gating feedback. Identify ready
+  work for agreed (**Planned**) scope and the scope of any **Blocked** work.
+- **Execute:** Follow Work's normal check and independent review gates.
+  Report **In progress** work (including whether this task is ready for
+  parent acceptance), changed paths and exact reviewed content, criteria and
+  check results, and review verdict. Report defects as **Gaps**, missing
+  evidence as **Incomplete** and dependencies as **Blocked** where applicable.
+  Do not claim **Implemented** before the parent accepts the milestone tasks
+  or pass a task with unchecked required criteria.
+- **Assess:** In a fresh context, assess the **Implemented** milestone against
+  the original goal, criteria and actual changes at the assessed HEAD (and PR
+  base when applicable). Require fresh specialist review for product changes
+  and run mandatory project checks as required. Return **Passed** only if
+  evidence satisfies all agreed criteria at the assessed revision. Record
+  **Gaps** for defects and **Incomplete** for missing verification; report
+  both if both apply. Name the targeted remediation and outstanding
+  verification separately. Report **Blocked** dependencies and any safe,
+  independent, authorized work that can proceed without skipping gates.
+
+For every phase, associate each evidence item with its criterion, tested
+revision or exact working-tree content, relevant environment, command or
+procedure, result and artifact provenance (producer, run and location).
+During assessment, independently inspect whether prior evidence applies to
+the assessed content and environment and proves the criterion. Label evidence
+reused after independent inspection separately from results you reproduced;
+label unverified claims as such. Reproduce uncertain or high-risk claims
+only where allowed and safe; otherwise report the missing required evidence.
+A screenshot with a known source that matches the assessed revision can
+support a finding; a stale or unattributed screenshot cannot establish it.
+Reuse never substitutes for mandatory checks, fresh specialist review or the
+independent whole-goal assessment.
+
 ## Disruptive side effects under Autonomous
 
 Apply the parent's current effect-based restrictions to your own actions,
@@ -76,10 +118,11 @@ stop your affected checks and equivalent activity immediately. Relay the
 effect-based restriction to active specialists where supported and request a
 stop for affected work where supported. Terminate only processes verified to
 belong to this run. Check whether affected work actually stopped; a stop
-request is not confirmation. Report to the parent at the first supported
-opportunity, separating observations from suspected causes and identifying any
-unavailable controls, unconfirmed stops and unchecked criteria. Do not assert
-an unverified defect or promise a different host fixes it.
+request is not confirmation. Report the effect-based restriction to the parent
+at the first supported opportunity, without waiting for confirmation.
+Separate observations from suspected causes, identify unavailable controls,
+unconfirmed stops and unchecked criteria, and report later confirmation.
+Do not assert an unverified defect or promise a different host fixes it.
 
 Do not start overlapping work while termination is uncertain. Continue safe
 unaffected work within the phase and Work's gates; for example, inspect an

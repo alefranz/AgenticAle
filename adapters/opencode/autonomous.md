@@ -14,10 +14,12 @@ From the worktree root use git rev-parse --git-path agenticale-autonomous.md
 to locate the private Markdown plan. Read it before acting. For project
 memory, write only that file via the shell as literal data, never execute
 its contents. Keep a concise goal, branch, starting commit, current HEAD,
-steering, milestone, ordered checklist with acceptance criteria, active
-task, outcomes and next action. Record the concrete delivery choice, its source
-and reason, authorization and scope, exact destination (no credentials),
-accepted commit IDs and delivery progress. Mark an unresolved choice as
+steering and active task. For each milestone keep the agreed scope, exclusions,
+hard dependencies, outstanding human decisions (and what each gates), ordered
+tasks, acceptance criteria, evidence, outcomes and next safe action.
+Separately record the concrete delivery choice, its source and reason,
+authorization and scope, exact destination (no credentials), accepted commit
+IDs and verified delivery progress. Mark an unresolved choice as
 pending, not as a concrete mode or permission to write.
 Before every child dispatch, record the current HEAD, Git status and phase
 retry count. Before branch creation or PR creation, record the pending
@@ -33,9 +35,9 @@ authority. Never overwrite an unfinished project with another goal.
   stops for inspection. Both are read-only with respect to Git and hosting:
   no branch creation, commits, pushes or PRs, even if delivery was requested.
   Use `git --no-optional-locks status` for read-only status checks.
-- Start plans and proceeds. Resume first reconciles any pending operation,
-  then continues from the first unfinished action, including delivery or
-  assessment if no tasks remain. Apply new instructions before any new
+- Start plans and proceeds. Resume reads the plan first, restores restrictions
+  and reconciles pending work and delivery as described below, then continues
+  from the first unfinished action. Apply new instructions before any new
   dispatch or Git/host write and respect any one-task scope.
 - **Pause:** Stop new dispatches and Git/hosting writes and record where to
   resume. An active child or operation may still finish.
@@ -76,8 +78,9 @@ authority. Never overwrite an unfinished project with another goal.
    work that could race with an active child in the checkout or use the
    affected resource.
 3. Continue safe unaffected work within the existing scope and gates, unless
-   the user paused the run. Mark blocked checks as unchecked; do not waive
-   required evidence or review. Before restarting the affected activity,
+   the user paused the run. Mark blocked checks as unchecked; record missing
+   required evidence as **Incomplete**, without waiving evidence or review.
+   Before restarting the affected activity,
    resolve any overlapping work and require evidence that the proposed setup
    isolates the observed effect or explicit user agreement to try again.
    Respect any stricter user restriction. A plain resume, a retry, or a
@@ -260,10 +263,11 @@ same decision. Record which grants were relied on and their verified scope.
 Before writing, revalidate the scope and continued validity of relied-on
 grants. Do not resolve `ask` or `auto` again once a choice is settled.
 
-On resume a new restriction applies immediately. First reconcile any pending
-operation read-only against its original destination, retaining its record
-and stopping if uncertain. Reuse the recorded choice and destination on
-resume; don't apply changed defaults or infer a new target from the checkout
+On resume a new restriction applies immediately. After reading the plan and
+restoring restrictions, reconcile any pending operation read-only against its
+original destination, retaining its record and stopping if uncertain.
+Reuse the recorded choice and destination on resume; don't apply changed
+defaults or infer a new target from the checkout
 or remote configuration. Verify current restrictions and access, including
 any personal grant relied on; if permission is lost, stop without silently
 changing the mode. Require new explicit authorization for a change in
@@ -271,11 +275,72 @@ delivery and revalidate it before acting. Do not silently publish earlier
 local commits when enabling remote delivery; explicitly confirm that
 outgoing scope and run the same review and live destination gates.
 
+## Milestone outcomes
+
+Use these same outcome names in the plan, phase packets, task reports,
+assessment, progress summaries and recovery. Record the applicable scope,
+evidence and next action; keep task acceptance and delivery status separate
+from the milestone outcome.
+
+| Outcome | Meaning and next action |
+| --- | --- |
+| Planned | Scope agreed. Select the first ready task. |
+| In progress | Work started. Reconcile the active task before continuing. |
+| Implemented | Tasks accepted. Obtain an independent assessment. |
+| Passed | Evidence satisfies the agreed criteria at the assessed revision. |
+| Gaps | Evidence identifies a defect. Plan targeted remediation. |
+| Incomplete | Required evidence is missing. Finish outstanding verification. |
+| Blocked | Record the dependency and check for other authorized work. |
+
+**Gaps** and **Incomplete** can coexist. For example, if an interrupted export
+check revealed a broken column order and left encoding unchecked, record both
+the defect to fix and the verification still owed. Do not turn an unchecked
+criterion into a defect or a pass. Mark scope held by an unmet hard dependency
+or gating human decision as **Blocked**, without hiding other outcomes.
+Feedback that would be useful but does not gate a task need not stop it.
+Select other ready, independent, authorized work within the agreed scope only
+when safe and when existing pause, checkout, review, acceptance and delivery
+gates allow it.
+
+Report the outcome and its scope, evidence (or what is missing), outstanding
+decisions, delivery status and next safe action in status and progress
+summaries. For example, "Implemented; task commits pushed to the feature
+branch; independent assessment pending" is not **Passed**. A verified commit,
+push or PR is delivery evidence, not evidence of a passing assessment.
+
+## Assessment evidence
+
+Record evidence against the criterion it supports: the tested revision or
+exact reviewed working-tree content before commit, relevant environment
+(including inputs and tool versions when material), command or procedure,
+result, and artifact provenance (who produced it, in which run, and where
+to inspect it). Keep unchecked criteria and the reason they remain unchecked.
+Carry this evidence and the original criteria into fresh assessment packets.
+
+The assessor independently inspects existing evidence for relevance,
+provenance, a match to the assessed content and environment, and whether it
+actually proves the claim. Distinguish evidence reused after independent
+inspection from results the assessor reproduced; a previous report is not
+an independent finding. Reproduce uncertain or high-risk claims safely, or
+mark the affected criteria **Incomplete** if required evidence cannot be
+obtained. Run mandatory project checks as required. Reuse never replaces
+those checks, fresh specialist review for product changes, or independent
+whole-goal assessment.
+
+For example, independently inspect a screenshot whose generating run and
+environment are known and whose content matches the assessed revision, if
+reading it is safe. A stale screenshot from a different result or an
+unattributed screenshot needs fresh evidence; if restrictions forbid the
+needed check and no safe evidence is available, report **Incomplete**, not
+**Passed**.
+
 ## Execution loop
 
-Pass the goal, relevant steering, scope, constraints and expected evidence
-to each child. Include the current effect-based restrictions and any
-unconfirmed stops in every dispatch, including planning, execution,
+Pass the goal, relevant steering, milestone scope and exclusions, hard
+dependencies, outstanding decisions, acceptance criteria, current outcomes,
+and relevant evidence to each child. Include the outcome definitions and ask
+for a report in that vocabulary. Include the current effect-based
+restrictions and any unconfirmed stops in every dispatch, including planning, execution,
 assessment, retries and dispatches after resume. Require coordinators to
 enforce them in their own checks and pass them to every specialist. Require
 a compact plain-language handoff. Explicitly pass these restrictions through
@@ -284,15 +349,20 @@ any other Git or hosting writes, change project memory or interact with the
 user. No child invokes Work PR delivery. Only the parent performs authorized
 Git and hosting writes.
 
-1. Delegate read-only planning. Request a bounded milestone of ordered
-   tasks with dependencies and verifiable acceptance criteria.
+1. Delegate read-only planning. Request a bounded milestone covering the
+   scope and exclusions, with ordered tasks, hard dependencies, outstanding
+   human decisions, verifiable acceptance criteria and evidence needed.
+   Separate gating decisions from non-gating feedback. Mark agreed scope
+   **Planned** and pick the first ready task.
 2. Announce the next ready task and delegate exactly that task to a fresh
-   coordinator. Require it to load the work skill, use session state and
-   normal specialist, check and review gates, and report changed paths,
-   checks, review verdict and blockers. Require read-only evidence identifying
-   the exact paths and content covered by the final acceptance checks and
-   review, such as content fingerprints with file modes and deletions.
-   Wait for its result.
+   coordinator. Record **In progress** when work starts. Require the
+   coordinator to load the work skill, use session state and
+   normal specialist, check and review gates, and report the milestone
+   outcome, task readiness for acceptance, changed paths, evidence with
+   provenance, review verdict, unchecked criteria and blockers. Require
+   read-only evidence identifying the exact paths and content covered by
+   the final acceptance checks and review, such as content fingerprints
+   with file modes and deletions. Wait for its result.
 3. Accept only with evidence for every criterion and required check and
    review. Check Git status against reported paths and the expected HEAD.
    Require a clean index and working tree for a no-change result. Use the
@@ -300,14 +370,19 @@ Git and hosting writes.
    tasks. In either remote mode, confirm that task's push before starting
    another task or assessment.
    Tasks without changes only record their outcome; do not commit or push.
-   Summarize progress and continue unless paused or blocked.
-4. After the milestone delegate an independent read-only assessment against
-   the original goal and changes since the starting commit. Require fresh
-   specialist review for product changes. If gaps remain, plan just the
-   remaining work and repeat, without opening a PR. Record a passing
-   whole-goal assessment against the exact assessed HEAD (and the assessed
-   PR base tip in PR mode) before final delivery. Finish with evidence and
-   any limitations.
+   Summarize outcomes and delivery separately; proceed only with ready work
+   under the gates above.
+4. Once the milestone tasks are accepted, record **Implemented** pending
+   assessment. After satisfying the per-task delivery gates, delegate a fresh,
+   independent read-only assessment against the original goal and changes
+   since the starting commit. Require fresh specialist review for product
+   changes. Record the verdict at the assessed revision. Address **Gaps**
+   with targeted remediation and **Incomplete** with outstanding verification,
+   preserving both when they coexist. Respect any blockers and do not open
+   a PR on a non-passing assessment. Before declaring the whole goal **Passed**
+   or doing final delivery, require and record a passing independent whole-goal
+   assessment against the exact assessed HEAD (and the assessed PR base tip
+   in PR mode). Finish with evidence and any limitations.
 
 ## Task commit gate
 
@@ -419,8 +494,18 @@ confirmed PR URL rather than repeating the write. Do not retry while
 an attempt could still have taken effect or when lookup fails, state differs
 unexpectedly, or the result is ambiguous. Stop and reconcile with the user
 before retrying if the outcome is uncertain. Any later push attempt must pass
-the same push gates. Report what is local, pushed or opened, the exact
-destination and the next safe resume action.
+the same push gates.
+
+Reconcile the recorded milestone outcomes, scope, dependencies and decisions
+with the actual checkout, evidence and delivery state. Use the next action
+for each outcome above. Do not replay accepted work or infer **Passed** from
+a verified push. If tasks were accepted and pushed but not assessed, resume
+at independent assessment once the gates allow it. Keep known defects
+(**Gaps**) and missing verification (**Incomplete**) visible until addressed.
+If the saved evidence no longer applies to the actual HEAD or PR base, do not
+report a current **Passed** outcome; reassess. Report outcomes, evidence and
+any blockers separately from what is
+local, pushed or opened, the exact destination and the next safe resume action.
 
 ## Quota retry boundary
 
@@ -451,9 +536,10 @@ in the packet. Never replace the model or silently start a new task. If the
 single retry also hits quota, stop, preserve state, and report the evidence,
 completed and unchecked work, and how to resume after the provider reset.
 
-Stop and record the blocker on missing evidence, conflicting changes,
-failed dispatch or commit, lack of progress or a decision requiring the
-user. For a nested dispatch error that is not explicit quota evidence, report
-the exact error and check subagent permissions and
+Stop the affected work or gate on missing evidence, conflicting changes,
+failed dispatch or commit, lack of progress or a gating human decision.
+Record the affected outcome and next action. Do not treat independent work
+as a bypass for a failed gate. For a nested dispatch error that is not
+explicit quota evidence, report the exact error and check subagent permissions and
 `experimental.subagent_depth` (minimum 2). Never bypass a missing child by
 taking over its work.

@@ -49,16 +49,18 @@ flowchart TD
     More -->|Paused| Pause
     More -->|No| Assess
     Assess -->|Gaps| Plan
-    Assess -->|Goal met, PR chosen, reviewed diff| PR[Open one PR]
-    Assess -->|Goal met, no PR needed| Done[Done<br/>with evidence]
+    Assess -->|Incomplete| Verify[Finish outstanding verification]
+    Verify --> Assess
+    Assess -->|Goal passed, PR chosen, reviewed diff| PR[Open one PR]
+    Assess -->|Goal passed, no PR needed| Done[Done<br/>with evidence]
     PR --> Done
 ```
 
 Autonomous plans one milestone with a fresh coordinator, then uses Work
 to check each task before committing it. A task with no changes records its
-outcome without a commit or push. Once every task in the milestone is done,
-a fresh coordinator assesses it against the original goal. If gaps remain,
-Autonomous plans just the remaining work. In PR mode, it opens the PR only
+outcome without a commit or push. Once every task in the milestone is accepted
+and its required delivery is confirmed, a fresh coordinator assesses the
+milestone against the original goal. In PR mode, Autonomous opens the PR only
 after a passing whole-goal assessment of a non-empty PR diff, with the
 assessed commit confirmed at the live PR head and the assessed base still
 current.
@@ -236,9 +238,11 @@ Give Autonomous your goal. It automatically opens a fresh
 You can skip writing a backlog or calling Astra yourself.
 
 1. **The coordinator proposes the first milestone.** It can inspect the
-   repository directly. A separate explorer session is optional. The
-   coordinator returns an ordered list of tasks, their dependencies and
-   verifiable acceptance criteria.
+   repository directly. A separate explorer session is optional. The plan
+   records scope, exclusions, ordered tasks, hard dependencies, outstanding
+   decisions, verifiable acceptance criteria and the evidence needed. Useful
+   feedback that doesn't gate a task can wait while safe, independent,
+   authorized tasks proceed through the same checks and delivery gates.
 2. **Autonomous saves the backlog** in the worktree’s private checklist.
    If you asked to **plan**, it stops here so you can inspect the tasks
    and request changes. If you asked to **start**, it proceeds once the checkout
@@ -249,8 +253,43 @@ You can skip writing a backlog or calling Astra yourself.
    specialists. Autonomous checks the results, commits accepted changes
    locally, pushes if authorized, and updates the checklist.
 4. **A fresh coordinator assesses the milestone** against your original
-   goal. If gaps remain, Autonomous delegates another round of planning
-   for the remaining work.
+   goal. Defects go to targeted remediation; missing evidence goes to
+   outstanding verification. Both can apply to the same milestone.
+
+## Read milestone outcomes
+
+The plan, task reports, assessment, progress summaries and resume use the same
+milestone outcomes. Delivery (what was committed locally, pushed, or opened
+as a PR) is reported separately.
+
+| Outcome | What it means and what happens next |
+| --- | --- |
+| **Planned** | Scope is agreed; pick the first ready task. |
+| **In progress** | Work has started; reconcile the active task before continuing. |
+| **Implemented** | Tasks were accepted; independent assessment is pending. |
+| **Passed** | Evidence meets the agreed criteria at the assessed revision. |
+| **Gaps** | Evidence shows a defect; plan a targeted fix. |
+| **Incomplete** | Required evidence is missing; finish outstanding verification. |
+| **Blocked** | A dependency or gating decision is unresolved; check for other authorized work. |
+
+For example, a feature branch can be fully pushed while the milestone is
+still **Implemented**, not **Passed**. If an interrupted CSV check found
+incorrect column order and never reached encoding, report both **Gaps** for
+the wrong order and **Incomplete** for the missing encoding evidence.
+
+### What counts as assessment evidence?
+
+Evidence records identify the tested revision (or exact reviewed files before
+commit), relevant environment, command or procedure, result, and where the
+artifact came from. A fresh assessor can independently inspect a screenshot
+from a known run that matches the assessed result, without launching a
+browser if reading it is safe. A stale or unattributed screenshot does not
+establish the criterion. The assessor distinguishes evidence it reused
+from checks it reproduced and reproduces uncertain or high-risk claims where
+safe. If a required check cannot run safely and valid evidence is missing,
+the result stays **Incomplete**. Reuse does not waive mandatory checks or
+replace fresh specialist review for product changes or independent whole-goal
+assessment.
 
 ## Follow the work
 
@@ -281,11 +320,14 @@ Autonomous pauses. It stops when partial work needs reconciliation or the
 reset cannot be reached in this session.
 
 If the session ends, reopen the same worktree and ask Autonomous to resume.
-It restores active restrictions and checks for active children and unfinished
-edits. While any stop remains unconfirmed, overlapping work stays on hold.
-Confirmed termination does not lift the restriction. Autonomous continues
-where safe with pending delivery, the first unfinished task, or assessment
-if all tasks are done. If a push response was lost, it checks the original
+It reads the plan first, restores active restrictions and checks for active
+children and unfinished edits. While any stop remains unconfirmed, overlapping
+work stays on hold. Confirmed termination does not lift the restriction.
+Autonomous reconciles the recorded outcomes and delivery with actual state,
+then continues where safe with pending delivery, the first unfinished task,
+or outstanding assessment. If all changes were pushed but not assessed,
+it resumes at assessment rather than repeating accepted tasks or assuming
+they passed. If a push response was lost, it checks the original
 destination: if the branch already points to the intended commit, it records
 success without pushing again. It also checks the remote
 result of interrupted PR creation before considering another attempt. If
