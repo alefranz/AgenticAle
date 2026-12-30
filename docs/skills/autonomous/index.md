@@ -22,7 +22,7 @@ your [model map](../../guides/model-routing.md#opencode-models-are-set-at-instal
   initial commit: “Plan CSV export with tests. Show me the backlog before
   implementing.”
 - **Expected output.** An ordered backlog with acceptance criteria in the
-  worktree's private plan, followed by review-checked changes and an
+  worktree's private state, followed by review-checked changes and an
   assessment. Progress is summarized in the primary conversation; detailed
   sessions are the native child sessions.
 - **Next step.** Inspect the backlog, then say “Resume. You may commit each
@@ -70,8 +70,8 @@ already-open dedicated worktree, on a named branch with an initial commit.
 Keep other writers out. Autonomous never creates a worktree for you.
 Delegation is two levels deep —
 Autonomous → `agenticale/coordinator` children → their specialists — so
-`experimental.subagent_depth` must be at least 2. Only the parent edits the
-plan, commits, pushes or opens a PR. Repository rules and OpenCode permissions
+`experimental.subagent_depth` must be at least 2. Only the parent records
+private state, commits, pushes or opens a PR. Repository rules and OpenCode permissions
 still apply. Autonomous never replaces published history, merges, changes
 remotes or changes permissions.
 
@@ -90,6 +90,8 @@ the request or set up a [personal grant](#defaults-and-grants). Then a request
 like “Start. Implement CSV export with tests” can proceed without a picker
 if your delivery choice is settled and every action is already authorized.
 Asking only for a plan or status never writes to Git or publishes anything.
+“Status” also leaves private state unchanged and reports when there is no
+active goal, without creating one.
 
 ## Steer or stop work
 
@@ -243,7 +245,7 @@ You can skip writing a backlog or calling Astra yourself.
    decisions, verifiable acceptance criteria and the evidence needed. Useful
    feedback that doesn't gate a task can wait while safe, independent,
    authorized tasks proceed through the same checks and delivery gates.
-2. **Autonomous saves the backlog** in the worktree’s private checklist.
+2. **Autonomous saves the backlog** in the worktree’s private state.
    If you asked to **plan**, it stops here so you can inspect the tasks
    and request changes. If you asked to **start**, it proceeds once the checkout
    is ready, you’ve authorized task commits and any requested remote delivery
@@ -251,10 +253,15 @@ You can skip writing a backlog or calling Astra yourself.
 3. **Autonomous opens a fresh coordinator session for each task.** That
    coordinator loads the [Work skill](../work/index.md) and delegates to
    specialists. Autonomous checks the results, commits accepted changes
-   locally, pushes if authorized, and updates the checklist.
+   locally, pushes if authorized, and updates the state.
 4. **A fresh coordinator assesses the milestone** against your original
    goal. Defects go to targeted remediation; missing evidence goes to
    outstanding verification. Both can apply to the same milestone.
+
+Autonomous keeps the agreed goal criteria when you steer the work and
+records your instructions separately for the assessor. Once the whole goal
+passes at the current revision and any required delivery is verified,
+Autonomous closes it so you can start another goal in that checkout.
 
 ## Read milestone outcomes
 
@@ -333,7 +340,23 @@ success without pushing again. It also checks the remote
 result of interrupted PR creation before considering another attempt. If
 the outcome remains uncertain, it stops and reports what to reconcile.
 
-The agent keeps a Markdown checklist with the goal, current task, review
-evidence, commit history and delivery state outside the tracked files. Find
-it from the worktree root with `git rev-parse --git-path agenticale-autonomous.md`.
-Keep the worktree until you finish the project.
+The worktree's private state lives outside Git at
+`~/.agenticale/state/autonomous/<worktree-id>/state.json`. Ask Autonomous
+for “Status” to see the resolved location, current work, restrictions,
+delivery and next safe action. Keep the same worktree until you finish.
+Linked worktrees have separate goals. If a checkout moved, was replaced,
+or points at a different worktree's Git directory, Autonomous stops before
+using its state. It also stops if it cannot verify private storage.
+Preserve the file rather than editing or copying it into a different
+checkout. If Git cannot be found, add a trusted installation outside any
+checkout or Git directory to your PATH using an absolute directory.
+
+### Before updating from Markdown-based state
+
+Finish the active run in the old installation, or pause it and confirm
+that its children and delivery operations have stopped before updating.
+If you cannot finish, save a handoff from the old session: goal, scope and
+restrictions, accepted work and its revision, checks still owed, local and
+published work, and the next safe action. Reconcile that handoff manually
+before starting work with the new installation. The new agent does not read,
+import, or remove the retired Markdown plan; “Resume” does not transfer it.

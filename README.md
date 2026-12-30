@@ -65,6 +65,13 @@ assessment distinguishes defects from missing evidence and can reuse
 trustworthy evidence without skipping required checks or review. See
 [read milestone outcomes](docs/skills/autonomous/index.md#read-milestone-outcomes).
 
+Autonomous keeps private state outside Git, separately for each worktree.
+It uses a trusted Git installation on an absolute PATH entry outside the
+project and refuses ambiguous worktrees.
+Before upgrading from the Markdown-based version, finish active runs or
+[pause and save a handoff](docs/skills/autonomous/index.md#before-updating-from-markdown-based-state).
+Old plans are left untouched and are not imported.
+
 ## Install and first task
 
 Install for your client from the [setup guide](docs/setup.md) — the
@@ -96,8 +103,8 @@ routing is set up depends on your client; see
 configure inherits your session model, and Work and Review still run without
 any routing configured.
 
-On OpenCode, the default install includes Autonomous. `--no-model` omits it
-(and the coordinator) instead, with every worker role inheriting the session
+On OpenCode, the default install includes Autonomous and its state helper.
+`--no-model` omits both (and the coordinator), with every worker role inheriting the session
 model. With a custom `--models` map, include both `autonomous` and
 `coordinator` to get Autonomous: omitting `autonomous` leaves it out, and
 `autonomous` without `coordinator` is rejected. See

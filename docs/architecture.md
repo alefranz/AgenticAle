@@ -135,7 +135,7 @@ Work skill, and assess completed milestones. Custom model maps must include
 both keys for Autonomous. The coordinator uses mode `all` so commands can
 select it directly and Autonomous can delegate to fresh coordinator children.
 They dispatch specialists at depth two. The children do not write to Git or
-the hosting service; only the parent maintains the Markdown plan and delivers
+the hosting service; only the parent maintains private worktree state and delivers
 accepted tasks. A new goal takes the explicit choice, applicable `AGENTS.md`
 recommendation, personal `## Autonomous` default, or `local`, in that order.
 The three concrete modes are `local` (commits only), `trunk` (direct per-task
@@ -174,9 +174,26 @@ dependency). Defects and missing evidence can coexist. Useful but non-gating
 feedback does not stop other safe, independent, authorized work; existing
 gates still apply.
 
+Only OpenCode Autonomous uses this state. The installed Node.js helper
+derives a slot at `~/.agenticale/state/autonomous/<worktree-id>/state.json`
+from the canonical absolute worktree root and resolved Git directory.
+Linked worktrees have separate slots. Before accessing state, the helper
+checks both links between a linked worktree and its registered Git directory,
+and compares the actual HEAD commit and symbolic ref (or detached HEAD)
+with the registration. It invokes Git by its resolved absolute executable
+path, ignoring relative PATH entries and executables in checkouts or Git
+directories. It verifies the saved identities and starting revision,
+refuses unsafe storage and ambiguous checkout reuse,
+and serializes revision-checked writes with atomic replacement. It never
+writes to Git, reads grants, or verifies delivery. Status is read-only
+even when no state exists; the dispatcher summarizes the record and
+reports the resolved location and recovery action. Unfinished goals
+cannot be overwritten by a new goal.
+
 Delivery is tracked separately: the plan stores the concrete selection,
-authorization basis, exact destination and pending and verified Git/host
-operations. A pushed milestone can be **Implemented** without being
+authorization basis (evidence only), exact credential-free destination
+(including non-secret SSH login names and explicit SSH URL ports),
+and pending and verified Git/host operations. A pushed milestone can be **Implemented** without being
 **Passed**. For any accepted change, including documentation, the parent
 records commit intent before staging. It checks the expected branch, HEAD, index and reviewed
 paths and content, stages only those paths, and checks the entire staged diff
@@ -210,6 +227,12 @@ evidence and distinguishes reuse from reproduction. It reproduces uncertain
 or high-risk claims when safe and reports unavailable required evidence as
 **Incomplete**. Reuse waives neither mandatory project checks nor fresh
 specialist review for product changes or independent whole-goal assessment.
+The dispatcher preserves agreed goal criteria when updating the state and
+records user steering separately. It closes the goal only once a passing
+whole-goal assessment covers every agreed goal criterion at current HEAD,
+required delivery is verified, and no active phase, pending write or
+unconfirmed stop remains. The helper checks revision and structural coverage;
+the dispatcher and assessor judge whether evidence actually proves the criteria.
 On resume, the dispatcher reads the plan first and reconciles restrictions,
 outcomes, evidence and delivery with actual state. It resumes an unassessed
 push at assessment rather than replaying accepted tasks or inferring a pass.
@@ -263,7 +286,8 @@ are met. There is no background retry or scheduled recovery.
 The authored source-of-truth layout is what `scripts/validate.mjs` asserts
 exists: the two workflow skills plus their `agents/openai.yaml`, the shared
 `rounds.md`, `pr-delivery.md`, `decomposition.md`, and `outcome-evaluation.md`
-references, the `session-stats.mjs` helper, the six
+references, the `session-stats.mjs` and OpenCode-only `autonomous-state.mjs`
+helpers, the six
 runtime bindings, the five task contracts, the `adapters/opencode/` metadata, the
 `adapters/qwen-code/` metadata, the plugin preference fragment
 (`adapters/plugin/model-configuration.md`), the three supporting skills
@@ -371,7 +395,14 @@ ceiling, normal ability to dispatch children) from the adapter-owned
 coordinator body; it is a session assignment, never a worker route.
 Autonomous additionally requires the `autonomous` key and renders as the
 `agenticale/autonomous` primary profile; custom maps that omit either key do
-not provide the complete Autonomous app.
+not provide Autonomous or its `agenticale-autonomous/autonomous-state.mjs`
+helper. The installed profile embeds the exact absolute helper path under the
+physical user-controlled config target, including custom targets. It checks
+both files against the install inventory before using the helper; a retained
+modified file does not establish a current installation. Build-only staging
+output has no installed path, and the dispatcher does not search the
+project or other profiles for executable code. These checks are dispatcher
+instructions, not an independent OpenCode permission boundary.
 `implement` and `implement-hard` are distinct profiles that
 reuse the `implement` task-contract body, and `consult`/`consult-hard` reuse
 the `consult` body; their models come from the flat config like every other
@@ -478,7 +509,7 @@ adapters and writes four output roots beneath `--output` (default `dist`):
 | --- | --- |
 | `<output>/plugin/agenticale` | Agent Plugins 1.0 package (`plugin.json` + the five skills and their resources, with the preference fragment appended to the workflow skills) |
 | `<output>/standalone/.agents/skills` | the five standalone skills, no plugin dependency, with the preference fragment appended to the workflow skills |
-| `<output>/opencode` | the six base worker profiles, optional `consult-hard`, and the `coordinator` and `autonomous` profiles when configured — nine with the packaged default — plus the same skills and three command entries |
+| `<output>/opencode` | the six base worker profiles, optional `consult-hard`, and the `coordinator` and `autonomous` profiles when configured — nine with the packaged default — plus the Autonomous state helper when enabled, the same skills, and three command entries |
 | `<output>/qwen-code` | the flat `agents/agenticale-<role>.md` worker profiles (six base roles, optional `consult-hard`, and the flat coordinator when configured — seven profiles with the shared build default and eight with the Qwen installer default), the same five skills; codex-routed model values render a pinned codex executor block instead of a model line |
 
 The build writes `.agenticale-build.json` (schemaVersion 3) describing the
@@ -499,12 +530,14 @@ reported; replacements are backed up.
 | `scripts/install-copilot.mjs` | the modern shared plugin, via `copilot plugin install` | managed by the Copilot plugin store |
 | `codex plugin marketplace add` + `codex plugin add` | the shared plugin from `.agents/plugins/marketplace.json` | managed by the Codex plugin store |
 | `scripts/install-standalone.mjs` | the five standalone skills to project scope (`<cwd>/.agents/skills`, default) or user scope (`~/.agents/skills`) | `.agenticale-standalone-install.json` (schema 1) |
-| `scripts/install.mjs` | generated OpenCode skills, worker and optional profiles, and three command entries | `.agenticale-install.json` (package `opencode-agenticale`) |
+| `scripts/install.mjs` | generated OpenCode skills, worker and optional profiles, three command entries, and the state helper when Autonomous is configured | `.agenticale-install.json` (package `opencode-agenticale`) |
 | `scripts/install.mjs qwen-install` | generated Qwen Code skills and flat `agenticale-*` profiles | `.agenticale-install.json` |
 
 The OpenCode installer is copy-only. It builds to a temporary root and copies the
 generated output into the OpenCode configuration directory; it does not link to
-the repository source.
+the repository source. An omitting reinstall or uninstall removes the helper
+only if its bytes match the ownership digest. Neither touches private run
+state or reads or migrates the retired Markdown plan.
 The standalone installer provides an alternative local skill install for Codex
 CLI, the VS Code extension, and Codex in the ChatGPT desktop app.
 The Qwen Code installer is copy-only with no legacy migrations. It reuses the

@@ -43,6 +43,9 @@ child is terminal, completed and unchecked work, and the current partial
 state. Do not retry the phase yourself; Autonomous owns its bounded retry
 decision. Never recursively dispatch a coordinator or Autonomous. Relay
 consequential choices through the parent.
+Use only the state supplied in the phase packet; do not invoke the
+Autonomous state helper or write its private state. The parent persists all
+phase, steering and delivery records.
 
 When invoked directly in the user's session, surface progress, decisions, and final reports
 directly. Ask the user when a consequential choice is theirs to make; never
@@ -71,8 +74,11 @@ delivery. Neither a task report nor delivery establishes a milestone pass.
   the original goal, criteria and actual changes at the assessed HEAD (and PR
   base when applicable). Require fresh specialist review for product changes
   and run mandatory project checks as required. Return **Passed** only if
-  evidence satisfies all agreed criteria at the assessed revision. Record
-  **Gaps** for defects and **Incomplete** for missing verification; report
+   evidence satisfies all agreed criteria at the assessed revision. In a
+   whole-goal assessment, use the exact agreed goal criteria supplied by
+   the parent, considering explicit steering separately. Report the exact
+   assessed HEAD and applicable base tip, with evidence for each criterion.
+   Record **Gaps** for defects and **Incomplete** for missing verification; report
   both if both apply. Name the targeted remediation and outstanding
   verification separately. Report **Blocked** dependencies and any safe,
   independent, authorized work that can proceed without skipping gates.

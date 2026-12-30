@@ -2,10 +2,11 @@
 // HTTP fixture that emulates the GitHub release surface, so no network access
 // is required. The wrapper resolves the latest tag via the /releases/latest
 // redirect, downloads the tag archive, and delegates to scripts/install.mjs
-// from the extracted tree. In these tests that entry point is a stub that
+// from the extracted tree. Most cases use a stub that
 // records its argv to a file (and handles a `setup` argv), so the assertions
 // verify the wrapper's resolution, download, layout check, option forwarding,
-// consent handling, and exit-code propagation without running a real install.
+// consent handling, and exit-code propagation. One case installs the real
+// OpenCode binding from the archive into a disposable target.
 //
 // The wrapper is spawned as `/bin/sh scripts/install.sh` (dash in this
 // environment; /bin/sh is used by absolute path so a case that empties the
@@ -15,7 +16,7 @@
 // runs in-process, and spawnSync would block the event loop the server needs
 // to answer the wrapper's curl calls (a guaranteed deadlock).
 import { spawn } from "node:child_process";
-import { mkdtemp, rm, mkdir, writeFile, readFile, readdir, chmod } from "node:fs/promises";
+import { mkdtemp, rm, mkdir, writeFile, readFile, readdir, chmod, cp, realpath } from "node:fs/promises";
 import http from "node:http";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -26,6 +27,7 @@ const wrapperPath = join(scriptsDir, "install.sh");
 const SH = "/bin/sh";
 const OWNER_REPO = "/alefranz/AgenticAle";
 const TAG = "v9.9.9";
+const REAL_TAG = "v9.9.8";
 // A pre-flat-config release tag: its archive carries no packaged
 // adapters/opencode/models.json, so the wrapper must fall back to --no-model.
 const LEGACY_TAG = "v0.17.0";
@@ -82,11 +84,20 @@ const STUB_INSTALLER = [
 // is false, the packaged default model config. A flagless install must pass
 // that file from the EXTRACTED release explicitly; a legacy archive without
 // it must get the historical --no-model fallback.
-async function buildFixtureArchive(dir, tag, { packaged = true } = {}) {
+async function buildFixtureArchive(dir, tag, { packaged = true, real = false } = {}) {
   const top = join(dir, `AgenticAle-${tag}`);
   await mkdir(join(top, "scripts"), { recursive: true });
-  await writeFile(join(top, "scripts", "install.mjs"), STUB_INSTALLER, "utf8");
-  if (packaged) {
+  if (real) {
+    for (const file of ["install.mjs", "build.mjs", "model-config.mjs"]) {
+      await cp(join(scriptsDir, file), join(top, "scripts", file));
+    }
+    for (const dir of ["adapters", "skills", "examples"]) {
+      await cp(join(repo, dir), join(top, dir), { recursive: true });
+    }
+  } else {
+    await writeFile(join(top, "scripts", "install.mjs"), STUB_INSTALLER, "utf8");
+  }
+  if (packaged && !real) {
     await mkdir(join(top, "adapters", "opencode"), { recursive: true });
     const packagedConfig = await readFile(join(repo, "adapters", "opencode", "models.json"), "utf8");
     await writeFile(join(top, "adapters", "opencode", "models.json"), packagedConfig, "utf8");
@@ -262,10 +273,30 @@ try {
   await mkdir(archiveSrc, { recursive: true });
   const archive = await buildFixtureArchive(archiveSrc, TAG);
   const legacyArchive = await buildFixtureArchive(archiveSrc, LEGACY_TAG, { packaged: false });
+  const realArchive = await buildFixtureArchive(archiveSrc, REAL_TAG, { real: true });
   const requests = [];
-  const fixture = await startFixtureServer({ latestTag: TAG, archives: { [TAG]: archive, [LEGACY_TAG]: legacyArchive }, requests });
+  const fixture = await startFixtureServer({ latestTag: TAG, archives: { [TAG]: archive, [LEGACY_TAG]: legacyArchive, [REAL_TAG]: realArchive }, requests });
   fixtures.push(fixture);
   const baseArgs = ["--base-url", fixture.baseUrl];
+
+  {
+    const target = join(scratch, "real OpenCode target");
+    const home = join(scratch, "real fixture home");
+    await mkdir(home);
+    const r = await runCase("real-archive", {
+      args: [...baseArgs, "--version", REAL_TAG, "--target", target],
+      env: { HOME: home, XDG_CONFIG_HOME: join(home, ".config") },
+    });
+    check(r.exit === 0 && r.stdout.includes("Installation complete."), "real archive: installs with the packaged Autonomous models");
+    check(r.tmpEntries.length === 0, "real archive: extraction and build temp paths are cleaned up");
+    const profile = await readFile(join(target, "agents/agenticale/autonomous.md"), "utf8");
+    const helper = JSON.parse(profile.match(/```json\n([^\n]+)\n```/)?.[1] ?? "null");
+    check(helper === join(await realpath(target), "agenticale-autonomous/autonomous-state.mjs"),
+      "real archive: the profile names the installed script in the spaced target, not the extracted source");
+    const help = await run(process.execPath, [helper, "--help"]);
+    check(help.exit === 0 && help.stdout.includes("autonomous-state.mjs status"),
+      "real archive: the installed CLI runs after removal of the temporary archive tree");
+  }
 
   // --- Latest-tag resolution ----------------------------------------------------
   {

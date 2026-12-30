@@ -220,7 +220,7 @@ Installs the *generated* OpenCode binding: the five skills, the six base
 worker profiles under `agents/agenticale/` (plus the optional
 `consult-hard` worker profile and the optional primary
 `coordinator` profile when your model config lists them,
-plus the `autonomous` primary agent
+plus the `autonomous` primary agent and its state helper
 when both `autonomous` and `coordinator` are configured), and the three
 command entries `commands/work.md`, `commands/review.md`,
 and `commands/configure.md` that expose `/work`,
@@ -233,6 +233,10 @@ source. The default target is
 set `experimental.subagent_depth` to at least 2. The installer displays a
 reminder and leaves your OpenCode settings unchanged.
 See [Autonomous setup](skills/autonomous/index.md) for the JSON example.
+
+**Updating an older Autonomous installation?** Before updating, finish
+any active run or [pause and save a handoff](skills/autonomous/index.md#before-updating-from-markdown-based-state).
+Existing Markdown plans are left untouched and are not imported.
 
 Quick start without a checkout, POSIX (Linux, macOS, WSL):
 
@@ -282,7 +286,7 @@ predate the packaged config fall back to session-model inheritance
 | *(none)* | The downloaded release's packaged default model config (`adapters/opencode/models.json`) is used; releases without it fall back to session-model inheritance (`--no-model`). |
 | `--version TAG` | Install that release tag instead of resolving the latest. |
 | `--models PATH\|PRESET` | Flat per-role model config: a JSON file mapping roles to `"provider/model[#effort]"`, or a bundled preset (`example`, `local`, `openai`, `gpt`, `zen`); a missing role inherits the session model. |
-| `--no-model` | Every role inherits the session model. |
+| `--no-model` | Worker roles inherit the session model; no coordinator or Autonomous profile and no Autonomous helper. |
 | `--source-root PATH` | Embed a different default source-lookup root into the installed skill. |
 | `--replace` | Back up and replace differing destinations during install/update. |
 | `--dry-run` | Print the planned operation without changing the filesystem. |
@@ -337,6 +341,15 @@ for configured-route intent: its current inventory distinguishes an optional
 route omitted at install time from a configured profile that later went
 missing, even when a preserved modified file is left behind (see the
 [model configuration guide](guides/model-routing.md)).
+
+Autonomous needs a user-controlled install target outside the project. The
+installer embeds the absolute path to `agenticale-autonomous/autonomous-state.mjs`
+from that target in the profile. This works with the default target or
+an explicit `--target PATH`, including paths with spaces. Reinstall into the
+intended target rather than moving or manually copying the generated files.
+Omitting Autonomous on reinstall (or uninstalling the binding) removes the
+unchanged helper and preserves modified files; it does not delete private
+worktree state or personal preferences.
 
 If the target already carries another AgenticAle marker (for example a
 standalone `.agenticale-standalone-install.json`), the installer surfaces a

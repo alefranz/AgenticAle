@@ -16,6 +16,9 @@ import { DEFAULT_MODEL_CONFIG, formatModelValue, loadModelConfig } from "./model
 const scriptDirectory = dirname(fileURLToPath(import.meta.url));
 const repositoryRoot = resolve(scriptDirectory, "..");
 const buildStateName = ".agenticale-build.json";
+export const autonomousProfilePath = "agents/agenticale/autonomous.md";
+export const autonomousStateHelperPath = "agenticale-autonomous/autonomous-state.mjs";
+export const autonomousStateHelperMarker = "@@AUTONOMOUS_STATE_HELPER@@";
 
 // The authored fragment appended as the final top-level section of the
 // workflow skills in the plugin and standalone outputs (not the opencode
@@ -65,7 +68,7 @@ function usage() {
 Builds the skills-first bundle from the common core and the host adapters:
   <output>/plugin/agenticale            Agent Plugins 1.0 package (skills + plugin.json)
   <output>/standalone/.agents/skills    standalone (project) skill binding
-  <output>/opencode                     OpenCode V2 binding (skills + generated profiles + command entries)
+  <output>/opencode                     OpenCode V2 binding (skills + profiles + commands + optional Autonomous helper)
   <output>/qwen-code                    Qwen Code binding (skills + flat generated agent profiles)
 
 Options:
@@ -669,11 +672,22 @@ export async function buildBundles(options) {
   }
   if (autonomous) {
     const body = await readFile(join(repositoryRoot, "adapters/opencode/autonomous.md"), "utf8");
+    if (body.split(autonomousStateHelperMarker).length !== 2) {
+      throw new Error("Autonomous state helper path marker is missing or ambiguous.");
+    }
+    // Only the installer has selected a physical, managed target. A plain
+    // build is relocatable staging output, not a trusted executable location.
+    const installedHelper = options.openCodeInstallRoot
+      ? join(options.openCodeInstallRoot, autonomousStateHelperPath)
+      : null;
     const profile = renderOpenCodeProfile({
       mode: "primary", description: "Plan, start and supervise autonomous OpenCode projects.",
       permissions: [{ action: "edit", resource: "*", effect: "deny" }],
-    }, autonomous, body);
-    await writeText(join(openCodeRoot, "agents/agenticale/autonomous.md"), profile);
+    }, autonomous, body.replace(autonomousStateHelperMarker, () => JSON.stringify(installedHelper)));
+    await writeText(join(openCodeRoot, autonomousProfilePath), profile);
+    const helper = join(openCodeRoot, autonomousStateHelperPath);
+    await mkdir(dirname(helper), { recursive: true });
+    await writeFile(helper, await readFile(join(repositoryRoot, "adapters/opencode/autonomous-state.mjs")));
   }
   await populateCommandEntries(openCodeRoot, adapter, coordinator);
   await populateSkillsRoot(join(openCodeRoot, "skills"), options.sourceRoot, null);

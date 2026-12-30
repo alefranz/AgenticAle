@@ -24,7 +24,7 @@ import { createHash } from "node:crypto";
 import { homedir, tmpdir } from "node:os";
 import { basename, dirname, isAbsolute, join, posix, relative, resolve, win32 } from "node:path";
 import { fileURLToPath } from "node:url";
-import { buildBundles } from "./build.mjs";
+import { autonomousProfilePath, autonomousStateHelperPath, buildBundles } from "./build.mjs";
 import { DEFAULT_MODEL_CONFIG } from "./model-config.mjs";
 
 const scriptDirectory = dirname(fileURLToPath(import.meta.url));
@@ -47,7 +47,7 @@ const qwenGeneratedRoots = ["agents", "skills"];
 // not the authored repo source. The destination layout is fixed; the exact set
 // of files is discovered by walking the build output so it always matches what
 // the build produced.
-const generatedRoots = ["agents", "commands", "skills"];
+const generatedRoots = ["agents", "commands", "skills", "agenticale-autonomous"];
 
 // The six current base worker profiles, plus optional consult-hard and coordinator.
 const profileNames = new Set(["consult", "explore", "implement", "implement-hard", "review", "review-deep"]);
@@ -71,7 +71,9 @@ Installs the GENERATED OpenCode bundle (built to a temp root, then copied) into
 the OpenCode configuration directory. It does not link or point at the authored
 repository source. When neither --models nor
 --no-model is given, the packaged default model config (adapters/opencode/
-models.json) is used.
+models.json) is used. When Autonomous is configured, its profile and state
+helper are installed together. Finish or hand off active Autonomous runs
+before upgrading from the retired Markdown plan; see docs/setup.md.
 
 qwen-install copies the GENERATED Qwen Code bundle (flat agents/agenticale-<role>.md
 worker profiles plus the five skills) into a Qwen Code configuration directory
@@ -241,6 +243,7 @@ async function buildOpenCodeEntries(options) {
       models: options.models ?? join(repositoryRoot, DEFAULT_MODEL_CONFIG),
       noModel: options.noModel,
       sourceRoot: options.sourceRoot,
+      openCodeInstallRoot: options.target,
     });
     return await readGeneratedEntries(join(tempRoot, "opencode"));
   } finally {
@@ -259,7 +262,9 @@ async function readGeneratedEntries(openCodeRoot) {
       else if (item.isFile()) {
         const relativePosix = relative(openCodeRoot, absolute).split(/[\\/]/).join("/");
         const root = relativePosix.split("/")[0];
-        if (!generatedRoots.includes(root)) throw new Error(`Unexpected generated path outside bundle roots: ${relativePosix}.`);
+        if (!generatedRoots.includes(root) || (root === "agenticale-autonomous" && relativePosix !== autonomousStateHelperPath)) {
+          throw new Error(`Unexpected generated path outside bundle roots: ${relativePosix}.`);
+        }
         const content = await readFile(absolute);
         entries.push({
           path: relativePosix,
@@ -272,6 +277,10 @@ async function readGeneratedEntries(openCodeRoot) {
   };
   await walk(openCodeRoot);
   if (entries.length === 0) throw new Error("Generated OpenCode output contains no files.");
+  const has = (path) => entries.some((entry) => entry.path === path);
+  if (has(autonomousProfilePath) !== has(autonomousStateHelperPath)) {
+    throw new Error("Generated OpenCode output must include the Autonomous profile and state helper together.");
+  }
   entries.sort((a, b) => a.path.localeCompare(b.path));
   return entries;
 }
@@ -462,6 +471,7 @@ function validateGeneratedEntries(entries, statePath) {
   const profiles = new Set();
   const skills = new Set();
   const commands = new Set();
+  let autonomousHelper = false;
   for (const entry of entries) {
     const validPayload = entry?.kind === "file"
       && typeof entry?.digest === "string" && /^[0-9a-f]{64}$/.test(entry.digest);
@@ -479,6 +489,9 @@ function validateGeneratedEntries(entries, statePath) {
       }
       if (profiles.has(profileName)) throw new Error(`Install state duplicates generated profile: ${statePath}.`);
       profiles.add(profileName);
+    } else if (entry.path === autonomousStateHelperPath) {
+      if (autonomousHelper) throw new Error(`Install state duplicates the Autonomous state helper: ${statePath}.`);
+      autonomousHelper = true;
     } else if (parts[0] === "agenticale-autonomous") {
       // Only for removing previously installed files under digest protection.
       if (parts.length !== 2 || !["control.mjs", "run.mjs", "store.mjs", "opencode.mjs", "project.mjs"].includes(parts[1])) throw new Error("Unexpected autonomous runtime path");
@@ -499,6 +512,9 @@ function validateGeneratedEntries(entries, statePath) {
   }
   if (commands.size !== commandNames.size) {
     throw new Error(`Install state does not contain all expected commands: ${statePath}.`);
+  }
+  if (autonomousHelper && !profiles.has("autonomous")) {
+    throw new Error(`Install state lists the Autonomous state helper without its profile: ${statePath}.`);
   }
   for (const name of profileNames) {
     if (!profiles.has(name)) {
@@ -821,7 +837,7 @@ async function installBundle(options) {
       console.log(`  backup: ${collisions.length + migration.removes.length} path(s) under ${backupDirectoryName}/`);
     }
     console.log("Dry run complete; no files were changed.");
-    if (entries.some(entry => entry.path === "agents/agenticale/autonomous.md")) printAutonomousDepthWarning();
+    if (entries.some(entry => entry.path === autonomousProfilePath)) printAutonomousDepthWarning();
     return;
   }
 
@@ -836,7 +852,7 @@ async function installBundle(options) {
     console.log("Already up to date.");
     console.log("Next: use the /work and /review commands in OpenCode; a running server reloads the installed profiles automatically (/reload forces a full reload), so no app restart is needed. This installer leaves opencode.jsonc unchanged.");
     console.log("See docs/setup.md for child-session permissions.");
-    if (entries.some(entry => entry.path === "agents/agenticale/autonomous.md")) printAutonomousDepthWarning();
+    if (entries.some(entry => entry.path === autonomousProfilePath)) printAutonomousDepthWarning();
     return;
   }
 
@@ -1026,7 +1042,7 @@ async function installBundle(options) {
   console.log("Next: use the /work and /review commands in OpenCode; a running server reloads the installed profiles automatically (/reload forces a full reload), so no app restart is needed. This installer leaves opencode.jsonc unchanged.");
   console.log(`Verify your model configuration after install (and after any reinstall with a different model configuration) by pasting this prompt into an OpenCode session: ${verifyPromptFor(options.target)}`);
   console.log("See docs/setup.md for child-session permissions.");
-  if (entries.some(entry => entry.path === "agents/agenticale/autonomous.md")) printAutonomousDepthWarning();
+  if (entries.some(entry => entry.path === autonomousProfilePath)) printAutonomousDepthWarning();
 }
 
 function printAutonomousDepthWarning() {

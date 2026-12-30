@@ -55,10 +55,11 @@ node scripts/check-plugin-version.mjs --base public/main
 git diff --check
 ```
 
-- `validate.mjs` checks the authored source of truth: 43 source-of-truth files
+- `validate.mjs` checks the authored source of truth: 45 required files
   (including the flat model config at `adapters/opencode/models.json`, the
   model-configuration fragment at `adapters/plugin/model-configuration.md`,
-  the adapter-owned coordinator body, the `session-stats.mjs` helper, the
+  the adapter-owned coordinator and Autonomous bodies, the OpenCode-only
+  `autonomous-state.mjs` helper, the `session-stats.mjs` helper, the
   configure skill's five discovery references, and the authored root
   preferences starter at `examples/preferences.example.md`), 5
   capability-neutral task contracts, 7 OpenCode adapter worker profiles plus
@@ -86,7 +87,13 @@ git diff --check
 - `test-installer.mjs` covers the OpenCode and standalone
   installers, including ownership, uninstall directory cleanup, and per-role model
   selection (`--models PATH|PRESET` or `--no-model`) rendered into the
-  generated profiles, in isolated temporary directories.
+  generated profiles, in isolated temporary directories. It runs the
+  installed Autonomous CLI from disposable homes and checkouts.
+- `test-autonomous-state.mjs` exercises the helper's identity, privacy,
+  state schema and lifecycle, revision checks and failure preservation.
+- `test-install-wrappers.mjs` tests the POSIX wrapper with a local fixture
+  server and verifies an installed Autonomous helper runs after the release
+  archive has been cleaned up.
 - `test-build.mjs` covers the four build output roots, per-role model
   rendering from the flat model config, argument behavior, and artifact drift.
 - `publish-default-plugin.mjs --check` verifies the committed plugin and both

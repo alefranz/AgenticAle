@@ -3,10 +3,10 @@
 // so these tests exercise the real install/update/migrate/collide/uninstall
 // behaviours end to end and assert on both the on-disk tree and the state file.
 import { spawnSync } from "node:child_process";
-import { mkdtemp, rm, readFile, writeFile, mkdir, symlink, access, readdir, cp, link, lstat, readlink, stat } from "node:fs/promises";
+import { mkdtemp, rm, readFile, writeFile, mkdir, symlink, access, readdir, cp, link, lstat, readlink, stat, realpath } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import { tmpdir } from "node:os";
-import { join, resolve, dirname } from "node:path";
+import { delimiter, join, resolve, dirname } from "node:path";
 
 const repo = resolve(import.meta.dirname, "..");
 const scriptsDir = join(repo, "scripts");
@@ -14,6 +14,8 @@ const STATE = ".agenticale-install.json";
 const STANDALONE_STATE = ".agenticale-standalone-install.json";
 const STATE_VERSION = 7;
 const PACKAGE = "opencode-agenticale";
+const AUTONOMOUS_PROFILE = "agents/agenticale/autonomous.md";
+const AUTONOMOUS_HELPER = "agenticale-autonomous/autonomous-state.mjs";
 
 // The six base worker profiles the current (schema 7) build always emits.
 const PROFILES = ["consult", "explore", "implement", "implement-hard", "review", "review-deep"];
@@ -85,13 +87,17 @@ try {
     check(state.schema === STATE_VERSION, "install flagless: state schema 7");
     check(state.mode === "copy", "install flagless: state mode copy");
     check(state.package === PACKAGE, "install flagless: state package");
-    check(state.entries.length === 43, "install flagless: 43 entries (9 profiles + 3 commands + 31 skill files)");
+    check(state.entries.length === 44, "install flagless: 44 entries (9 profiles + 3 commands + 31 skill files + state helper)");
     const profiles = state.entries.filter((e) => e.path.startsWith("agents/agenticale/")).map((e) => e.path.split("/").pop().replace(/\.md$/, ""));
     check(JSON.stringify(profiles.sort()) === JSON.stringify([...PROFILES, ...OPTIONAL_PROFILES].sort()), "install flagless: seven worker profiles plus two primary agents");
     const packaged = JSON.parse(await readFile(join(repo, "adapters", "opencode", "models.json"), "utf8"));
     const chat = await readFile(join(t, "agents/agenticale/autonomous.md"), "utf8");
     check(chat.includes("mode: primary") && chat.includes("model: " + packaged.autonomous), "Autonomous uses its independently configured model");
-    check(chat.includes("agenticale/coordinator") && chat.includes("agenticale-autonomous.md"), "native delegation with Markdown memory");
+    check(chat.includes("agenticale/coordinator") && chat.includes("~/.agenticale/state/autonomous/<worktree-id>/state.json"),
+      "native delegation with private worktree state");
+    const helperEntry = state.entries.find((entry) => entry.path === AUTONOMOUS_HELPER);
+    check(helperEntry?.kind === "file" && helperEntry.digest === digest(await readFile(join(t, AUTONOMOUS_HELPER))),
+      "the install manifest owns the helper with its exact digest");
     check(r.out.includes("experimental.subagent_depth"), "installer explains nested dispatch");
     check(r.out.includes("below 2") && r.out.includes("2` or higher") && r.out.includes("leaves your config unchanged"), "installer warning is actionable and promises no config edits");
     check(r.out.trimEnd().endsWith("Set `experimental.subagent_depth` to `2` or higher in your OpenCode config. This installer leaves your config unchanged."), "Autonomous depth warning is the final install output");
@@ -110,7 +116,126 @@ try {
     }
     check((await readFile(join(t, "agents", "agenticale", "coordinator.md"), "utf8")).includes("mode: all"), "install flagless: the coordinator is a primary agent");
     const files = (await relFiles(t)).filter((f) => f !== STATE);
-    check(files.length === 43, "install flagless: 43 files on disk");
+    check(files.length === 44, "install flagless: 44 files on disk");
+  }
+  {
+    // Exercise the path and JSON seed advertised by the installed dispatcher,
+    // not the source helper or a temporary build path.
+    const base = await realpath(scratch);
+    const home = join(base, "autonomous smoke home");
+    const checkout = join(base, "autonomous smoke checkout");
+    await mkdir(home, { mode: 0o700 });
+    await mkdir(checkout);
+    const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^GIT_/i.test(key)));
+    Object.assign(env, { HOME: home, USERPROFILE: home, XDG_CONFIG_HOME: "" });
+    const git = (...args) => {
+      const r = spawnSync("git", ["-c", "user.name=Fixture", "-c", "user.email=fixture@example.test", ...args], {
+        cwd: checkout, env: { ...env, GIT_CONFIG_NOSYSTEM: "1" }, encoding: "utf8", timeout: 30000,
+      });
+      check(r.status === 0, `disposable Git fixture: ${args[0]} (${r.stderr || r.error?.message || "ok"})`);
+      return r.stdout.trim();
+    };
+    git("init", "-q", "-b", "main");
+    git("commit", "--no-gpg-sign", "--allow-empty", "-qm", "initial");
+    const refs = git("show-ref");
+    const gitFiles = await relFiles(join(checkout, ".git"));
+
+    // Pass the sanitized env without merging it back into the test harness's.
+    const installIn = (installEnv, ...args) => spawnSync(process.execPath, [join(scriptsDir, "install.mjs"), ...args],
+      { cwd: checkout, env: installEnv, encoding: "utf8", timeout: 60000 });
+    const install = (...args) => installIn(env, ...args);
+    const defaultTarget = join(home, ".config", "opencode");
+    const xdgConfig = join(base, "separate XDG config");
+    const customTarget = join(base, "custom target $& with spaces");
+    check(install("install").status === 0, "default home target: installs the Autonomous binding");
+    check(installIn({ ...env, XDG_CONFIG_HOME: xdgConfig }, "install").status === 0,
+      "default XDG target: installs the Autonomous binding");
+    check(install("install", "--target", customTarget, "--models", "example").status === 0,
+      "spaced custom target: installs the Autonomous binding");
+
+    const installed = async (target) => {
+      const chat = await readFile(join(target, AUTONOMOUS_PROFILE), "utf8");
+      const script = JSON.parse(chat.match(/```json\n([^\n]+)\n```/)?.[1] ?? "null");
+      check(script === join(await realpath(target), AUTONOMOUS_HELPER), "profile embeds the exact installed script as one literal path");
+      return { chat, script };
+    };
+    const defaultBinding = await installed(defaultTarget);
+    const xdgBinding = await installed(join(xdgConfig, "opencode"));
+    const customBinding = await installed(customTarget);
+    const invoke = (binding, args, data, runEnv = env) => spawnSync(process.execPath, [binding.script, ...args], {
+      cwd: checkout, env: runEnv, encoding: "utf8", input: data === undefined ? undefined : JSON.stringify(data), timeout: 60000,
+    });
+    const call = (binding, args, data, runEnv) => {
+      const r = invoke(binding, args, data, runEnv);
+      check(r.status === 0, `installed CLI ${args.join(" ")} (${r.stderr || r.error?.message || "ok"})`);
+      return JSON.parse(r.stdout);
+    };
+    const absent = call(defaultBinding, ["status"]);
+    check(absent.state === null && !(await exists(join(home, ".agenticale"))), "absent status creates no state or lock");
+    check(absent.location === join(home, ".agenticale", "state", "autonomous", absent.checkout.worktreeId, "state.json"),
+      "the resolved state location is in the fixture home, not either install target or Git");
+    {
+      // R4-02: an invalid executable must not shadow Git via an absolute or
+      // relative PATH entry, or via libuv's implicit cwd search on Windows.
+      const windows = process.platform === "win32";
+      const decoy = join(checkout, windows ? "git.exe" : "git");
+      const pathKey = windows ? "Path" : "PATH";
+      const safePath = env[windows ? Object.keys(env).find((key) => /^path$/i.test(key)) : pathKey];
+      const probeEnv = Object.fromEntries(Object.entries(env)
+        .filter(([key]) => windows ? !/^(path|NoDefaultCurrentDirectoryInExePath)$/i.test(key) : key !== pathKey));
+      await writeFile(decoy, "not an executable", { mode: 0o700 });
+      try {
+        for (const value of [safePath, [".", checkout, safePath].join(delimiter)]) {
+          const result = call(defaultBinding, ["status"], undefined, { ...probeEnv, [pathKey]: value });
+          check(result.location === absent.location && result.state === null,
+            "installed CLI ignores checkout-local Git executables");
+        }
+        const missing = invoke(defaultBinding, ["status"], undefined,
+          { ...probeEnv, [pathKey]: [".", checkout].join(delimiter) });
+        const error = missing.status === 1 && JSON.parse(missing.stderr);
+        check(error.code === "checkout" && error.location === null &&
+          error.message.includes("No trusted Git executable") && missing.stdout === "",
+          "installed CLI fails before state access without a trusted Git on PATH");
+        check(!(await exists(join(home, ".agenticale"))), "untrusted Git candidates do not create private state");
+      } finally {
+        await rm(decoy);
+      }
+    }
+    const data = JSON.parse(customBinding.chat.match(/```json\n(\{[\s\S]*?\n\})\n```/)[1]);
+    Object.assign(data, { branch: absent.checkout.branch, currentHead: absent.checkout.head });
+    const started = call(customBinding, ["start", "absent"], data);
+    const loaded = call(defaultBinding, ["status"]);
+    check(loaded.location === started.location && loaded.state.data.goal === data.goal,
+      "both installed copies resolve the same worktree's active goal");
+    check(call(xdgBinding, ["status"]).location === started.location,
+      "the XDG-installed helper uses the same private state location");
+    const earlyClose = invoke(customBinding, ["close", String(started.state.revision)]);
+    check(earlyClose.status === 1 && JSON.parse(earlyClose.stderr).code === "unfinished",
+      "the advertised planning seed starts correctly but cannot close without assessment");
+    const criterion = "Verify the fixture";
+    data.criteria.push(criterion);
+    data.outcomes = ["Passed"];
+    data.assessment = {
+      head: data.currentHead, baseTip: null, outcomes: ["Passed"], evidence: [
+        { criterion, revision: data.currentHead, content: null, environment: null, procedure: "Fixture check", result: "Pass", provenance: null },
+      ],
+    };
+    const endpoint = "ssh://git@example.test:2222/owner/repo.git";
+    data.delivery.push = { endpoint, target: { repository: "example.test:2222/owner/repo", ref: data.branch } };
+    const updated = call(customBinding, ["update", String(started.state.revision)], data);
+    check(call(defaultBinding, ["status"]).state.data.delivery.push.endpoint === endpoint,
+      "the installed CLI preserves a credential-free SSH login and explicit port");
+    const closed = call(defaultBinding, ["close", String(updated.state.revision)]);
+    check(closed.state.status === "closed", "a current passing assessment closes the installed CLI goal");
+    const before = await readFile(closed.location);
+    const removal = install("uninstall", "--target", customTarget);
+    check(removal.status === 0 && !(await exists(customBinding.script)), "uninstall removes the owned, unchanged helper");
+    check((await readFile(closed.location)).equals(before), "uninstall does not touch private worktree state");
+    const restarted = call(defaultBinding, ["start", String(closed.state.revision)], { ...data, goal: "A new goal", outcomes: [], assessment: null });
+    check(restarted.state.status === "active" && restarted.state.data.goal === "A new goal",
+      "a closed slot can start a different goal");
+    check(git("show-ref") === refs && git("--no-optional-locks", "status", "--porcelain") === ""
+      && JSON.stringify(await relFiles(join(checkout, ".git"))) === JSON.stringify(gitFiles), "the installed CLI leaves Git refs, files and worktree unchanged");
   }
   {
     // The retired --routing option is now an unknown argument.
@@ -136,6 +261,7 @@ try {
     check(state.entries.some((e) => e.path === "agents/agenticale/review-deep.md"), "install fresh: implements the renamed review-deep.md profile");
     check(!state.entries.some((e) => e.path === "agents/agenticale/deep-review.md"), "install fresh: no retired deep-review.md profile");
     check(!state.entries.some((e) => OPTIONAL_PROFILES.some((name) => e.path === `agents/agenticale/${name}.md`)), "install fresh: no optional profiles under --no-model");
+    check(!state.entries.some((e) => e.path === AUTONOMOUS_HELPER), "install fresh: no state helper under --no-model");
     check(state.entries.some((e) => e.path === "commands/work.md") && state.entries.some((e) => e.path === "commands/review.md") && state.entries.some((e) => e.path === "commands/configure.md"), "install fresh: three command entries in state");
     const files = (await relFiles(t)).filter((f) => f !== STATE);
     check(files.length === 40, "install fresh: 40 files on disk");
@@ -223,6 +349,7 @@ try {
     check(r.exit === 0, "coordinator-only custom map installs");
     check(await exists(join(t, "agents", "agenticale", "coordinator.md")), "coordinator-only custom map installs coordinator");
     check(!(await exists(join(t, "agents", "agenticale", "autonomous.md"))), "coordinator-only custom map does not install Autonomous");
+    check(!(await exists(join(t, AUTONOMOUS_HELPER))), "coordinator-only custom map does not install the state helper");
     check(!r.out.includes("experimental.subagent_depth"), "coordinator-only custom map does not print Autonomous depth warning");
   }
   {
@@ -1021,11 +1148,11 @@ try {
     check(r.out.includes("Installation complete."), "example install: Installation complete");
     const state = await readState(t);
     check(state.schema === STATE_VERSION, "example install: state schema 7");
-    check(state.entries.length === 43, "example install: 43 entries (9 profiles + 3 commands + 31 skill files)");
+    check(state.entries.length === 44, "example install: 44 entries (9 profiles + 3 commands + 31 skill files + state helper)");
     const profiles = state.entries.filter((e) => e.path.startsWith("agents/agenticale/")).map((e) => e.path.split("/").pop().replace(/\.md$/, ""));
     check(JSON.stringify(profiles.sort()) === JSON.stringify([...PROFILES, ...OPTIONAL_PROFILES].sort()), "example install: two primary agents plus seven worker profiles");
     const files = (await relFiles(t)).filter((f) => f !== STATE && !f.startsWith(".agenticale-backups/"));
-    check(files.length === 43, "example install: 43 files on disk");
+    check(files.length === 44, "example install: 44 files on disk");
 
     // Every configured role renders its exact provider/model#variant line.
     const example = JSON.parse(await readFile(join(repo, "examples", "example.json"), "utf8"));
@@ -1064,6 +1191,8 @@ try {
     check(neutral.exit === 0, "example --no-model reinstall: exits 0 without --replace");
     check(neutral.out.includes("migrate-remove: agents/agenticale/coordinator.md"), "example --no-model reinstall: the owned coordinator is retired");
     check(neutral.out.includes("migrate-remove: agents/agenticale/consult-hard.md"), "example --no-model reinstall: the owned consult-hard profile is retired");
+    check(neutral.out.includes(`migrate-remove: ${AUTONOMOUS_HELPER}`) && !(await exists(join(t, AUTONOMOUS_HELPER))),
+      "example --no-model reinstall: the unchanged helper is retired");
     check(neutral.out.includes("backup created:"), "example --no-model reinstall: the retirement is backed up");
     for (const name of OPTIONAL_PROFILES) {
       check(!(await exists(join(t, "agents", "agenticale", `${name}.md`))), `example --no-model reinstall: ${name} is gone from disk`);
@@ -1229,7 +1358,11 @@ try {
     const leftover = join(scratch, "h-omitted-leftover");
     const r6 = run("install.mjs", ["install", "--target", leftover, "--models", "example"]);
     check(r6.exit === 0, "intent evidence: pre-omission example install exits 0");
-    const leftoverFiles = { [consultHardEntry]: "USER-EDITED-CONSULT-HARD\n" };
+    const leftoverFiles = {
+      [consultHardEntry]: "USER-EDITED-CONSULT-HARD\n",
+      [AUTONOMOUS_PROFILE]: (await readFile(join(leftover, AUTONOMOUS_PROFILE), "utf8")) + "\nUser edit\n",
+      [AUTONOMOUS_HELPER]: "// User-edited helper. The omitted profile must not invoke it.\n",
+    };
     for (const [entry, content] of Object.entries(leftoverFiles)) {
       await writeFile(join(leftover, entry), content, "utf8");
     }

@@ -9,6 +9,7 @@ import assert from "node:assert/strict";
 
 const repository = resolve(import.meta.dirname, "..");
 const build = join(repository, "scripts", "build.mjs");
+const autonomousHelper = "agenticale-autonomous/autonomous-state.mjs";
 const scratch = await mkdtemp(join(tmpdir(), "agenticale-build-test-"));
 let assertions = 0;
 
@@ -100,8 +101,13 @@ try {
 
   check(pluginRel.length === 32, "plugin bundle has 32 files (manifest + 31 skill files)");
   check(standaloneRel.length === 31, "standalone bundle has 31 skill files");
-  check(openCodeRel.length === 43, "OpenCode bundle has 43 files (9 profiles + 3 commands + 31 skill files)");
+  check(openCodeRel.length === 44, "OpenCode bundle has 44 files (9 profiles + 3 commands + 31 skill files + state helper)");
   const qwenRel = await listRelative(fixture.qwenCodeRoot);
+  check(![pluginRel, standaloneRel, qwenRel].some((paths) => paths.some((path) => path.endsWith("autonomous-state.mjs"))),
+    "the Autonomous helper is not distributed in the plugin, standalone or Qwen Code bundles");
+  check(openCodeRel.includes(autonomousHelper)
+    && (await readFile(join(fixture.openCodeRoot, autonomousHelper))).equals(await readFile(join(repository, "adapters/opencode/autonomous-state.mjs"))),
+    "the default OpenCode build ships the exact authored helper");
   check(qwenRel.length === 38, "Qwen Code bundle has 38 files (7 flat profiles + 31 skill files)");
   check(JSON.stringify(await listRelative(join(fixture.qwenCodeRoot, "skills"))) === JSON.stringify(standaloneRel), "Qwen Code bundle ships the exact five-skill inventory (file set identical to the standalone bundle)");
 
@@ -197,13 +203,26 @@ try {
   const stripFrontmatter = (text) => text.replace(/^---\n[\s\S]*?\n---\n/, "");
   const autonomousBody = stripFrontmatter(packagedAutonomous).trim();
   const authoredAutonomous = (await readText(join(repository, "adapters", "opencode", "autonomous.md"))).replace(/\r\n?/g, "\n").trim();
-  check(autonomousBody === authoredAutonomous, "Autonomous renders the complete authored parent instructions");
+  check(autonomousBody === authoredAutonomous.replace("@@AUTONOMOUS_STATE_HELPER@@", "null"),
+    "staging output renders the complete parent instructions without claiming an installed helper path");
 
   // Pin key instructions in the rendered prompts, not live agent behavior.
   const autonomousContract = promptText(autonomousBody);
   const autonomousSection = (heading) => promptText(markdownSection(autonomousBody, heading));
   const memory = autonomousSection("## Project memory");
+  check(memory.includes("Never search the worktree, PATH, other profiles")
+    && memory.includes("`.agenticale-install.json`")
+    && memory.includes("digests match those entries")
+    && memory.includes("Do not run a preserved leftover file after omission"),
+    "the dispatcher requires the exact installed and inventoried helper rather than searching for executable code");
+  check(memory.includes("Keep the exact goal text and every agreed goal criterion")
+    && memory.includes("Record explicit user steering separately")
+    && memory.includes("For a stale revision, reread and reconcile rather than replaying the update"),
+    "the dispatcher preserves goal criteria and fails closed on stale replacement data");
   const userControl = autonomousSection("## User control");
+  check(userControl.includes("no storage creation even when absent, and no dispatch")
+    && userControl.includes("in human-readable form, not a raw JSON dump"),
+    "status is read-only even for an absent goal and remains human-readable");
   const intervention = autonomousSection("### Respond to disruptive side effects");
   const outcomes = autonomousSection("## Milestone outcomes");
   const assessmentEvidence = autonomousSection("## Assessment evidence");
@@ -340,7 +359,7 @@ try {
     "Autonomous records and revalidates relied-on grants before writes");
   check(/reconcile any pending operation read-only against its original destination.*don't apply changed defaults.*if permission is lost, stop without silently changing the mode.*Do not silently publish earlier local commits/i.test(autonomousContract),
     "changed defaults, lost permission and pending delivery do not silently retarget or publish prior work");
-  check(/Both are read-only with respect to Git and hosting.*no branch creation, commits, pushes or PRs/.test(autonomousContract)
+  check(/Status and plan are read-only with respect to Git and hosting.*no branch creation, commits, pushes or PRs/.test(autonomousContract)
     && /Never create a worktree automatically/.test(autonomousContract),
     "Autonomous plan/status cannot mutate Git or host; execution uses the existing checkout");
   check(/no child may stage, commit, change branches, make any other Git or hosting writes/.test(autonomousContract)
@@ -378,6 +397,10 @@ try {
     "Autonomous records live confirmation before continuing and preserves the accepted local commit on rejection");
   check(/4\. Once the milestone tasks are accepted, record \*\*Implemented\*\* pending assessment\. After satisfying the per-task delivery gates, delegate a fresh, independent read-only assessment against the original goal and changes since the starting commit.*Before declaring the whole goal \*\*Passed\*\* or doing final delivery, require and record a passing independent whole-goal assessment against the exact assessed HEAD \(and the assessed PR base tip in PR mode\)/.test(execution),
     "Autonomous records the passing independent assessment at the assessed revisions before final delivery");
+  check(execution.includes("cover the exact text of every agreed goal criterion at `assessment.head`")
+    && execution.includes("The helper checks coverage only; judge sufficiency")
+    && /After any verified final delivery.*then call `close` with the saved revision/.test(execution),
+    "Autonomous closes after independently verified coverage and required delivery");
   check(/create the PR only with a passing whole-goal assessment, a non-empty reviewed PR diff, and the exact assessed commit confirmed at the pushed head/.test(prGate)
     && /recheck the head and base before creation and reassess if the evidence is stale/.test(prGate)
     && /Load `pull-request-description` by exact ID.*Confirm no PR exists for the exact head\/base repositories and refs/.test(prGate)
@@ -495,6 +518,8 @@ try {
   check(noModelState.coordinator === null, "--no-model build state records no coordinator");
   const noModelRel = await listRelative(noModel.openCodeRoot);
   check(!noModelRel.some((path) => path.endsWith("coordinator.md")), "--no-model bundle generates no coordinator profile");
+  check(!noModelRel.includes(autonomousHelper) && !noModelRel.includes("agents/agenticale/autonomous.md"),
+    "--no-model omits both Autonomous and its state helper");
   for (const name of BASE_ROLES) {
     const text = await readText(join(noModel.qwenCodeRoot, "agents", `agenticale-${name}.md`));
     check(!/^model:/m.test(text) && !text.includes("executor:"), `${name} Qwen profile inherits (no model line, no executor) under --no-model`);
@@ -542,14 +567,14 @@ try {
   const callerRel = await listRelative(callerFixture.openCodeRoot);
   check(!callerRel.some((path) => path.endsWith("coordinator.md") || path.endsWith("consult-hard.md")), "caller file: unlisted optional roles and the coordinator do not render");
 
-  // The exact example preset: 1 primary coordinator + 7 workers (43 files),
+  // The exact example preset: two primary agents, seven workers and the state helper,
   // exact model values, and the workflow commands bound to the coordinator in
   // the current session with the skill load and $ARGUMENTS retained; the
   // configure command stays a caller-session launcher even with a coordinator.
   {
     const exampleFixture = await buildFixture("example-preset", ["--models", "example"]);
     const exampleRel = await listRelative(exampleFixture.openCodeRoot);
-    check(exampleRel.length === 43, "example preset OpenCode bundle has 43 files (9 profiles + 3 commands + 31 skill files)");
+    check(exampleRel.length === 44 && exampleRel.includes(autonomousHelper), "example preset includes the Autonomous state helper");
     const exampleProfiles = exampleRel.filter((path) => path.startsWith("agents/agenticale/")).map((path) => path.split("/").pop().replace(".md", ""));
     check(JSON.stringify(exampleProfiles.sort()) === JSON.stringify([...ALL_ROLES, "coordinator", "autonomous"].sort()), "example preset renders exactly 2 primary + 7 worker profiles");
     for (const role of ALL_ROLES) {
@@ -621,6 +646,8 @@ try {
     await writeFile(codexCoordinatorModels, JSON.stringify({ coordinator: "openai/gpt-6.2-sol#high" }), "utf8");
     const codexCoordinatorFixture = await buildFixture("codex-coordinator", ["--models", codexCoordinatorModels]);
     const codexCoordinatorRel = await listRelative(codexCoordinatorFixture.qwenCodeRoot);
+    check(!(await listRelative(codexCoordinatorFixture.openCodeRoot)).includes(autonomousHelper),
+      "a coordinator-only map omits the Autonomous state helper");
     check(!codexCoordinatorRel.some((path) => path.endsWith("agenticale-coordinator.md")), "codex-routed coordinator is omitted from the qwen-code output");
     const codexCoordinatorState = JSON.parse(await readText(codexCoordinatorFixture.buildState));
     check(codexCoordinatorState.qwenCode.coordinator === null, "codex-routed coordinator build state records no qwenCode coordinator");
