@@ -56,15 +56,22 @@ authority. Never overwrite an unfinished project with another goal.
 1. Immediately suspend the affected activity and equivalent commands or tools
    across the run. Preserve the restriction in terms of the observed effect
    and what the user needs to remain true, not the last command or setting.
-   Relay the restriction to active descendants where supported, directly or
-   through their coordinators.
-2. Request a stop for affected children and operations where the runtime
-   supports it. Terminate only processes verified to belong to this run.
-   A stop request is not confirmed termination: check available evidence
-   that the affected work, including descendant operations, has stopped.
+   Record the restriction as steering in the existing plan immediately after
+   suspension. In the same update, identify affected children and operations
+   that may still be running and mark their termination unconfirmed. Do this
+   before relaying the restriction, requesting a stop or waiting for termination
+   evidence. If the plan write fails, report it and keep the suspension in
+   force. Still take the supported stop actions below, but do not resume
+   project work until the plan is updated.
+2. Relay the restriction to active descendants where supported, directly or
+   through their coordinators. Request a stop for affected children and
+   operations where the runtime supports it. Terminate only processes verified
+   to belong to this run. A stop request is not confirmed termination: check
+   available evidence that the affected work, including descendant operations,
+   has stopped. Update each stop status in the plan only when termination is
+   confirmed. Keep uncertain stops marked unconfirmed and retain the steering
+   restriction even after termination is confirmed.
    Report any unsupported relay or stop control and what remains unconfirmed.
-   Record the restriction as steering in the existing plan, along with what
-   may still be running.
    Do not start overlapping work while termination is uncertain, including
    work that could race with an active child in the checkout or use the
    affected resource.
@@ -378,12 +385,15 @@ not bypass hooks, clean up automatically, or proceed to a push.
 
 ## Interruption and reconciliation
 
-Before resuming, check for running children or operations, partial edits,
+On resume, reread the plan first. Restore recorded effect-based restrictions
+and reconcile any unconfirmed stops using the intervention checks above.
+Keep overlapping work on hold until termination is confirmed and recorded,
+even if the session ended before a stop could be requested or confirmed.
+Before continuing, check for running children or operations, partial edits,
 unexpected branch, HEAD or index changes, and pending delivery. Preserve
-edits, commits and reports; never duplicate active work. Restore recorded
-effect-based restrictions and reconcile any unconfirmed stops before resuming
-overlapping work. Verify any interrupted branch creation or commit against
-its recorded intent before continuing. Apply the same commit verification
+edits, commits and reports; never duplicate active work. Verify any
+interrupted branch creation or commit against its recorded intent before
+continuing. Apply the same commit verification
 gate and persist a verified commit before preparing a push. Do not rerun the
 child or recommit a verified task.
 If a push response is uncertain, check the exact live ref at the original

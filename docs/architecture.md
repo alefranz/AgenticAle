@@ -190,17 +190,21 @@ evidence and an unchanged worktree and HEAD, and honor a reported reset time.
 Disruptive side effects trigger immediate suspension of the affected activity
 and equivalent ways of doing it, rather than an ordinary pause (no new
 dispatches or delivery writes) or a pause after task acceptance and authorized
-delivery. The dispatcher records the restriction as steering in the private
-plan, in terms of the observed effect. It relays the restriction to active
-descendants where supported and includes it in every later dispatch, including
-retries, resumed work and assessment. Coordinators apply it to their checks
-and pass it to specialists. A stop request is not termination evidence: report
-unavailable controls and unconfirmed stops, avoid overlapping work while
-uncertain, and terminate only verified run-owned processes. Safe unaffected
-work may continue within existing gates; restarting the affected activity
-requires evidence of isolation or explicit user agreement. Reports separate
-observations from suspected causes, not treating a different tool setting or
-host as proof of isolation.
+delivery. Immediately after suspension, the dispatcher records the effect-based
+restriction as steering in the private plan and marks potentially running
+affected work as unconfirmed, before relaying the restriction or requesting
+a stop where supported. It includes the restriction in every later dispatch,
+including retries, resumed work and assessment. Coordinators apply it to
+their checks and pass it to specialists. A stop request is not termination
+evidence: report unavailable controls and unconfirmed stops, and terminate
+only verified run-owned processes. On resume after an interrupted stop, the
+dispatcher restores the restriction and keeps overlapping work on hold until
+termination is confirmed and recorded. Confirmation updates stop status
+without clearing the restriction.
+Safe unaffected work may continue within existing gates; restarting the
+affected activity requires evidence of isolation or explicit user agreement.
+Reports separate observations from suspected causes, not treating a different
+tool setting or host as proof of isolation.
 
 These controls and recovery rely on agent instructions, OpenCode permissions,
 and whichever live relay, cancellation and status controls the runtime exposes.

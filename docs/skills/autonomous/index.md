@@ -100,7 +100,8 @@ Asking only for a plan or status never writes to Git or publishes anything.
   the cursor to stay available.”** This is an immediate intervention, not a
   request to finish the task first. Once Autonomous receives it, it suspends
   browser work across the run, including tests that launch a browser
-  indirectly. It passes the restriction to active descendants where
+  indirectly. Before requesting a stop, it records the restriction and what
+  may still be running. It passes the restriction to active descendants where
   supported and to later tasks, retries and assessments, even after “Resume.”
 
 Autonomous can request a stop only where the runtime supports it. A request
@@ -269,11 +270,13 @@ Autonomous pauses. It stops when partial work needs reconciliation or the
 reset cannot be reached in this session.
 
 If the session ends, reopen the same worktree and ask Autonomous to resume.
-It retains active restrictions, checks for active children and unfinished
-edits, then continues safely at the pending delivery, first unfinished task,
-or assessment if all tasks are done. If a push response was lost, it checks
-the original destination: if the branch already points to the intended
-commit, it records success without pushing again. It also checks the remote
+It restores active restrictions and checks for active children and unfinished
+edits. While any stop remains unconfirmed, overlapping work stays on hold.
+Confirmed termination does not lift the restriction. Autonomous continues
+where safe with pending delivery, the first unfinished task, or assessment
+if all tasks are done. If a push response was lost, it checks the original
+destination: if the branch already points to the intended commit, it records
+success without pushing again. It also checks the remote
 result of interrupted PR creation before considering another attempt. If
 the outcome remains uncertain, it stops and reports what to reconcile.
 

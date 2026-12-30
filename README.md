@@ -50,8 +50,8 @@ invoke them explicitly; an ordinary coding request does not start one.
 In Autonomous, “Pause” stops new dispatches and delivery writes, while “Pause
 after this task” lets the current task finish. If a tool disrupts your
 environment, describe the effect and ask to stop that activity now. The
-restriction carries through later tasks and assessments; a stop request alone
-doesn't confirm that active tools have exited. See
+restriction survives a resume, and overlapping work stays on hold until
+Autonomous confirms termination. See
 [steer or stop work](docs/skills/autonomous/index.md#steer-or-stop-work).
 
 Autonomous verifies and records each reviewed local commit before attempting
