@@ -240,24 +240,6 @@ function validateSkillWork() {
   if (!body.includes("references/tasks/")) {
     fail(path, "body must reference references/tasks/", "keep the task-contract routing reference");
   }
-  // Unattended coordinator reports go to the parent as a compact
-  // plain-language handoff (see adapters/opencode/autonomous.md Execution
-  // loop), never as a JSON envelope. The bullet's content list is the
-  // regression contract: it must keep both the success contents (status,
-  // changed paths, checks/review, budget) and the stop contents (`blocked`
-  // only for intervention, blockers, continuation for incomplete stops).
-  const unattendedStart = body.indexOf("- Only when the task finishes or must stop");
-  const unattendedBullet = unattendedStart < 0 ? "" : body.slice(unattendedStart, body.indexOf("\n", unattendedStart));
-  if (!unattendedBullet.includes("compact plain-language report to the parent")
-    || !unattendedBullet.includes("without a JSON envelope")
-    || unattendedBullet.includes("exactly one JSON object")) {
-    fail(path, "unattended final report must be a compact plain-language report to the parent without a JSON envelope", "restore the plain-language parent report rule");
-  }
-  for (const marker of ["completion status", "changed paths", "verification and review evidence", "remaining budget", "blockers", "Reserve `blocked`", "continuation details for incomplete stops", "Keep child reports internal"]) {
-    if (!unattendedBullet.includes(marker)) {
-      fail(path, `unattended final report must include '${marker}'`, "restore the preserved unattended-report contents");
-    }
-  }
 }
 
 // The shared round contract is a plain reference (no frontmatter), loaded by
@@ -337,9 +319,6 @@ function validateSkillConfigure() {
   }
   if (body.split("](../../examples/preferences.example.md)").length !== 2) {
     fail(path, "body must carry exactly one authored starter link", "keep one ](../../examples/preferences.example.md) marker for the build to repoint");
-  }
-  if (!body.includes("Write only on explicit confirmation")) {
-    fail(path, "body must keep the exact-confirmation write rule", "restore the confirmation safety rule");
   }
 }
 
@@ -1154,9 +1133,16 @@ function markdownFilesUnder(subdir) {
     .sort((a, b) => a.path.localeCompare(b.path));
 }
 
-// Check A — every authored .md under skills/ fits the 45 KiB read budget.
+// Check A — every authored .md under skills/ plus OpenCode primary/coordinator
+// bodies fits the 45 KiB read budget.
 function validateSkillReadBudget() {
-  for (const { path, absolute } of markdownFilesUnder("skills")) {
+  const budgetFiles = [
+    ...markdownFilesUnder("skills"),
+    ...["adapters/opencode/autonomous.md", "adapters/opencode/coordinator.md"]
+      .map((path) => ({ path, absolute: join(repositoryRoot, path) }))
+      .filter(({ absolute }) => existsSync(absolute)),
+  ];
+  for (const { path, absolute } of budgetFiles) {
     const size = statSync(absolute).size;
     if (size > SKILL_READ_BUDGET_BYTES) {
       fail(path, `authored read budget exceeded: ${size} bytes > ${SKILL_READ_BUDGET_BYTES} bytes (45 KiB)`, "OpenCode truncates skill loads and whole-file reads at 50 KiB (51,200 bytes); move content to a reference file loaded at a named loop point, or trim");

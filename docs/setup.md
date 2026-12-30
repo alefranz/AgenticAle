@@ -235,8 +235,8 @@ reminder and leaves your OpenCode settings unchanged.
 See [Autonomous setup](skills/autonomous/index.md) for the JSON example.
 
 **Updating an older Autonomous installation?** Before updating, finish
-any active run or [pause and save a handoff](skills/autonomous/index.md#before-updating-from-markdown-based-state).
-Existing Markdown plans are left untouched and are not imported.
+any active run or [pause and save a handoff](skills/autonomous/index.md#before-updating-from-git-markdown-state).
+Existing `.git/agenticale-autonomous.md` plans are left untouched and are not imported.
 
 Quick start without a checkout, POSIX (Linux, macOS, WSL):
 
@@ -342,14 +342,12 @@ route omitted at install time from a configured profile that later went
 missing, even when a preserved modified file is left behind (see the
 [model configuration guide](guides/model-routing.md)).
 
-Autonomous needs a user-controlled install target outside the project. The
-installer embeds the absolute path to `agenticale-autonomous/autonomous-state.mjs`
-from that target in the profile. This works with the default target or
-an explicit `--target PATH`, including paths with spaces. Reinstall into the
-intended target rather than moving or manually copying the generated files.
-Omitting Autonomous on reinstall (or uninstalling the binding) removes the
-unchanged helper and preserves modified files; it does not delete private
-worktree state or personal preferences.
+Autonomous embeds the absolute path to `agenticale-autonomous/autonomous-state.mjs`
+from the install target in its profile (works with the default target or an
+explicit `--target PATH`, including spaces). Reinstall into the intended target
+rather than moving or manually copying the generated files. Omitting Autonomous
+on reinstall (or uninstalling) removes the unchanged helper and preserves
+modified files; it does not delete private worktree state or personal preferences.
 
 If the target already carries another AgenticAle marker (for example a
 standalone `.agenticale-standalone-install.json`), the installer surfaces a

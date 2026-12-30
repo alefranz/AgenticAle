@@ -147,9 +147,7 @@ default permits only an authorized PR into that branch; direct delivery is
 automatic only when the current branch is the verified default and the exact
 push is allowed and authorized. Auto never switches to the default branch.
 Explicit current-branch pushes do not use the default-branch heuristic.
-Unavailable evidence or permission leads to `ask`. Remote delivery also
-requires a supported exact-ref receiver; a selected mode cannot override
-that gate. The parent uses OpenCode's
+Unavailable evidence or permission leads to `ask`. The parent uses OpenCode's
 native `question` picker to select or confirm available actions and exact
 targets for the goal.
 
@@ -165,169 +163,38 @@ A project recommendation and a personal default confer no authority. Binding
 restrictions always win. Configure does not save Autonomous settings, and
 project preference files do not participate.
 
-The private worktree plan records each milestone's agreed scope, exclusions,
-hard dependencies, outstanding human decisions, criteria, evidence and next
-action. The plan, coordinator reports, assessment, progress and resume use the
-same outcomes: **Planned** (ready to select work), **In progress** (reconcile
-active work), **Implemented** (tasks accepted, assessment pending), **Passed**
-(criteria met at the assessed revision), **Gaps** (targeted remediation),
-**Incomplete** (outstanding verification) and **Blocked** (unresolved
-dependency). Defects and missing evidence can coexist. Useful but non-gating
-feedback does not stop other safe, independent, authorized work; existing
-gates still apply.
+The private worktree plan lives outside Git at
+`~/.agenticale/state/autonomous/<worktree-id>/plan.md` (alongside a tiny
+`meta.json` recording checkout identity, starting revision and `active`/
+`closed` status), managed by the installed `agenticale-autonomous/autonomous-state.mjs`
+helper. Linked worktrees have separate slots. `status` is strictly read-only
+and creates no files when absent; `init`, `save` and `close` update state
+atomically with `0o700` dirs on POSIX and reject symlinked paths, state inside
+the checkout, and Git redirection env overrides. Unfinished goals cannot be
+overwritten.
 
-Only OpenCode Autonomous uses this state. The installed Node.js helper
-derives a slot at `~/.agenticale/state/autonomous/<worktree-id>/state.json`
-from the canonical absolute worktree root and resolved Git directory.
-Linked worktrees have separate slots. Before accessing state, the helper
-checks both links between a linked worktree and its registered Git directory,
-or verifies an absorbed submodule's staged gitlink and `.gitmodules` mapping
-and its Git directory's `core.worktree` backlink. Absorbed modules use the
-superproject worktree's own administrative `modules/` directory, including in
-a linked superproject. The helper compares actual HEAD and
-the branch (or detached HEAD) with Git's worktree registration. It invokes Git by its resolved absolute executable
-path, ignoring relative PATH entries and executables in checkouts or Git
-directories. It verifies the saved identities and starting revision,
-refuses unsafe storage and ambiguous checkout reuse, and serializes
-revision-checked writes with atomic replacement. During a search for a moved
-checkout it can check a previous schema's locator fields without reading that
-schema as a plan. An unrelated older slot does not block a new checkout;
-a matching or ambiguous slot still requires recovery, not migration.
-Status only reads state and checkout metadata, even when no state exists.
-The dispatcher does not use `git status` or `review` to answer Status;
-it reports the resolved location and recovery action without claiming index
-or working-tree cleanliness. Unfinished goals
-cannot be overwritten by a new goal.
-
-Delivery is tracked separately: the plan stores the concrete selection,
-authorization basis (evidence only), exact credential-free destination
-(including non-secret SSH login names and explicit SSH URL ports),
-and pending and verified Git/host operations. A pushed milestone can be **Implemented** without being
-**Passed**. For any accepted change, including documentation, the dispatcher
-matches the helper's read-only `review` snapshot to independent review
-evidence and saves a commit intent. `commit` checks identity, branch, HEAD,
-the clean index and raw content and modes, stages only the literal task paths,
-and checks the entire staged diff before committing. Git's built-in
-normalization can change the staged blob, so the snapshot binds both raw and
-staged OIDs. Review rejects unsupported index entries and will not
-fingerprint a reviewed path with an external clean filter. Unchanged
-stage-zero gitlinks are allowed, but dirty submodules and added, updated or
-removed gitlinks are not task delivery inputs. During delivery, Git `status` may
-still execute a tracked file's configured external clean filter before
-fingerprinting can reject it; the checks are not a filter sandbox.
-The helper verifies the resulting commit's sole parent, tree changes and
-clean checkout, then atomically records the outcome in the commit ledger.
-Updates cannot replace a delivered task's accepted path set, and closure
-checks that set against the verified commit's actual tree changes.
-The dispatcher must save a separate push intent from that outcome. Local
-delivery ends at the commit; no-change tasks write neither a commit nor a push.
-
-The helper's `push` re-resolves the configured remote's single effective
-push endpoint, inspects the exact concrete live ref, and compares the complete outgoing
-range with the explicitly approved OIDs from the commit ledger. It checks
-fast-forward ancestry for an existing ref or the starting revision's ancestry
-and exact live base for a new ref (the intended PR base in PR mode).
-The helper retains the prior expectation per destination across state
-updates, even if an unattempted push intent is cancelled or the route is
-deselected. Only a verified push advances the expectation. It rejects local
-refs shadowing the accepted OID before transport and uses an object
-expression rather than a bare OID as the explicit refspec source so a ref
-created after the check cannot replace the object. The push uses an exact
-`--force-with-lease=<full-ref>:<expected>` with the recorded prior OID, or an
-empty expectation for recorded absence. The lease is a remote-state
-precondition, not permission to replace history. A concurrent advance or
-creation that invalidates the expectation blocks the update, even if the
-push would otherwise fast-forward. The lease is not a test of ref type:
-`receive-pack` can dereference a symbolic destination, and upload-pack's
-advertisement can omit symref information. Network transports are unavailable
-until the client can verify and enforce the concrete ref at receive time.
-The supported receiver is an unredirected local bare `file://` repository with
-the files backend and no existing receive hooks or custom receive routing.
-The helper rejects ambiguous literal URL path components before they can be
-normalized away and checks the path Git actually passes to the receiver
-against the verified directory. A late URL rewrite cannot redirect delivery
-or silently deliver to the preflight directory instead.
-A command-local reference transaction hook rejects a redirected, symbolic,
-or different update while Git holds the prepared ref locks; it does not
-edit the receiver's configuration or replace an existing hook policy. The
-helper confirms the exact concrete live tip
-and saves the push outcome; a failure preserves the local commit. Commit and
-push mark the attempt under the revision lock before writing Git. Once the
-old invocation is terminal, `reconcile` can record a verified commit or live
-push without replaying any Git write. An unverified result leaves the
-attempted intent in place. A lost receiver response also retains the temporary
-private guard: removing it while a descendant may still be running could leave
-that receive transaction unguarded. A definitive failure observed by the
-helper can instead carry a `"failed"` receipt. For example, when staging
-finishes but a staged-scope check stops delivery before commit, the helper
-can issue the receipt after verifying the original checkout, branch and HEAD
-and that no Git operation is in progress. `abandon` clears only that failed
-intent under the revision lock, without changing Git, the commit ledger or
-the saved lease. It does not retry or clean up partially staged work; resolve
-the index and review the actual changes again. There is no unguarded fallback.
-
-Mode, grants, host rules, mapping credential-free endpoints to repository
-identities, task acceptance and assessment remain dispatcher decisions. The
-helper does not read preferences or grant authority. The dispatcher also
-retains branch and PR operations: PR creation still requires independent
-assessment tied to the exact pushed head and assessed base. This is separate
-from Work's PR delivery; only PR body guidance is shared. OpenCode can
-restrict the tool or shell invocation, not the individual Git subprocesses
-inside Node.js. The helper is not a sandbox for Git configuration, hooks or
-transport; use a trusted Git setup and keep other local writers out.
-
-Evidence records tie each check to the criterion, tested revision or exact
-working-tree content, relevant environment, command or procedure, result
-and artifact provenance. A fresh assessor independently inspects applicable
-evidence and distinguishes reuse from reproduction. It reproduces uncertain
-or high-risk claims when safe and reports unavailable required evidence as
-**Incomplete**. Reuse waives neither mandatory project checks nor fresh
-specialist review for product changes or independent whole-goal assessment.
-The dispatcher preserves agreed goal criteria when updating the state and
-records user steering separately. It closes the goal only once a passing
-whole-goal assessment covers every agreed goal criterion at current HEAD,
-required delivery is verified, and no active phase, pending write or
-unconfirmed stop remains. The helper checks the actual branch, revision and
-structural coverage, matches accepted changed tasks to their verified commits
-in the assessed history, and checks the actual concrete pushed tip for remote
-delivery. PR delivery also needs the assessed base and a recorded verified PR,
-unless there is no net PR diff. The dispatcher verifies the live base and
-host PR result; the dispatcher and assessor judge whether evidence proves the criteria.
-On resume, the dispatcher reads the plan first and reconciles restrictions,
-outcomes, evidence and delivery with actual state. It resumes an unassessed
-push at assessment rather than replaying accepted tasks or inferring a pass.
+The plan tracks scope, exclusions, steering and effect-based restrictions,
+milestones using the shared outcome vocabulary (**Planned**, **In progress**,
+**Implemented**, **Passed**, **Gaps**, **Incomplete**, **Blocked**), evidence
+with provenance, delivery choice/authorization/targets, pending and verified
+Git/host operations, and next action. Delivery is separate from acceptance and
+assessment. Accepted changes (including docs) run commit and push as separate
+checked steps with `--force-with-lease` against the recorded prior live tip
+across hosted Git, SSH, HTTPS and local remotes. Orderly pauses, blockers,
+transfers and completions emit a pasteable handoff; tracked repo progress is
+optional (explicit request or `- Autonomous progress: <path>` in `AGENTS.md`).
+Cross-machine resume reconciles a supplied handoff or tracked plan with Git
+history, checkout and remote state without replaying accepted tasks. Explicit
+resume of an interrupted task with partial edits hands preserved diffs and
+remaining checks to a fresh coordinator when ownership is clear. This is
+separate from Work's PR delivery; only PR body guidance is shared.
 
 Quota retries are limited to one per phase, require explicit host/provider
 evidence and an unchanged worktree and HEAD, and honor a reported reset time.
-
 Disruptive side effects trigger immediate suspension of the affected activity
-and equivalent ways of doing it, rather than an ordinary pause (no new
-dispatches or delivery writes) or a pause after task acceptance and authorized
-delivery. Immediately after suspension, the dispatcher records the effect-based
-restriction as steering in the private plan and marks potentially running
-affected work as unconfirmed, before relaying the restriction or requesting
-a stop where supported. It includes the restriction in every later dispatch,
-including retries, resumed work and assessment. Coordinators apply it to
-their checks and pass it to specialists. Every specialist packet carries the
-stop protocol, even if no restriction is known yet. Specialists suspend the
-affected and equivalent activity immediately whether they observe the effect
-first or receive notice of it, and request supported stops for their own
-affected operations. At every level, terminate only verified run-owned
-processes, check for actual termination, and promptly report unavailable
-controls and unconfirmed stops. A stop request is not termination evidence.
-On resume after an interrupted stop, the dispatcher restores the restriction
-and keeps overlapping work on hold until termination is confirmed and
-recorded. Confirmation updates stop status without clearing the restriction.
-Specialists wait for Autonomous's restart clearance via their coordinator.
-Safe unaffected work may continue within existing gates; restarting the
-affected activity requires evidence of isolation or explicit user agreement.
-Reports separate observations from suspected causes, not treating a different
-tool setting or host as proof of isolation.
-
-These controls and recovery rely on agent instructions, OpenCode permissions,
-and whichever live relay, cancellation and status controls the runtime exposes.
-There is no independent process enforcing the loop or validating handoffs, and
-no guarantee that a message interrupts an in-flight tool.
+and equivalent commands across the run, recorded by observed effect in
+`plan.md`; active restrictions are relayed to descendants where supported,
+and restarting requires evidence of isolation or explicit user agreement.
 
 Everyday `work` uses session state and its 24-round worker allowance for task
 coordination.
@@ -457,12 +324,7 @@ Autonomous additionally requires the `autonomous` key and renders as the
 `agenticale/autonomous` primary profile; custom maps that omit either key do
 not provide Autonomous or its `agenticale-autonomous/autonomous-state.mjs`
 helper. The installed profile embeds the exact absolute helper path under the
-physical user-controlled config target, including custom targets. It checks
-both files against the install inventory before using the helper; a retained
-modified file does not establish a current installation. Build-only staging
-output has no installed path, and the dispatcher does not search the
-project or other profiles for executable code. These checks are dispatcher
-instructions, not an independent OpenCode permission boundary.
+selected config target (plain staging output embeds `null`).
 `implement` and `implement-hard` are distinct profiles that
 reuse the `implement` task-contract body, and `consult`/`consult-hard` reuse
 the `consult` body; their models come from the flat config like every other

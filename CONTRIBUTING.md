@@ -85,15 +85,13 @@ git diff --check
   `--live` additionally exercises the CLI against the running OpenCode server
   for the calling session, and skips cleanly when it is unavailable.
 - `test-installer.mjs` covers the OpenCode and standalone
-  installers, including ownership, uninstall directory cleanup, and per-role model
-  selection (`--models PATH|PRESET` or `--no-model`) rendered into the
-  generated profiles, in isolated temporary directories. It runs the
-  installed Autonomous CLI through review, commit and push in disposable
-  homes, checkouts and local bare remotes.
-- `test-autonomous-state.mjs` exercises the helper's identity, privacy,
-  state schema and lifecycle, revision checks, reviewed Git scope, exact
-  push leases, and interrupted-operation reconciliation. The on-demand
-  cross-platform workflow runs both suites on Windows and macOS.
+  installers, including ownership, uninstall directory cleanup, per-role model
+  selection (`--models PATH|PRESET` or `--no-model`), and a smoke test of the
+  installed Autonomous Markdown state helper in isolated temporary directories.
+- `test-autonomous-state.mjs` exercises the plain-Markdown state helper's
+  read-only `status`, `init`/`save`/`close` lifecycle, linked-worktree
+  isolation, symlink/env-override rejection, and path-case stability. The
+  on-demand cross-platform workflow runs both suites on Windows and macOS.
 - `test-install-wrappers.mjs` tests the POSIX wrapper with a local fixture
   server and verifies an installed Autonomous helper runs after the release
   archive has been cleaned up.

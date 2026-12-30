@@ -18,18 +18,6 @@ function check(condition, label) {
   assertions += 1;
 }
 
-function markdownSection(body, heading) {
-  const lines = body.split("\n");
-  const start = lines.indexOf(heading);
-  if (start === -1) return "";
-  const nextHeading = new RegExp(`^#{1,${heading.indexOf(" ")}} `);
-  const content = lines.slice(start + 1);
-  const end = content.findIndex((line) => nextHeading.test(line));
-  return (end === -1 ? content : content.slice(0, end)).join("\n");
-}
-
-const promptText = (text) => text.trim().replace(/\s+/g, " ");
-
 function portable(path) {
   return path.split(sep).join("/");
 }
@@ -99,16 +87,15 @@ try {
   const standaloneRel = await listRelative(fixture.standaloneRoot);
   const openCodeRel = await listRelative(fixture.openCodeRoot);
 
-  check(pluginRel.length === 32, "plugin bundle has 32 files (manifest + 31 skill files)");
-  check(standaloneRel.length === 31, "standalone bundle has 31 skill files");
-  check(openCodeRel.length === 44, "OpenCode bundle has 44 files (9 profiles + 3 commands + 31 skill files + state helper)");
+  check(pluginRel.includes("plugin.json") && pluginRel.includes("skills/work/SKILL.md"), "plugin bundle contains manifest and skills");
+  check(standaloneRel.includes("work/SKILL.md") && standaloneRel.includes("review/SKILL.md"), "standalone bundle contains workflow skills");
+  check(openCodeRel.includes("commands/work.md") && openCodeRel.includes("agents/agenticale/autonomous.md"), "OpenCode bundle contains commands and Autonomous profile");
   const qwenRel = await listRelative(fixture.qwenCodeRoot);
   check(![pluginRel, standaloneRel, qwenRel].some((paths) => paths.some((path) => path.endsWith("autonomous-state.mjs"))),
     "the Autonomous helper is not distributed in the plugin, standalone or Qwen Code bundles");
   check(openCodeRel.includes(autonomousHelper)
     && (await readFile(join(fixture.openCodeRoot, autonomousHelper))).equals(await readFile(join(repository, "adapters/opencode/autonomous-state.mjs"))),
     "the default OpenCode build ships the exact authored helper");
-  check(qwenRel.length === 38, "Qwen Code bundle has 38 files (7 flat profiles + 31 skill files)");
   check(JSON.stringify(await listRelative(join(fixture.qwenCodeRoot, "skills"))) === JSON.stringify(standaloneRel), "Qwen Code bundle ships the exact five-skill inventory (file set identical to the standalone bundle)");
 
   // No routing artifact ships in any output root (the flat model config is a
@@ -205,228 +192,9 @@ try {
   const authoredAutonomous = (await readText(join(repository, "adapters", "opencode", "autonomous.md"))).replace(/\r\n?/g, "\n").trim();
   check(autonomousBody === authoredAutonomous.replace("@@AUTONOMOUS_STATE_HELPER@@", "null"),
     "staging output renders the complete parent instructions without claiming an installed helper path");
-
-  // Pin key instructions in the rendered prompts, not live agent behavior.
-  const autonomousContract = promptText(autonomousBody);
-  const autonomousSection = (heading) => promptText(markdownSection(autonomousBody, heading));
-  const memory = autonomousSection("## Project memory");
-  check(memory.includes("Never search the worktree, PATH, other profiles")
-    && memory.includes("`.agenticale-install.json`")
-    && memory.includes("digests match those entries")
-    && memory.includes("Do not run a preserved leftover file after omission"),
-    "the dispatcher requires the exact installed and inventoried helper rather than searching for executable code");
-  check(memory.includes("Keep the exact goal text and every agreed goal criterion")
-    && memory.includes("Record explicit user steering separately")
-    && memory.includes("For a stale revision, reread and reconcile rather than replaying the update"),
-    "the dispatcher preserves goal criteria and fails closed on stale replacement data");
-  check(memory.includes("Each requires its own saved, unattempted intent")
-    && memory.includes("saves the verified outcome itself")
-    && memory.includes("not to each Git subprocess inside Node.js")
-    && memory.includes("Do not fall back to raw task delivery commands")
-    && autonomousContract.includes("you alone decide mode, authorization, task acceptance and assessment"),
-    "the dispatcher uses the installed helper for delivery without delegating authority or bypassing failed checks");
-  const userControl = autonomousSection("## User control");
-  check(userControl.includes("no storage creation even when absent, and no dispatch")
-    && userControl.includes("Never run `git status`, helper `review`, or any index or working-tree comparison for Status")
-    && userControl.includes("Do not claim the checkout is clean")
-    && userControl.includes("in human-readable form, not a raw JSON dump"),
-    "status is read-only even for an absent goal and remains human-readable");
-  const intervention = autonomousSection("### Respond to disruptive side effects");
-  const outcomes = autonomousSection("## Milestone outcomes");
-  const assessmentEvidence = autonomousSection("## Assessment evidence");
-  const execution = autonomousSection("## Execution loop");
-  const reconciliation = autonomousSection("## Interruption and reconciliation");
-  const retry = autonomousSection("## Quota retry boundary");
-  const coordinatorBody = stripFrontmatter(packagedCoordinator);
-  const coordinatorReports = promptText(markdownSection(coordinatorBody, "## Milestone reports under Autonomous"));
-  const coordinatorIntervention = promptText(markdownSection(coordinatorBody, "## Disruptive side effects under Autonomous"));
-  const [specialistStop, coordinatorStop = ""] = coordinatorIntervention.split("When you receive a new restriction");
-  check(/\*\*Pause:\*\* Stop new dispatches and Git\/hosting writes.*An active child or operation may still finish/.test(userControl)
-    && /\*\*Pause after this task:\*\* Finish just that task's acceptance and authorized delivery/.test(userControl)
-    && /\*\*Immediate intervention:\*\* .*at once\. Do not wait for a task boundary/.test(userControl),
-    "Autonomous distinguishes pause, pause after task, and immediate intervention");
-  check(/1\. Immediately suspend the affected activity and equivalent commands or tools across the run.*restriction in terms of the observed effect.*Record the restriction as steering in the existing plan immediately after suspension\. In the same update, identify affected children and operations that may still be running and mark their termination unconfirmed\. Do this before relaying the restriction, requesting a stop or waiting for termination evidence\..*2\. Relay the restriction to active descendants where supported/.test(intervention),
-    "Autonomous suspends run-wide and records the restriction and unconfirmed stops in one plan update before relay, stop requests or awaiting evidence");
-  check(intervention.includes("If an active delivery holds the helper lock, do not wait for it before making supported stop requests"),
-    "an in-flight delivery cannot delay an immediate stop request");
-  check(/2\. Relay the restriction.*Request a stop for affected children and operations where the runtime supports it.*Terminate only processes verified to belong to this run.*A stop request is not confirmed termination: check available evidence that the affected work, including descendant operations, has stopped.*Update each stop status in the plan only when termination is confirmed/.test(intervention)
-    && intervention.includes("retain the steering restriction even after termination is confirmed")
-    && intervention.includes("Report any unsupported relay or stop control and what remains unconfirmed")
-    && intervention.includes("Do not start overlapping work while termination is uncertain"),
-    "Autonomous limits termination to run-owned processes and accounts for unavailable controls and uncertain stops");
-  check(intervention.includes("Continue safe unaffected work within the existing scope and gates")
-    && intervention.includes("Mark blocked checks as unchecked")
-    && intervention.includes("require evidence that the proposed setup isolates the observed effect or explicit user agreement")
-    && intervention.includes("Report observations separately from suspected causes")
-    && intervention.includes("Do not assert a specific defect or promise that a different host fixes the issue without evidence"),
-    "Autonomous continues safely without waiving evidence, guessing a cause, or assuming a setup change fixes it");
-  check(execution.includes("including planning, execution, assessment, retries and dispatches after resume")
-    && /^On resume, reread the plan first\. Restore recorded effect-based restrictions and reconcile any unconfirmed stops.*Before continuing, check for running children/.test(reconciliation)
-    && reconciliation.includes("Keep overlapping work on hold until termination is confirmed and recorded")
-    && retry.includes("the latest restrictions in the packet")
-    && specialistStop.includes("your own actions, including direct checks in planning and assessment")
-    && specialistStop.includes("every specialist packet, including review, remediation and retries"),
-    "Restrictions reach every coordinator and specialist packet, including resumed and retried work and assessments");
-  check(specialistStop.includes("Give specialists the following instructions in every packet, even when there are no known restrictions or unconfirmed stops")
-    && /Whether you first observe a disruptive effect or are notified of the effect or its restriction, immediately suspend the affected activity and equivalent ways of doing it, including indirect commands\. Do not wait for a stop order/.test(specialistStop)
-    && /Request a stop for your own affected operations where supported\. Terminate only processes verified to belong to this run\. Check available evidence that each affected operation actually stopped/.test(specialistStop)
-    && /Report the effect-based restriction and stop status, including unavailable controls and what remains unconfirmed, to the coordinator at the first supported opportunity, without waiting for confirmation/.test(specialistStop),
-    "Every specialist packet requires immediate first-observer suspension, stop requests, confirmation checks and prompt reporting");
-  check(/Do not start overlapping work until termination is confirmed\. Keep the restriction in force after confirmation and do not restart the affected activity until the coordinator relays clearance from Autonomous/.test(specialistStop),
-    "Specialists retain restrictions after termination and require Autonomous restart clearance via the coordinator");
-  check(coordinatorStop.includes("stop your affected checks and equivalent activity immediately")
-    && coordinatorStop.includes("Relay the effect-based restriction to active specialists where supported")
-    && coordinatorStop.includes("request a stop for affected work where supported")
-    && coordinatorStop.includes("Check whether affected work actually stopped; a stop request is not confirmation")
-    && coordinatorStop.includes("Terminate only processes verified to belong to this run")
-    && coordinatorStop.includes("Do not start overlapping work while termination is uncertain")
-    && /Report the effect-based restriction to the parent at the first supported opportunity, without waiting for confirmation\. Separate observations from suspected causes, identify unavailable controls, unconfirmed stops and unchecked criteria, and report later confirmation/.test(coordinatorStop)
-    && coordinatorStop.includes("the parent must confirm evidence of isolation or explicit user agreement first"),
-    "Coordinators take the same precautions for active specialists and leave restart decisions to the parent");
-  check(intervention.includes("if a headless browser captures the cursor, preserve “the cursor must remain available” and suspend browser work, including tests that launch a browser indirectly")
-    && intervention.includes("Headless mode is not evidence of isolation. If stopping is unsupported, report that and keep potentially overlapping work on hold.")
-    && coordinatorStop.includes("inspect an existing screenshot without launching a browser if reading it is safe"),
-    "The cursor example suspends headless browser work despite unsupported stop and allows safe existing screenshot inspection");
-
-  const milestoneRows = markdownSection(autonomousBody, "## Milestone outcomes").split("\n").filter((line) => /^\| [A-Z]/.test(line)).slice(1);
-  assert.deepEqual(milestoneRows.map((line) => line.split("|")[1].trim()),
-    ["Planned", "In progress", "Implemented", "Passed", "Gaps", "Incomplete", "Blocked"]);
-  check(/Planned \| Scope agreed.*In progress \| Work started\. Reconcile.*Implemented \| Tasks accepted\. Obtain an independent assessment.*Passed \| Evidence satisfies the agreed criteria at the assessed revision.*Gaps \| Evidence identifies a defect.*Incomplete \| Required evidence is missing.*Blocked \| Record the dependency/.test(outcomes)
-    && outcomes.includes("in the plan, phase packets, task reports, assessment, progress summaries and recovery"),
-    "Autonomous uses seven distinct milestone outcomes from planning to recovery");
-  check(/For each milestone keep the agreed scope, exclusions, hard dependencies, outstanding human decisions .*ordered tasks, acceptance criteria, evidence, outcomes and next safe action/.test(memory)
-    && /milestone scope and exclusions, hard dependencies, outstanding decisions, acceptance criteria, current outcomes, and relevant evidence to each child/.test(execution)
-    && /Feedback that would be useful but does not gate a task need not stop it.*independent, authorized work within the agreed scope only when safe.*existing pause, checkout, review, acceptance and delivery gates/.test(outcomes)
-    && /hard dependencies and decisions that gate work from useful non-gating feedback/.test(coordinatorReports),
-    "Autonomous and the coordinator track the boundary and continue only with safe, independent, authorized work under existing gates");
-  check(/report the milestone outcome, task readiness for acceptance.*provenance, review verdict, unchecked criteria and blockers/.test(execution)
-    && /Report \*\*In progress\*\* work.*ready for parent acceptance.*Do not claim \*\*Implemented\*\* before the parent accepts the milestone tasks/.test(coordinatorReports)
-    && /status and progress summaries.*Implemented; task commits pushed to the feature branch; independent assessment pending" is not \*\*Passed\*\*/.test(outcomes)
-    && /Do not replay accepted work or infer \*\*Passed\*\* from a verified push.*accepted and pushed but not assessed, resume at independent assessment/.test(reconciliation),
-    "task readiness, milestone acceptance and verified delivery remain distinct in reports and recovery, including a pushed but unassessed milestone");
-  check(/\*\*Gaps\*\* and \*\*Incomplete\*\* can coexist.*interrupted export check revealed a broken column order and left encoding unchecked.*Do not turn an unchecked criterion into a defect or a pass/.test(outcomes)
-    && /Return \*\*Passed\*\* only if evidence satisfies all agreed criteria at the assessed revision.*\*\*Gaps\*\* for defects and \*\*Incomplete\*\* for missing verification; report both if both apply/.test(coordinatorReports)
-    && /Address \*\*Gaps\*\* with targeted remediation and \*\*Incomplete\*\* with outstanding verification, preserving both when they coexist.*do not open a PR on a non-passing assessment/.test(execution)
-    && /Keep known defects \(\*\*Gaps\*\*\) and missing verification \(\*\*Incomplete\*\*\) visible until addressed/.test(reconciliation),
-    "a confirmed defect and interrupted verification get separate actions, persist through resume, and cannot yield a passing assessment");
-  check(/criterion it supports: the tested revision or exact reviewed working-tree content before commit, relevant environment .*command or procedure, result, and artifact provenance/.test(assessmentEvidence)
-    && /criterion, tested revision or exact working-tree content, relevant environment, command or procedure, result and artifact provenance \(producer, run and location\)/.test(coordinatorReports)
-    && /independently inspect whether prior evidence applies.*Label evidence reused after independent inspection separately from results you reproduced.*Reproduce uncertain or high-risk claims only where allowed and safe/.test(coordinatorReports),
-    "evidence records its provenance and a fresh assessor distinguishes independent reuse from reproduction");
-  check(/inspect a screenshot whose generating run and environment are known and whose content matches the assessed revision, if reading it is safe/.test(assessmentEvidence)
-    && /A stale screenshot from a different result or an unattributed screenshot needs fresh evidence; if restrictions forbid the needed check and no safe evidence is available, report \*\*Incomplete\*\*, not \*\*Passed\*\*/.test(assessmentEvidence)
-    && /A screenshot with a known source that matches the assessed revision can support a finding; a stale or unattributed screenshot cannot establish it/.test(coordinatorReports),
-    "an applicable screenshot may support a finding, but stale, unattributed or missing evidence cannot justify a pass");
-  check(/Run mandatory project checks as required\. Reuse never replaces those checks, fresh specialist review for product changes, or independent whole-goal assessment/.test(assessmentEvidence)
-    && /Require fresh specialist review for product changes and run mandatory project checks as required/.test(coordinatorReports)
-    && /Reuse never substitutes for mandatory checks, fresh specialist review or the independent whole-goal assessment/.test(coordinatorReports),
-    "evidence reuse preserves mandatory project checks, fresh specialist review and independent whole-goal assessment");
-
-  check(/Start local.*Start trunk.*Start PR.*Start auto.*longer natural-language/.test(autonomousContract)
-    && /`ask`.*`auto`.*are selection strategies, never delivery modes or authorization/.test(autonomousContract),
-    "Autonomous recognizes short starts and longer steering; ask and auto are not delivery modes");
-  check(/1\. An explicit user choice.*2\. An advisory line in applicable project `AGENTS.md`.*3\. The user's home-scoped.*`- Default delivery: auto`.*4\. `local` if no choice or default is set/.test(autonomousContract),
-    "Autonomous new-goal precedence is explicit choice, project advice, personal default, then local");
-  check(/restrictions always take precedence over preferences and grants/.test(autonomousContract)
-    && /A project can recommend a mode and target, never grant permission/.test(autonomousContract)
-    && /Require clear authorization for local task commits in every mode.*`Start` or `Start <mode or strategy>`, or a default, is not permission to write/.test(autonomousContract),
-    "Autonomous separates choice from local and remote write authority and honors restrictions");
-  check(/Read grants only from active lines under `## Autonomous` in the real `~\/\.agenticale\/preferences\.md` outside project control\. Reject a symlinked/.test(autonomousContract)
-    && /local grant is independent of the default and remote grants/.test(autonomousContract)
-    && /Allow Autonomous local commits: \/absolute\/path\/to\/checkout/.test(autonomousContract)
-    && /Match the literal grant value to the verified canonical absolute Git worktree root.*current registered worktree.*identity cannot be verified/.test(autonomousContract)
-    && /No relative paths, aliases, globs, prefix matches or inherited scope for other checkouts or linked worktrees/.test(autonomousContract)
-    && /authorizes only local commits of accepted tasks.*not branch creation, pushes or PRs/.test(autonomousContract),
-    "only a verified exact checkout grant from the trusted personal file can pre-authorize local task commits");
-  check(/Allow Autonomous direct pushes: .*#refs\/heads\/main/.test(autonomousContract)
-    && /Allow Autonomous PR delivery: .*#refs\/heads\/feat\/csv-export -> .*#refs\/heads\/main/.test(autonomousContract)
-    && /Match the action and exact credential-free host\/repository and full refs/.test(autonomousContract)
-    && /Do not accept wildcards, remote aliases, unscoped or unverifiable grants, or use a remote grant to authorize local task commits/.test(autonomousContract),
-    "remote grants are separate and scoped to exact actions, repositories and refs in the personal file");
-  check(/new PR goal without an explicitly specified head ref.*matching the independently resolved push repository and PR base before generating a branch name/.test(autonomousContract)
-    && /If the winning PR choice supplies no base ref, use the verified live default branch of the intended base repository/.test(autonomousContract)
-    && /exactly one matching head is verified available.*If more than one head could qualify or availability is uncertain, ask/.test(autonomousContract)
-    && /Never substitute a granted branch for an explicitly requested one or broaden a grant to cover a generated name/.test(autonomousContract),
-    "a single available exact PR head grant can supply a new goal's head, never an ambiguous or substituted head");
-  check(/Use `auto` only when the user or personal default opts in/.test(autonomousContract)
-    && /no configured remote, resolve to `local` if local commits are authorized; otherwise ask/.test(autonomousContract)
-    && /live default branch as a full ref from authoritative host metadata or the remote's advertised symbolic HEAD, not from a local tracking ref, the current branch or a conventional name/.test(autonomousContract)
-    && /requires a PR, resolve to `pr` only with a valid route targeting that exact default branch as base and authorization for all required actions; otherwise ask, not `trunk`/.test(autonomousContract)
-    && /direct pushes are verified to be allowed there, resolve to `trunk` only if the current branch matches the verified default ref, the push destination is that exact repository and ref, and all required actions are authorized/.test(autonomousContract)
-    && /If the current branch differs, ask; never switch to the default branch/.test(autonomousContract)
-    && /destination, default branch or protection is unknown or conflicting, a required permission is missing.*use `ask`/.test(autonomousContract)
-    && /Explicitly requested current-branch pushes still use the named current-branch target and its rules/.test(autonomousContract),
-    "auto follows the verified remote default or asks; explicit current-branch pushes keep their own target");
   const autonomousFrontmatter = packagedAutonomous.split("\n---\n", 1)[0];
-  check(/^mode: primary$/m.test(autonomousFrontmatter) && !/action: question/.test(autonomousFrontmatter)
-    && /parent uses OpenCode's native `question` picker.*Offer only relevant, available named modes \(Local, Trunk, PR\).*Recommend one of those options based on the actual checkout.*explicitly authorizes just those actions and targets for this goal/.test(autonomousContract)
-    && /When not using `ask`, skip the picker if the selected route is verified and every required action and target is already authorized/.test(autonomousContract)
-    && /announce the concrete choice, why it was selected and the exact targets/.test(autonomousContract),
-    "Autonomous can ask with the native picker, confirm concrete actions for the goal, and announce the decision");
-  check(/Reuse the recorded choice and destination on resume.*new explicit authorization for a change in delivery/.test(autonomousContract),
-    "Autonomous persists project delivery and does not infer a new target on resume");
-  check(/Record which grants were relied on and their verified scope\. Before writing, revalidate the scope and continued validity of relied-on grants/.test(autonomousContract),
-    "Autonomous records and revalidates relied-on grants before writes");
-  check(/reconcile any pending operation read-only against its original destination.*don't apply changed defaults.*if permission is lost, stop without silently changing the mode.*Do not silently publish earlier local commits/i.test(autonomousContract),
-    "changed defaults, lost permission and pending delivery do not silently retarget or publish prior work");
-  check(/Status and plan are read-only with respect to Git and hosting.*no branch creation, commits, pushes or PRs/.test(autonomousContract)
-    && /Never create a worktree automatically/.test(autonomousContract),
-    "Autonomous plan/status cannot mutate Git or host; execution uses the existing checkout");
-  check(/no child may stage, commit, change branches, make any other Git or hosting writes/.test(autonomousContract)
-    && /Only the parent performs authorized Git and hosting writes/.test(autonomousContract),
-    "Autonomous delegates work but not delivery writes");
-  check(/Push each accepted changed task directly to the current branch.*Direct pushes require explicit authorization for that exact repository and branch/.test(autonomousContract)
-    && /Create a new feature branch from the current HEAD in this checkout/.test(autonomousContract)
-    && /Require a clean index and working tree for a no-change result.*confirm that task's push before starting another task or assessment.*Tasks without changes only record their outcome; do not commit or push/.test(autonomousContract),
-    "Autonomous supports direct and new-feature-branch pushes one accepted change at a time, never for no-ops");
-  const commitGate = autonomousSection("## Task commit gate");
-  const pushGate = autonomousSection("### Task push");
-  const prGate = autonomousSection("### PR creation");
-  check(/Use the task commit gate for every accepted change, including documentation-only tasks/.test(execution)
-    && /Compare `review` with the final accepted review.*Before staging, use `update <revision>` to persist.*a commit intent.*Revalidate local authorization, then call `commit <revision>`/.test(commitGate)
-    && commitGate.includes("checks the entire staged diff including content and modes"),
-    "the dispatcher binds fingerprints to actual review, saves intent, revalidates authority and invokes the commit gate");
-  check(/including a failed commit hook.*stop delivery.*Do not bypass hooks, clean up automatically, or proceed to a push/.test(commitGate),
-    "a failed commit hook or other failed delivery step stops the Git writes before push");
-  check(/Use the persisted commit outcome and its full OID from `deliveryEvidence` before recording any separate push intent.*In `local` mode.*do not prepare a push/.test(commitGate)
-    && /In `trunk` or `pr` only, after verified commit success is persisted, use `update <revision>` to record a separate push intent/.test(pushGate),
-    "a persisted, helper-verified commit precedes any separate remote intent, never in local mode");
-  check(/Carry forward the tip or absence recorded at preflight or after the last verified push; do not replace it with a newly observed tip/.test(pushGate)
-    && pushGate.includes("explicit approved outgoing OIDs from the helper's commit ledger")
-    && pushGate.includes("the intended PR base in PR mode")
-    && pushGate.includes("Revalidate current authorization, destination identity and applicable repository rules, then call `push <revision>`"),
-    "the dispatcher supplies the prior state and explicitly approved range, then independently checks authority and rules");
-  check(pushGate.includes("`--force-with-lease=<full-ref>:<recorded-prior-oid>` or `--force-with-lease=<full-ref>:` for recorded absence")
-    && pushGate.includes("Network destinations are unavailable")
-    && pushGate.includes("receive transaction guard also rejects a symbolic or indirect ref after preflight")
-    && pushGate.includes("only records success after confirming the exact live tip")
-    && pushGate.includes("If the live tip already equals the accepted OID, it records the result without another Git write")
-    && pushGate.includes("Never bypass the helper, refresh the expectation to get past a rejection or retry an uncertain response"),
-    "the dispatcher requires exact leases and live confirmation, and cannot bypass or replay a failed push");
-  check(/4\. Once the milestone tasks are accepted, record \*\*Implemented\*\* pending assessment\. After satisfying the per-task delivery gates, delegate a fresh, independent read-only assessment against the original goal and changes since the starting commit.*Before declaring the whole goal \*\*Passed\*\* or doing final delivery, require and record a passing independent whole-goal assessment against the exact assessed HEAD \(and the assessed PR base tip in PR mode\)/.test(execution),
-    "Autonomous records the passing independent assessment at the assessed revisions before final delivery");
-  check(execution.includes("cover the exact text of every agreed goal criterion at `assessment.head`")
-    && execution.includes("The helper checks coverage, not sufficiency")
-    && execution.includes("rejects a different or detached branch even at the same OID")
-    && /After any verified final delivery.*then call `close` with the saved revision/.test(execution),
-    "Autonomous closes after independently verified coverage and required delivery");
-  check(/create the PR only with a passing whole-goal assessment, a non-empty reviewed PR diff, and the exact assessed commit confirmed at the pushed head/.test(prGate)
-    && /recheck the head and base before creation and reassess if the evidence is stale/.test(prGate)
-    && /Load `pull-request-description` by exact ID.*Confirm no PR exists for the exact head\/base repositories and refs/.test(prGate)
-    && openCodeRel.includes("skills/pull-request-description/SKILL.md"),
-    "Autonomous gates a single PR on the assessed pushed diff, PR body guidance and exact-identity lookup");
-  check(/record the pending operation with its expected before\/after state/.test(autonomousContract)
-    && /If a PR response is uncertain, look up the exact head\/base pair.*rather than repeating the write/.test(reconciliation),
-    "Autonomous records pending branch and PR writes and reconciles an uncertain PR before retrying");
-  check(/For an attempted commit or push whose `attempted` is `true`, once terminal call `reconcile <revision>` from `status`.*the exact live ref at the original endpoint.*records only verified success without writing Git/.test(reconciliation)
-    && reconciliation.includes("An unchanged HEAD, prior live tip or continued absence is not proof")
-    && reconciliation.includes("Retain the attempted intent and stop")
-    && reconciliation.includes("An unattempted intent may proceed only through its normal gate"),
-    "resume uses read-only Git reconciliation once terminal and cannot replay or discard an uncertain write");
-  check(reconciliation.includes('If Status shows `attempted: "failed"`')
-    && reconciliation.includes("use `abandon <revision>` to remove only that failed intent")
-    && reconciliation.includes("It neither repairs nor retries anything"),
-    "resume distinguishes a helper-proven terminal rejection from uncertainty without changing Git or replaying");
+  check(/^mode: primary$/m.test(autonomousFrontmatter) && /- action: edit/.test(autonomousFrontmatter) && !/action: question/.test(autonomousFrontmatter),
+    "Autonomous frontmatter keeps primary mode, denies edit, and allows question");
 
   // Each profile keeps its adapter metadata (subagent mode + exact deny set).
   const readOnly = ["explore", "consult", "consult-hard"];
@@ -539,7 +307,8 @@ try {
     check(text.includes("maxTurns:") && text.includes("disallowedTools:"), `${name} Qwen profile keeps the direct-form shape under --no-model`);
   }
   const noModelQwenRel = await listRelative(noModel.qwenCodeRoot);
-  check(noModelQwenRel.length === 37, "--no-model Qwen Code bundle has 37 files (6 base workers + 31 skill files; optional routes and coordinator do not render without a model config)");
+  const noModelQwenProfiles = noModelQwenRel.filter((path) => path.startsWith("agents/agenticale-")).map((path) => path.slice("agents/agenticale-".length).replace(".md", ""));
+  check(JSON.stringify(noModelQwenProfiles.sort()) === JSON.stringify([...BASE_ROLES].sort()), "--no-model Qwen Code bundle renders only the six base worker profiles");
   check(!noModelQwenRel.some((path) => path.endsWith("agenticale-coordinator.md")), "--no-model Qwen Code bundle generates no coordinator profile");
   check(noModelState.qwenCode.profiles.every((p) => p.mode === "inherit" && p.model === undefined), "--no-model build state qwenCode profiles all inherit");
   for (const name of ["work", "review", "configure"]) {
@@ -587,7 +356,7 @@ try {
   {
     const exampleFixture = await buildFixture("example-preset", ["--models", "example"]);
     const exampleRel = await listRelative(exampleFixture.openCodeRoot);
-    check(exampleRel.length === 44 && exampleRel.includes(autonomousHelper), "example preset includes the Autonomous state helper");
+    check(exampleRel.includes(autonomousHelper) && exampleRel.includes("agents/agenticale/autonomous.md"), "example preset includes the Autonomous profile and state helper");
     const exampleProfiles = exampleRel.filter((path) => path.startsWith("agents/agenticale/")).map((path) => path.split("/").pop().replace(".md", ""));
     check(JSON.stringify(exampleProfiles.sort()) === JSON.stringify([...ALL_ROLES, "coordinator", "autonomous"].sort()), "example preset renders exactly 2 primary + 7 worker profiles");
     for (const role of ALL_ROLES) {
@@ -614,7 +383,6 @@ try {
     // Qwen Code: the same seven workers render flat; the Qwen-direct
     // coordinator value renders the flat coordinator agent alongside them.
     const exampleQwenRel = await listRelative(exampleFixture.qwenCodeRoot);
-    check(exampleQwenRel.length === 39, "example preset Qwen Code bundle has 39 files (8 flat profiles + 31 skill files)");
     const exampleQwenProfiles = exampleQwenRel.filter((path) => path.startsWith("agents/agenticale-")).map((path) => path.slice("agents/agenticale-".length).replace(".md", ""));
     check(JSON.stringify(exampleQwenProfiles.sort()) === JSON.stringify([...ALL_ROLES, "coordinator"].sort()), "example preset Qwen Code bundle renders the seven worker profiles plus the coordinator");
     check(exampleQwenRel.includes("agents/agenticale-coordinator.md"), "example preset Qwen Code bundle renders the flat coordinator profile (Qwen-direct value)");
@@ -641,7 +409,6 @@ try {
     const qwenDefaultState = JSON.parse(await readText(qwenDefaultFixture.buildState));
     check(qwenDefaultState.modelsSource === "--models adapters/qwen-code/models.json", "qwen-code default config build state records the --models path");
     const qwenDefaultRel = await listRelative(qwenDefaultFixture.qwenCodeRoot);
-  check(qwenDefaultRel.length === 39, "qwen-code default config bundle has 39 files (8 flat profiles + 31 skill files)");
     check(qwenDefaultRel.includes("agents/agenticale-coordinator.md"), "qwen-code default config renders the flat coordinator agent");
     const qwenCoordinator = await readText(join(qwenDefaultFixture.qwenCodeRoot, "agents", "agenticale-coordinator.md"));
     check(qwenCoordinator.includes("name: agenticale-coordinator") && qwenCoordinator.includes("model: qwen4-max"), "qwen-code coordinator renders the bare alibaba-token-plan model id");

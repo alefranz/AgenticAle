@@ -42,37 +42,10 @@ invoke them explicitly; an ordinary coding request does not start one.
 | --- | --- | --- |
 | Do a bounded task, with checks and a report | [Work](docs/skills/work/index.md) | Implementation in fresh contexts, review at the warranted tier, focused fixes for blocking findings, uncommitted changes by default (or a PR with `--pr`). |
 | Have existing changes independently reviewed | [Review](docs/skills/review/index.md) | A fresh reviewer over the branch's net changes — by default from the local merge base to the current working-tree result, including relevant uncommitted and untracked files. Findings only: no fixes, commits, or publishing. |
-| Run a multi-task project over time on OpenCode | [Autonomous](docs/skills/autonomous/index.md) | Plans milestones and delegates through Work. `Start local` delivers reviewed commits without publishing. |
+| Run a multi-task project over time on OpenCode | [Autonomous](docs/skills/autonomous/index.md) | Plans milestones and delegates through Work. Choose `Start local`, `Start trunk`, `Start PR`, or `Start auto`. Personal grants can authorize commits and opt in to exact remote targets. |
 | Set per-role models or the Work round allowance | [Configure](docs/skills/configure/index.md) | A user-invoked setup skill that discovers what your host exposes and proposes exact content before writing anything. |
 | Find how another codebase, dependency, or service behaves | [Source code lookup](docs/skills/source-code-lookup/index.md) | Focused evidence with repository, revision, and file references. Usually loaded by Work when a task depends on external code, not invoked directly. |
 | Draft or revise a PR body | [Pull request description](docs/skills/pull-request-description/index.md) | A concise body explaining the change, risks, and validation. Loaded by Work for PR writing; it does not open a PR by itself. |
-
-In Autonomous, “Pause” stops new dispatches and delivery writes, while “Pause
-after this task” lets the current task finish. If a tool disrupts your
-environment, describe the effect and ask to stop that activity now. Specialists
-also suspend the activity immediately if they notice the disruption first.
-The restriction survives a resume, and overlapping work stays on hold until
-Autonomous confirms termination. See
-[steer or stop work](docs/skills/autonomous/index.md#steer-or-stop-work).
-
-Autonomous verifies and records each reviewed local commit before attempting
-an authorized push. The push guard requires an unambiguous `file://` path to
-a local bare Git repository; network remotes fail closed. A failed commit
-stops delivery without resetting the index, and an unexpected destination
-change preserves the local commit. See
-[commit first, then publish](docs/skills/autonomous/index.md#commit-first-then-publish).
-
-A pushed milestone may be **Implemented** but not yet **Passed**. Independent
-assessment distinguishes defects from missing evidence and can reuse
-trustworthy evidence without skipping required checks or review. See
-[read milestone outcomes](docs/skills/autonomous/index.md#read-milestone-outcomes).
-
-Autonomous keeps private state outside Git, separately for each worktree.
-It uses a trusted Git installation on an absolute PATH entry outside the
-project and refuses ambiguous worktrees.
-Before upgrading from the Markdown-based version, finish active runs or
-[pause and save a handoff](docs/skills/autonomous/index.md#before-updating-from-markdown-based-state).
-Old plans are left untouched and are not imported.
 
 ## Install and first task
 
@@ -105,12 +78,8 @@ routing is set up depends on your client; see
 configure inherits your session model, and Work and Review still run without
 any routing configured.
 
-On OpenCode, the default install includes Autonomous and its private state
-and Git delivery helper. The helper verifies reviewed task commits and
-authorized pushes; if a required check fails, Autonomous stops rather than
-falling back to manual Git writes. See the
-[Autonomous guide](docs/skills/autonomous/index.md) before updating an active run.
-`--no-model` omits both (and the coordinator), with every worker role inheriting the session
+On OpenCode, the default install includes Autonomous. `--no-model` omits it
+(and the coordinator) instead, with every worker role inheriting the session
 model. With a custom `--models` map, include both `autonomous` and
 `coordinator` to get Autonomous: omitting `autonomous` leaves it out, and
 `autonomous` without `coordinator` is rejected. See

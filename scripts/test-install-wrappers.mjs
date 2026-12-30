@@ -294,7 +294,7 @@ try {
     check(helper === join(await realpath(target), "agenticale-autonomous/autonomous-state.mjs"),
       "real archive: the profile names the installed script in the spaced target, not the extracted source");
     const help = await run(process.execPath, [helper, "--help"]);
-    check(help.exit === 0 && help.stdout.includes("autonomous-state.mjs status"),
+    check(help.exit === 0 && help.stdout.includes("autonomous-state.mjs <command>"),
       "real archive: the installed CLI runs after removal of the temporary archive tree");
   }
 
