@@ -184,8 +184,7 @@ with the registration. It invokes Git by its resolved absolute executable
 path, ignoring relative PATH entries and executables in checkouts or Git
 directories. It verifies the saved identities and starting revision,
 refuses unsafe storage and ambiguous checkout reuse,
-and serializes revision-checked writes with atomic replacement. It never
-writes to Git, reads grants, or verifies delivery. Status is read-only
+and serializes revision-checked writes with atomic replacement. Status is read-only
 even when no state exists; the dispatcher summarizes the record and
 reports the resolved location and recovery action. Unfinished goals
 cannot be overwritten by a new goal.
@@ -194,31 +193,52 @@ Delivery is tracked separately: the plan stores the concrete selection,
 authorization basis (evidence only), exact credential-free destination
 (including non-secret SSH login names and explicit SSH URL ports),
 and pending and verified Git/host operations. A pushed milestone can be **Implemented** without being
-**Passed**. For any accepted change, including documentation, the parent
-records commit intent before staging. It checks the expected branch, HEAD, index and reviewed
-paths and content, stages only those paths, and checks the entire staged diff
-before committing. It stops on any failure. It verifies the commit's parent,
-paths and content and a clean tree, then persists the verified commit before
-recording a separate push intent in a remote mode. Local delivery ends at the
-verified commit; no-change tasks write neither a commit nor a push.
+**Passed**. For any accepted change, including documentation, the dispatcher
+matches the helper's read-only `review` snapshot to independent review
+evidence and saves a commit intent. `commit` checks identity, branch, HEAD,
+the clean index and raw content and modes, stages only the literal task paths,
+and checks the entire staged diff before committing. Git's built-in
+normalization can change the staged blob, so the snapshot binds both raw and
+staged OIDs. Review rejects unsupported index entries and will not
+fingerprint a reviewed path with an external clean filter. Git `status` may
+still execute a tracked file's configured external clean filter before
+fingerprinting can reject it; the checks are not a filter sandbox.
+The helper verifies the resulting commit's sole parent, tree changes and
+clean checkout, then atomically records the outcome in the commit ledger.
+The dispatcher must save a separate push intent from that outcome. Local
+delivery ends at the commit; no-change tasks write neither a commit nor a push.
 
-Before pushing, the parent revalidates the actual endpoint, full destination
-ref, live tip, authorization and entire outgoing range. For an existing ref,
-it separately verifies that the accepted OID fast-forwards the recorded tip.
-The actual push of that OID to the one verified ref uses an explicit
+The helper's `push` re-resolves the configured remote's single effective
+push endpoint, queries the exact live ref, and compares the complete outgoing
+range with the explicitly approved OIDs from the commit ledger. It checks
+fast-forward ancestry for an existing ref or the starting revision's ancestry
+and exact live base for a new ref (the intended PR base in PR mode).
+The helper retains the prior expectation per destination across state
+updates, even if an unattempted push intent is cancelled or the route is
+deselected. Only a verified push advances the expectation. It rejects local
+refs shadowing the accepted OID before transport and uses an object
+expression rather than a bare OID as the explicit refspec source so a ref
+created after the check cannot replace the object. The push uses an exact
 `--force-with-lease=<full-ref>:<expected>` with the recorded prior OID, or an
 empty expectation for recorded absence. The lease is a remote-state
 precondition, not permission to replace history. A concurrent advance or
 creation that invalidates the expectation blocks the update, even if the
-push would otherwise fast-forward. If the lease is unavailable or the push
-is rejected, the parent stops and preserves the local commit; it does not
-retry without the guard. It persists the verified live result before
-continuing. On resume, the parent keeps the recorded selection and
-reconciles interruptions against the original target; if the live tip already
-matches the pending push's OID, it records success without repeating the
-write. PR creation still requires independent assessment tied to the exact
-pushed head and assessed base. This is separate from Work's PR delivery;
-only PR body guidance is shared.
+push would otherwise fast-forward. The helper confirms the exact live tip
+and saves the push outcome; a failure preserves the local commit. Commit and
+push mark the attempt under the revision lock before writing Git. Once the
+old invocation is terminal, `reconcile` can record a verified commit or live
+push without replaying any Git write. An unverified result leaves the
+attempted intent in place. There is no unguarded fallback.
+
+Mode, grants, host rules, mapping credential-free endpoints to repository
+identities, task acceptance and assessment remain dispatcher decisions. The
+helper does not read preferences or grant authority. The dispatcher also
+retains branch and PR operations: PR creation still requires independent
+assessment tied to the exact pushed head and assessed base. This is separate
+from Work's PR delivery; only PR body guidance is shared. OpenCode can
+restrict the tool or shell invocation, not the individual Git subprocesses
+inside Node.js. The helper is not a sandbox for Git configuration, hooks or
+transport; use a trusted Git setup and keep other local writers out.
 
 Evidence records tie each check to the criterion, tested revision or exact
 working-tree content, relevant environment, command or procedure, result

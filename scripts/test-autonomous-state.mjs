@@ -7,6 +7,7 @@ import { execFileSync, spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 
 const helper = path.resolve(import.meta.dirname, "../adapters/opencode/autonomous-state.mjs");
 const tmp = fs.mkdtempSync(path.join(fs.realpathSync.native(os.tmpdir()), "agenticale-state-"));
@@ -66,7 +67,7 @@ function goal({ head, branch }, name = "Fixture goal") {
 }
 
 const target = { repository: "example.test/owner/repo", ref: "refs/heads/demo" };
-const destination = { endpoint: "ssh://example.test/owner/repo", target };
+const destination = { endpoint: "ssh://example.test/owner/repo", target, remote: "origin" };
 
 function richData(data, head) {
   const evidence = [{
@@ -96,11 +97,12 @@ function richData(data, head) {
         { action: "commit", source: "personal-grant", scope: "This canonical worktree and accepted tasks" },
         { action: "push", source: "confirmation", scope: "Only the recorded destination" },
       ],
-      push: destination, prBase: { ...target, ref: "refs/heads/main" }, commits: [{ task: "t0", oid: head }],
+      push: destination, prBase: { ...target, ref: "refs/heads/main" }, commits: [],
       livePush: { tip: null, evidence: "Exact ref confirmed absent" }, prUrl: null,
     },
-    pendingOperation: { kind: "commit", task: "t1", branch: data.branch, head, index: "clean", paths: [
-      { path: "csv/old.txt", mode: null, content: null }, { path: "csv/output.txt", mode: "100644", content: "content fingerprint" },
+    pendingOperation: { kind: "commit", task: "t1", branch: data.branch, head, index: "clean", attempted: false, paths: [
+      { path: "csv/old.txt", mode: null, content: null, stagedContent: null },
+      { path: "csv/output.txt", mode: "100644", content: head, stagedContent: head },
     ] },
   };
 }
@@ -115,6 +117,345 @@ function concurrently(cwd, action, data) {
     p.on("close", (status) => resolve({ ...result, status }));
     p.stdin.end(input(data));
   });
+}
+
+function preloadGit(body) {
+  return `data:text/javascript,${encodeURIComponent(`
+import cp from "node:child_process";
+import { syncBuiltinESMExports } from "node:module";
+const exec = cp.execFileSync;
+cp.execFileSync = (file, args, options) => {
+  let i = 3; // --no-optional-locks -C <worktree>
+  while (args[i] === "--literal-pathspecs" || args[i] === "-c") i += args[i] === "-c" ? 2 : 1;
+  const verb = args[i];
+  ${body}
+  return exec(file, args, options);
+};
+syncBuiltinESMExports();`)}`;
+}
+
+function deliveryFixture(name, { feature = false, advanceBeforeStart = false } = {}) {
+  const repo = repoAt(path.join(tmp, `delivery-${name}`));
+  git(repo, "config", "user.name", "Fixture");
+  git(repo, "config", "user.email", "fixture@example.test");
+  git(repo, "config", "core.autocrlf", "false");
+  git(repo, "config", "commit.gpgSign", "false");
+  fs.writeFileSync(path.join(repo, "old file"), "remove\n");
+  git(repo, "add", "--", "old file");
+  git(repo, "commit", "-qm", "baseline");
+  const bare = path.join(tmp, `bare ${name}.git`);
+  git(repo, "init", "--bare", bare);
+  const endpoint = pathToFileURL(bare).href;
+  const initial = git(repo, "rev-parse", "HEAD");
+  const live = advanceBeforeStart ?
+    git(repo, "commit-tree", `${initial}^{tree}`, "-p", initial, "-m", "unrelated remote advance") : initial;
+  git(repo, "push", endpoint, `${live}:refs/heads/main`);
+  // Deliberately distinct fetch and push URLs. Also exercise pushInsteadOf
+  // for the configured alias; the actual push must use the pinned result.
+  const fetch = pathToFileURL(path.join(tmp, "must-not-use.git")).href;
+  git(repo, "remote", "add", "origin", fetch);
+  git(repo, "config", `url.${endpoint}.pushInsteadOf`, fetch);
+  if (feature) git(repo, "checkout", "-b", "feature");
+  const { checkout } = ok(invoke(repo, ["status"]));
+  const push = { endpoint, remote: "origin", target: { repository: `fixture.test/${name}`, ref: checkout.branch } };
+  const base = { endpoint, target: { ...push.target, ref: "refs/heads/main" }, tip: checkout.head };
+  const seed = goal(checkout, name);
+  Object.assign(seed.delivery, { mode: feature ? "pr" : "trunk", push, prBase: feature ? base.target : null,
+    livePush: { tip: feature ? null : live, evidence: "Fixture preflight exact live ref" } });
+  let value = ok(invoke(repo, ["start", "absent"], seed));
+  const command = (cmd, data, options) => invoke(repo, [cmd, String(value.state.revision)], data, options);
+  const take = (cmd, data, options) => (value = ok(command(cmd, data, options)));
+  const load = () => (value = ok(invoke(repo, ["status"])));
+  const update = (data) => take("update", data);
+  function commitIntent(id, paths = ok(invoke(repo, ["review"])).paths) {
+    const data = value.state.data;
+    const task = { id, scope: id, criteria: [], evidence: [], acceptance: "accepted",
+      changedPaths: paths.map((e) => e.path), review: "Reviewed fixture fingerprint", nextAction: "Deliver" };
+    const milestone = { id: `milestone-${id}`, ...scope(), outcomes: [], assessment: null, tasks: [task] };
+    return update({ ...data, milestones: [...data.milestones, milestone], pendingOperation: {
+      kind: "commit", task: id, branch: checkout.branch, head: data.currentHead, index: "clean", paths, attempted: false,
+    } });
+  }
+  function pushIntent(outgoing = [value.state.data.currentHead], overrides = {}) {
+    const data = value.state.data;
+    return update({ ...data, pendingOperation: { kind: "push", commit: data.currentHead,
+      destination: push, priorTip: data.delivery.livePush.tip, base: feature && data.delivery.livePush.tip === null ? base : null,
+      outgoing, attempted: false, ...overrides } });
+  }
+  return { repo, bare, base, push, checkout, command, take, load, update, commitIntent, pushIntent,
+    ref: (ref = checkout.branch) => git(bare, "rev-parse", "--verify", ref),
+    refs: () => git(bare, "for-each-ref", "--format=%(objectname) %(refname)"),
+    get value() { return value; },
+    write: (name, content = "reviewed bytes\n") => fs.writeFileSync(path.join(repo, name), content) };
+}
+
+function testDelivery() {
+  // Literal filenames, additions, deletions, modes, and full staged scope.
+  // This also runs on Windows (shell scripts run with Git for Windows).
+  const success = deliveryFixture("success");
+  success.write("[literal] $name");
+  success.write("-dash");
+  success.write(".gitattributes", "crlf.txt text eol=crlf\n");
+  success.write("crlf.txt", "first\r\nsecond\r\n");
+  fs.unlinkSync(path.join(success.repo, "old file"));
+  if (!windows) {
+    fs.chmodSync(path.join(success.repo, "-dash"), 0o755);
+    fs.symlinkSync("[literal] $name", path.join(success.repo, "symlink"));
+  }
+  const files = ok(invoke(success.repo, ["review"])).paths;
+  assert.deepEqual(files.find((e) => e.path === "old file"), { path: "old file", mode: null, content: null, stagedContent: null });
+  const crlf = files.find((e) => e.path === "crlf.txt");
+  assert.notEqual(crlf.content, crlf.stagedContent);
+  assert.equal(files.find((e) => e.path === "-dash").mode, windows ? "100644" : "100755");
+  if (!windows) assert.equal(files.find((e) => e.path === "symlink").mode, "120000");
+  const prepared = success.commitIntent("task", files);
+  rejects(success.command("push"), "intent");
+  success.write("crlf.txt", "first\nsecond\n"); // Same staged blob, different reviewed bytes.
+  rejects(success.command("commit", JSON.stringify("Task")), "scope");
+  success.write("crlf.txt", "first\r\nsecond\r\n");
+  success.write("-dash", "unreviewed bytes");
+  rejects(success.command("commit", JSON.stringify("Task")), "scope");
+  if (!windows) {
+    success.write("-dash");
+    fs.chmodSync(path.join(success.repo, "-dash"), 0o644);
+    rejects(success.command("commit", JSON.stringify("Task")), "scope");
+    fs.chmodSync(path.join(success.repo, "-dash"), 0o755);
+  } else success.write("-dash");
+  git(success.repo, "add", "--", "[literal] $name");
+  rejects(success.command("commit", JSON.stringify("Task")), "index");
+  assert.equal(success.load().state.revision, prepared.state.revision);
+  git(success.repo, "reset", "-q", "HEAD");
+  const committed = success.take("commit", JSON.stringify("Task"));
+  const { oid: accepted } = committed.deliveryEvidence;
+  assert.equal(committed.state.revision, prepared.state.revision + 2);
+  assert.equal(committed.deliveryEvidence.parent, success.checkout.head);
+  assert.equal(git(success.repo, "rev-parse", "HEAD"), accepted);
+  assert.equal(git(success.repo, "rev-parse", "HEAD:crlf.txt"), crlf.stagedContent);
+  assert.equal(git(success.repo, "status", "--porcelain"), "");
+  assert.equal(committed.state.data.pendingOperation, null);
+  assert.equal(committed.state.data.delivery.commits[0].oid, accepted);
+  assert.equal(success.ref(), success.checkout.head);
+  rejects(success.command("update", { ...committed.state.data,
+    delivery: { ...committed.state.data.delivery, commits: [] } }), "intent");
+  rejects(success.command("update", { ...committed.state.data,
+    delivery: { ...committed.state.data.delivery, livePush: { tip: accepted, evidence: "fabricated" } } }), "intent");
+  success.pushIntent();
+  git(success.repo, "tag", "-am", "Tag must not follow", "private-tag");
+  git(success.repo, "branch", "secondary");
+  git(success.repo, "config", "push.followTags", "true");
+  git(success.repo, "config", "push.recurseSubmodules", "on-demand");
+  git(success.repo, "config", "push.pushOption", "must-not-send");
+  git(success.repo, "config", "remote.origin.mirror", "true");
+  git(success.repo, "config", "remote.origin.push", "refs/heads/*:refs/heads/*");
+  const pushed = success.take("push");
+  assert.equal(pushed.deliveryEvidence.observed, "confirmed");
+  assert.equal(pushed.state.data.delivery.livePush.tip, accepted);
+  assert.equal(success.refs(), `${accepted} refs/heads/main`);
+  assert.equal(pushed.state.data.pendingOperation, null);
+  success.update(pushed.state.data); // A verified push advances the saved expectation.
+
+  const hook = deliveryFixture("hook");
+  hook.write("edited");
+  hook.commitIntent("fails-hook");
+  fs.writeFileSync(path.join(hook.repo, ".git", "hooks", "pre-commit"), "#!/bin/sh\nprintf 'PRIVATE_HOOK_OUTPUT\\n' >&2\nexit 1\n", { mode: 0o755 });
+  const hookError = rejects(hook.command("commit", JSON.stringify("Do not publish")), "git-delivery");
+  assert.doesNotMatch(JSON.stringify(hookError), /PRIVATE_HOOK_OUTPUT/);
+  assert.equal(hook.ref(), hook.checkout.head);
+  assert.equal(git(hook.repo, "rev-parse", "HEAD"), hook.checkout.head);
+  assert.equal(git(hook.repo, "diff", "--cached", "--name-only"), "edited");
+  const retained = hook.load().state.data;
+  assert.equal(retained.pendingOperation.attempted, true);
+  assert.deepEqual(retained.delivery.commits, []);
+  rejects(hook.command("commit", JSON.stringify("No replay")), "intent");
+  rejects(hook.command("reconcile"), "unconfirmed");
+  rejects(hook.command("update", { ...retained, pendingOperation: null }), "intent");
+
+  const filter = deliveryFixture("filter");
+  filter.write(".gitattributes", "reviewed filter=unspecified\n");
+  filter.write("reviewed");
+  git(filter.repo, "config", "filter.unspecified.clean", "exit 42");
+  rejects(invoke(filter.repo, ["review"]), "scope");
+
+  const dirtyStage = deliveryFixture("staged");
+  dirtyStage.write("reviewed");
+  dirtyStage.commitIntent("unexpected-stage");
+  const afterAdd = preloadGit(`if (verb === "add") {
+    const result = exec(file, args, options);
+    exec(file, ["-C", ${JSON.stringify(dirtyStage.repo)}, "rm", "--", "old file"], options);
+    return result;
+  }`);
+  rejects(dirtyStage.command("commit", JSON.stringify("Do not commit"), { preload: afterAdd }), "scope");
+  assert.equal(git(dirtyStage.repo, "rev-parse", "HEAD"), dirtyStage.checkout.head);
+  assert.equal(git(dirtyStage.repo, "diff", "--cached", "--name-only"), "old file\nreviewed");
+
+  const wrongCommit = deliveryFixture("wrong-commit");
+  wrongCommit.write("reviewed");
+  wrongCommit.commitIntent("unexpected-commit");
+  fs.writeFileSync(path.join(wrongCommit.repo, ".git", "hooks", "pre-commit"),
+    "#!/bin/sh\ngit rm -- 'old file' >/dev/null\n", { mode: 0o755 });
+  rejects(wrongCommit.command("commit", JSON.stringify("Hook changed the commit")), "scope");
+  assert.notEqual(git(wrongCommit.repo, "rev-parse", "HEAD"), wrongCommit.checkout.head);
+  assert.deepEqual(wrongCommit.load().state.data.delivery.commits, []);
+  rejects(wrongCommit.command("reconcile"), "scope");
+  assert.equal(wrongCommit.ref(), wrongCommit.checkout.head);
+
+  const lostCommit = deliveryFixture("lost-commit");
+  lostCommit.write("reviewed");
+  lostCommit.commitIntent("lost");
+  const lost = (command) => preloadGit(`if (verb === ${JSON.stringify(command)}) {
+    exec(file, args, options);
+    throw new Error("injected lost response after real Git write");
+  }`);
+  const noWrites = preloadGit(`if (["add", "commit", "push"].includes(verb)) throw new Error("Unexpected Git write");`);
+  rejects(lostCommit.command("commit", JSON.stringify("Interrupted"), { preload: lost("commit") }), "git-delivery");
+  const liveCommit = git(lostCommit.repo, "rev-parse", "HEAD");
+  assert.notEqual(liveCommit, lostCommit.checkout.head);
+  assert.equal(lostCommit.load().state.data.pendingOperation.attempted, true);
+  assert.equal(lostCommit.take("reconcile", undefined, { preload: noWrites }).deliveryEvidence.oid, liveCommit);
+  lostCommit.pushIntent();
+  rejects(lostCommit.command("push", undefined, { preload: lost("push") }), "git-delivery");
+  assert.equal(lostCommit.ref(), liveCommit);
+  assert.equal(lostCommit.load().state.data.delivery.livePush.tip, lostCommit.checkout.head);
+  rejects(lostCommit.command("push"), "intent");
+  assert.equal(lostCommit.take("reconcile", undefined, { preload: noWrites }).deliveryEvidence.observed, "reconciled");
+  assert.equal(lostCommit.value.state.data.delivery.livePush.tip, liveCommit);
+
+  const already = deliveryFixture("already");
+  already.write("reviewed");
+  already.commitIntent("already");
+  const alreadyOid = already.take("commit", JSON.stringify("Already published")).deliveryEvidence.oid;
+  already.pushIntent();
+  git(already.repo, "push", already.push.endpoint, `${alreadyOid}:${already.checkout.branch}`);
+  assert.equal(already.take("push", undefined, { preload: noWrites }).deliveryEvidence.observed, "already-live");
+
+  const unrelated = deliveryFixture("unrelated");
+  git(unrelated.repo, "commit", "--allow-empty", "-qm", "Unrelated local history");
+  const foreign = git(unrelated.repo, "rev-parse", "HEAD");
+  unrelated.update({ ...unrelated.value.state.data, currentHead: foreign });
+  unrelated.write("reviewed");
+  unrelated.commitIntent("good");
+  unrelated.take("commit", JSON.stringify("Accepted but not the ancestor"));
+  unrelated.pushIntent();
+  rejects(unrelated.command("push"), "range");
+  assert.equal(unrelated.ref(), unrelated.checkout.head);
+
+  const diverging = deliveryFixture("diverging", { advanceBeforeStart: true });
+  diverging.write("reviewed");
+  diverging.commitIntent("task");
+  diverging.take("commit", JSON.stringify("Diverging local commit"));
+  diverging.pushIntent();
+  rejects(diverging.command("push"), "range");
+  assert.equal(diverging.ref(), diverging.value.state.data.delivery.livePush.tip);
+
+  // R8-02: cancelling an unattempted intent and temporarily clearing the
+  // route must not let an update rebase its lease onto a newly observed tip.
+  const reset = deliveryFixture("reset-expectation");
+  reset.write("one");
+  reset.commitIntent("first");
+  const first = reset.take("commit", JSON.stringify("First accepted task")).deliveryEvidence.oid;
+  reset.write("two");
+  reset.commitIntent("second");
+  const second = reset.take("commit", JSON.stringify("Second accepted task")).deliveryEvidence.oid;
+  const preparedReset = reset.pushIntent([first, second]).state.data;
+  git(reset.repo, "push", reset.push.endpoint, `${first}:${reset.checkout.branch}`);
+  const cleared = reset.update({ ...preparedReset, pendingOperation: null,
+    delivery: { ...preparedReset.delivery, push: null, livePush: null } }).state;
+  rejects(reset.command("update", { ...cleared.data, delivery: { ...preparedReset.delivery,
+    livePush: { tip: first, evidence: "Newly observed remote tip" } } }), "intent");
+  assert.deepEqual(reset.load().state, cleared);
+  reset.update({ ...cleared.data, delivery: preparedReset.delivery });
+  reset.pushIntent([first, second]);
+  rejects(reset.command("push"), "remote-changed");
+  assert.equal(reset.ref(), first);
+  assert.equal(reset.load().state.data.pendingOperation.priorTip, reset.checkout.head);
+
+  // R8-01: Git can treat a bare source OID as a local ref name. An exact
+  // destination lease alone does not stop it sending the tag's unrelated tip.
+  const shadow = deliveryFixture("shadow-oid");
+  shadow.write("reviewed");
+  shadow.commitIntent("task");
+  const shadowOid = shadow.take("commit", JSON.stringify("Accepted")).deliveryEvidence.oid;
+  const shadowPrepared = shadow.pushIntent().state;
+  const otherRoot = git(shadow.repo, "commit-tree", `${shadow.checkout.head}^{tree}`, "-m", "Unrelated root");
+  const shadowTag = `refs/tags/${shadowOid}`;
+  git(shadow.repo, "update-ref", shadowTag, otherRoot);
+  const beforeShadow = shadow.refs();
+  const result = shadow.command("push");
+  assert.equal(shadow.refs(), beforeShadow, "The ambiguous source must not update any remote ref");
+  rejects(result, "source");
+  assert.deepEqual(shadow.load().state, shadowPrepared);
+  git(shadow.repo, "update-ref", "-d", shadowTag);
+  const lateShadow = preloadGit(`if (verb === "push") {
+    exec(file, ["-C", ${JSON.stringify(shadow.repo)}, "update-ref", ${JSON.stringify(shadowTag)},
+      ${JSON.stringify(otherRoot)}], options);
+  }`);
+  assert.equal(shadow.take("push", undefined, { preload: lateShadow }).deliveryEvidence.tip, shadowOid);
+  assert.equal(git(shadow.repo, "rev-parse", "--verify", shadowTag), otherRoot);
+  assert.equal(shadow.refs(), `${shadowOid} refs/heads/main`);
+
+  const changed = deliveryFixture("changed");
+  changed.write("reviewed");
+  changed.commitIntent("task");
+  changed.take("commit", JSON.stringify("Accepted"));
+  changed.pushIntent();
+  git(changed.repo, "config", "remote.origin.pushurl", "file:///never-use.git");
+  rejects(changed.command("push"), "endpoint");
+  assert.equal(changed.load().state.data.pendingOperation.attempted, false);
+  git(changed.repo, "config", "remote.origin.pushurl", changed.push.endpoint);
+  git(changed.repo, "config", "--add", "remote.origin.pushurl", "file:///second-never-use.git");
+  rejects(changed.command("push"), "endpoint");
+  // The alias resolves to the approved endpoint via pushInsteadOf, but an
+  // ordinary insteadOf would apply if that result were used as a new URL.
+  git(changed.repo, "config", "--unset-all", "remote.origin.pushurl");
+  git(changed.repo, "config", "url.file:///second-never-use.git.insteadOf", changed.push.endpoint);
+  assert.equal(git(changed.repo, "remote", "get-url", "--push", "--all", "origin"), changed.push.endpoint);
+  rejects(changed.command("push"), "endpoint");
+  assert.equal(changed.load().state.data.pendingOperation.attempted, false);
+  assert.equal(changed.ref(), changed.checkout.head);
+
+  const race = deliveryFixture("race");
+  race.write("one");
+  race.commitIntent("first");
+  const intermediate = race.take("commit", JSON.stringify("First accepted task")).deliveryEvidence.oid;
+  race.write("two");
+  race.commitIntent("second");
+  const latest = race.take("commit", JSON.stringify("Second accepted task")).deliveryEvidence.oid;
+  race.pushIntent([intermediate, latest]);
+  const concurrent = (fixture, advance) => preloadGit(`if (verb === "push") {
+    exec(file, ["-C", ${JSON.stringify(fixture.repo)}, "push", ${JSON.stringify(fixture.push.endpoint)},
+      ${JSON.stringify(`${advance}:${fixture.checkout.branch}`)}], options);
+  }`);
+  // Even though the new live tip would fast-forward to the accepted commit,
+  // the conditional update must lose; this occurs after ls-remote preflight.
+  rejects(race.command("push", undefined, { preload: concurrent(race, intermediate) }), "git-delivery");
+  assert.equal(race.ref(), intermediate);
+  assert.equal(git(race.repo, "rev-parse", "HEAD"), latest);
+  race.load();
+  rejects(race.command("reconcile"), "remote-changed");
+
+  for (const kind of ["new", "new-race", "base-advanced"]) {
+    const feature = deliveryFixture(kind, { feature: true });
+    feature.write("reviewed");
+    feature.commitIntent("feature");
+    const featureOid = feature.take("commit", JSON.stringify("First feature commit")).deliveryEvidence.oid;
+    assert.equal(feature.refs(), `${feature.checkout.head} refs/heads/main`);
+    feature.pushIntent();
+    if (kind === "base-advanced") {
+      const baseAdvance = git(feature.repo, "commit-tree", `${feature.checkout.head}^{tree}`, "-p", feature.checkout.head, "-m", "base advance");
+      git(feature.repo, "push", feature.push.endpoint, `${baseAdvance}:refs/heads/main`);
+      rejects(feature.command("push"), "remote-changed");
+      assert.equal(feature.refs(), `${baseAdvance} refs/heads/main`);
+      continue;
+    }
+    if (kind === "new") {
+      assert.equal(feature.take("push").deliveryEvidence.tip, featureOid);
+      assert.equal(feature.ref(), featureOid);
+    } else {
+      rejects(feature.command("push", undefined, { preload: concurrent(feature, feature.checkout.head) }), "git-delivery");
+      assert.equal(feature.ref(), feature.checkout.head);
+    }
+    assert.equal(feature.ref("refs/heads/main"), feature.checkout.head);
+  }
 }
 
 try {
@@ -217,25 +558,28 @@ try {
 
   const head = first.checkout.head;
   const pr = { kind: "pr", head: target, base: rich.delivery.prBase, headOid: head, baseOid: head };
+  let prior = second;
+  const fakePush = { kind: "push", commit: head, destination, priorTip: null, attempted: false, base: null, outgoing: [head] };
   for (const pendingOperation of [
     { kind: "branch", from: data.branch, to: target.ref, head },
-    { kind: "push", commit: head, destination, priorTip: null },
+    fakePush,
     // S1-03: no normalization of the encoded path or SSH login/endpoint.
-    { kind: "push", commit: head, priorTip: null, destination: {
+    { ...fakePush, destination: { ...destination,
       endpoint: "https://Example.test/owner/My%20Repo.git", target: { ...target, repository: "Example.test/owner/My%20Repo" },
     } },
-    { kind: "push", commit: head, priorTip: null,
+    { ...fakePush,
       destination: { ...destination, endpoint: "git@Example.test:owner/repo.git" } },
     // R4-03: the saved login, port and spelling must survive in both fields.
-    { kind: "push", commit: head, priorTip: null,
+    { ...fakePush,
       destination: { ...destination, endpoint: "ssh://git@Example.test:2222/owner/repo.git" } },
     pr,
   ]) {
-    const prior = ok(invoke(repo, ["status"])).state.revision;
     const delivery = pendingOperation.kind === "push" ? { ...rich.delivery, push: pendingOperation.destination } : rich.delivery;
-    const updated = ok(invoke(repo, ["update", String(prior)], { ...rich, delivery, pendingOperation }));
+    prior = ok(invoke(repo, ["update", String(prior.state.revision)], { ...rich, delivery, pendingOperation: null }));
+    const updated = ok(invoke(repo, ["update", String(prior.state.revision)], { ...rich, delivery, pendingOperation }));
     assert.deepEqual(updated.state.data, { ...rich, delivery, pendingOperation });
     assert.deepEqual(ok(invoke(repo, ["status"])), updated);
+    prior = updated;
   }
 
   const settled = {
@@ -245,7 +589,7 @@ try {
         ...rich.steering.restrictions[0], affected: [{ target: "child 12", stop: "confirmed", evidence: "Terminal status checked" }],
       }],
     },
-    delivery: { ...rich.delivery, livePush: { tip: head, evidence: "Live ref verified" }, prUrl: "https://example.test/owner/repo/pulls/1" },
+    delivery: { ...rich.delivery, prUrl: "https://example.test/owner/repo/pulls/1" },
   };
   const beforeAssessment = ok(invoke(repo, ["status"])).state.revision;
   const gaps = ok(invoke(repo, ["update", String(beforeAssessment)], settled));
@@ -312,6 +656,10 @@ fs.${method} = () => { throw Object.assign(new Error("fixture"), {code:"EIO"}); 
 
   // Corrupt/redirected files are not silently replaced; no paths outside the
   // private tree get read or written through links.
+  const oldSchema = JSON.stringify({ ...winner.state, schemaVersion: 1 });
+  fs.writeFileSync(file, oldSchema);
+  assert.equal(rejects(invoke(repo, ["status"]), "recovery").location, file);
+  assert.equal(fs.readFileSync(file, "utf8"), oldSchema);
   const badOid = { ...winner.state, startingRevision: "0".repeat(head.length) };
   fs.writeFileSync(file, JSON.stringify(badOid));
   assert.equal(rejects(invoke(repo, ["status"]), "recovery").location, file);
@@ -536,7 +884,8 @@ syncBuiltinESMExports();`)}`;
   fs.cpSync(source, copied, { recursive: true });
   fs.rmSync(source, { recursive: true });
   assert.equal(rejects(invoke(copied, ["status"]), "recovery").location, sourceStatus.location);
-  console.log("Autonomous state tests passed (identity, privacy, schema, lifecycle, CAS and failure preservation).");
+  testDelivery();
+  console.log("Autonomous state and delivery tests passed (identity, privacy, lifecycle, CAS, review, commit, lease and reconciliation).");
 } finally {
   fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 3 });
 }

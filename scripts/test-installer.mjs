@@ -7,6 +7,7 @@ import { mkdtemp, rm, readFile, writeFile, mkdir, symlink, access, readdir, cp, 
 import { createHash } from "node:crypto";
 import { tmpdir } from "node:os";
 import { delimiter, join, resolve, dirname } from "node:path";
+import { pathToFileURL } from "node:url";
 
 const repo = resolve(import.meta.dirname, "..");
 const scriptsDir = join(repo, "scripts");
@@ -221,7 +222,7 @@ try {
       ],
     };
     const endpoint = "ssh://git@example.test:2222/owner/repo.git";
-    data.delivery.push = { endpoint, target: { repository: "example.test:2222/owner/repo", ref: data.branch } };
+    data.delivery.push = { endpoint, remote: "origin", target: { repository: "example.test:2222/owner/repo", ref: data.branch } };
     const updated = call(customBinding, ["update", String(started.state.revision)], data);
     check(call(defaultBinding, ["status"]).state.data.delivery.push.endpoint === endpoint,
       "the installed CLI preserves a credential-free SSH login and explicit port");
@@ -235,7 +236,51 @@ try {
     check(restarted.state.status === "active" && restarted.state.data.goal === "A new goal",
       "a closed slot can start a different goal");
     check(git("show-ref") === refs && git("--no-optional-locks", "status", "--porcelain") === ""
-      && JSON.stringify(await relFiles(join(checkout, ".git"))) === JSON.stringify(gitFiles), "the installed CLI leaves Git refs, files and worktree unchanged");
+      && JSON.stringify(await relFiles(join(checkout, ".git"))) === JSON.stringify(gitFiles), "installed state-only commands leave Git refs, files and worktree unchanged");
+
+    // Execute delivery through the installed, inventoried path. This also
+    // runs on Windows: use spaced paths, UTF-8 JSON stdin, and CRLF bytes.
+    const bare = join(base, "autonomous smoke bare.git");
+    const fileEndpoint = pathToFileURL(bare).href;
+    const branch = restarted.checkout.branch;
+    const head = restarted.checkout.head;
+    git("init", "-q", "--bare", bare);
+    git("push", fileEndpoint, `${head}:${branch}`);
+    git("remote", "add", "origin", fileEndpoint);
+    for (const [key, value] of Object.entries({
+      "user.name": "Fixture", "user.email": "fixture@example.test",
+      "core.autocrlf": "true", "commit.gpgSign": "false",
+    })) git("config", key, value);
+    const destination = { endpoint: fileEndpoint, remote: "origin", target: { repository: "fixture.test/installed", ref: branch } };
+    const preflight = call(defaultBinding, ["update", String(restarted.state.revision)], { ...restarted.state.data, delivery: {
+      ...restarted.state.data.delivery, mode: "trunk", push: destination,
+      livePush: { tip: head, evidence: "Fixture exact live tip" },
+    } });
+    const file = "reviewed $file.txt";
+    await writeFile(join(checkout, file), "one\r\ntwo\r\n");
+    const { paths } = call(defaultBinding, ["review"]);
+    check(paths.length === 1 && paths[0].path === file && paths[0].content !== paths[0].stagedContent &&
+      git("diff", "--cached", "--name-only") === "", "installed review fingerprints exact unstaged bytes and Git-normalized content");
+    const task = { id: "installed-task",
+      scope: "Fixture file", criteria: [], evidence: [], acceptance: "accepted",
+      changedPaths: [file], review: "Fixture read-only review", nextAction: "Deliver",
+    };
+    const prepared = call(defaultBinding, ["update", String(preflight.state.revision)], { ...preflight.state.data,
+      milestones: [{ id: "installed-milestone", scope: "Fixture", exclusions: [], dependencies: [], decisions: [],
+        criteria: [], evidence: [], nextAction: "Deliver", outcomes: [], assessment: null, tasks: [task] }],
+      pendingOperation: { kind: "commit", task: task.id, branch, head, index: "clean", paths, attempted: false },
+    });
+    const committed = call(defaultBinding, ["commit", String(prepared.state.revision)], "Deliver fixture from installed helper");
+    const accepted = committed.deliveryEvidence.oid;
+    const live = () => git(`--git-dir=${bare}`, "rev-parse", branch);
+    check(accepted === git("rev-parse", "HEAD") && live() === head &&
+      committed.state.data.pendingOperation === null, "installed commit persists its verified outcome without publishing");
+    const pending = call(defaultBinding, ["update", String(committed.state.revision)], { ...committed.state.data,
+      pendingOperation: { kind: "push", commit: accepted, destination, priorTip: head, base: null, outgoing: [accepted], attempted: false },
+    });
+    const pushed = call(defaultBinding, ["push", String(pending.state.revision)]);
+    check(pushed.deliveryEvidence.observed === "confirmed" && pushed.state.data.delivery.livePush.tip === accepted &&
+      live() === accepted && pushed.state.data.pendingOperation === null, "installed push confirms the exact live ref and persists its outcome");
   }
   {
     // The retired --routing option is now an unknown argument.

@@ -103,7 +103,11 @@ routing is set up depends on your client; see
 configure inherits your session model, and Work and Review still run without
 any routing configured.
 
-On OpenCode, the default install includes Autonomous and its state helper.
+On OpenCode, the default install includes Autonomous and its private state
+and Git delivery helper. The helper verifies reviewed task commits and
+authorized pushes; if a required check fails, Autonomous stops rather than
+falling back to manual Git writes. See the
+[Autonomous guide](docs/skills/autonomous/index.md) before updating an active run.
 `--no-model` omits both (and the coordinator), with every worker role inheriting the session
 model. With a custom `--models` map, include both `autonomous` and
 `coordinator` to get Autonomous: omitting `autonomous` leaves it out, and

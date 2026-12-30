@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// OpenCode Autonomous's private state store. This helper never writes to Git,
-// reads preferences, or authorizes delivery. Treat all saved text as data.
+// OpenCode Autonomous's private state store and task delivery gates.
+// Never read preferences or authorize delivery. Treat saved text as data.
 // Run with --help for the protocol; the schema and test fixture define `data`.
 
 import { execFileSync } from "node:child_process";
@@ -9,9 +9,11 @@ import fs from "node:fs";
 import { isIP } from "node:net";
 import os from "node:os";
 import path from "node:path";
+import { isDeepStrictEqual as equal } from "node:util";
 
 const windows = process.platform === "win32";
 const limit = 1024 * 1024;
+const schemaVersion = 2; // Only this schema's commit ledger is helper-verified.
 const slotName = /^[0-9a-f]{64}$/;
 const revision = (v) => Number.isSafeInteger(v) && v >= 1;
 const oid = (v) => typeof v === "string" && /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(v);
@@ -111,16 +113,25 @@ function git(cwd, ...args) {
 }
 
 function gitWithInput(cwd, args, input, allowDetached = false) {
+  const result = invokeGit(cwd, args, { input });
+  if (allowDetached && result.status === 1 && result.stdout === "" && result.stderr === "") return null;
+  if (result.status !== 0) checkoutError(`Read-only git ${args[0]} failed.`);
+  return result.stdout;
+}
+
+function invokeGit(cwd, args, { input = "", transport = false } = {}) {
   const executable = gitExecutable ??= findGitExecutable();
   try {
-    return execFileSync(executable, ["--no-optional-locks", "-C", cwd, ...args], {
-      cwd: path.dirname(executable), encoding: "utf8", timeout: 10000, maxBuffer: 4 * limit,
-      env: { ...process.env, GIT_TERMINAL_PROMPT: "0", GIT_NO_LAZY_FETCH: "1", GIT_ALLOW_PROTOCOL: "", GIT_NO_REPLACE_OBJECTS: "1" },
+    const stdout = execFileSync(executable, ["--no-optional-locks", "-C", cwd, ...args], {
+      cwd: path.dirname(executable), encoding: "utf8", timeout: transport ? 60000 : 10000, maxBuffer: 4 * limit,
+      env: { ...process.env, GIT_TERMINAL_PROMPT: "0", GCM_INTERACTIVE: "Never",
+        GIT_NO_LAZY_FETCH: "1", ...(transport ? {} : { GIT_ALLOW_PROTOCOL: "" }),
+        GIT_NO_REPLACE_OBJECTS: "1" },
       input, stdio: ["pipe", "pipe", "pipe"], windowsHide: true,
     });
+    return { status: 0, stdout };
   } catch (error) {
-    if (allowDetached && error.status === 1 && error.stdout === "" && error.stderr === "") return null;
-    checkoutError(`Read-only git ${args[0]} failed.`);
+    return { status: error.status ?? null, stdout: error.stdout, stderr: error.stderr };
   }
 }
 
@@ -372,11 +383,11 @@ function endpoint(v, protocols) {
     const at = authority.lastIndexOf("@");
     if (at !== -1 && (u.protocol !== "ssh:" || !sshLogin.test(authority.slice(0, at)) ||
         u.username !== authority.slice(0, at))) return false;
-    // Allow encoded spaces in HTTPS paths, not escapes in the authority or
+    // Allow encoded spaces in HTTPS and local file paths, not in the authority or
     // escapes that could hide URL syntax. Store the original spelling.
-    if (v.includes("%") && (u.protocol !== "https:" || authority.includes("%") || /%(?!20)/.test(v))) return false;
+    if (v.includes("%") && (!["https:", "file:"].includes(u.protocol) || authority.includes("%") || /%(?!20)/.test(v))) return false;
     return protocols.includes(u.protocol) && v.startsWith(prefix) && u.pathname.length > 1 &&
-      (u.protocol === "file:" || !!authority) &&
+      (u.protocol === "file:" ? !authority : !!authority) &&
       !u.pathname.includes("@") && !u.password && (u.protocol === "file:" || !!u.host);
   } catch { return false; }
 }
@@ -415,18 +426,31 @@ const target = object({
     "a credential-free host/repository"),
   ref: refType,
 });
-const pushTarget = object({
+const routeFields = {
   endpoint: scalar((v) => endpoint(v, ["https:", "http:", "ssh:", "git:", "file:"]) || scpEndpoint(v),
     "a credential-free push URL or SCP-style SSH destination"),
   target,
+};
+const pushTarget = object({
+  ...routeFields,
+  remote: scalar((v) => typeof v === "string" && /^[a-zA-Z0-9_][a-zA-Z0-9_./-]*$/.test(v), "a literal configured remote name"),
 });
+const liveExpectation = object({ tip: nullable(oidType), evidence: text });
+const reviewedEntries = array(object({
+  path: reviewedPath, mode: nullable(oneOf("100644", "100755", "120000")),
+  content: nullable(oidType), stagedContent: nullable(oidType),
+}));
+const attempted = oneOf(false, true);
 const operation = {
   branch: object({ kind: oneOf("branch"), from: refType, to: refType, head: oidType }),
   commit: object({
     kind: oneOf("commit"), task: text, branch: refType, head: oidType, index: oneOf("clean"),
-    paths: array(object({ path: reviewedPath, mode: nullable(text), content: nullable(text) })),
+    paths: reviewedEntries, attempted,
   }),
-  push: object({ kind: oneOf("push"), commit: oidType, destination: pushTarget, priorTip: nullable(oidType) }),
+  push: object({
+    kind: oneOf("push"), commit: oidType, destination: pushTarget, priorTip: nullable(oidType),
+    base: nullable(object({ ...routeFields, tip: oidType })), outgoing: array(oidType), attempted,
+  }),
   pr: object({ kind: oneOf("pr"), head: target, base: target, headOid: oidType, baseOid: oidType }),
 };
 const phase = oneOf("planning", "task", "assessment");
@@ -460,7 +484,7 @@ const dataType = object({
     push: nullable(pushTarget), prBase: nullable(target),
     commits: array(object({ task: text, oid: oidType })),
     // null object = unknown; null tip inside the object = verified absence.
-    livePush: nullable(object({ tip: nullable(oidType), evidence: text })),
+    livePush: nullable(liveExpectation),
     prUrl: nullable(scalar((v) => endpoint(v, ["https:", "http:"]), "a credential-free PR URL")),
   }),
   pendingOperation: nullable((v, at) => {
@@ -473,11 +497,16 @@ const identityType = object({
   root: pathType, gitDir: pathType, commonDir: pathType, rootId: fileIdType, gitDirId: fileIdType, commonDirId: fileIdType,
 });
 const stateFields = object({
-  schemaVersion: oneOf(1), revision: scalar(revision, "a positive safe integer"), status: oneOf("active", "closed"),
+  schemaVersion: oneOf(schemaVersion), revision: scalar(revision, "a positive safe integer"), status: oneOf("active", "closed"),
   worktreeId: slotType, identity: identityType, startingRevision: oidType, data: dataType,
+  pushExpectations: array(object({ ...routeFields, livePush: liveExpectation })),
 });
 
 function stateType(state, at) {
+  if (Number.isSafeInteger(state?.schemaVersion) && state.schemaVersion !== schemaVersion) {
+    fail("recovery", "This saved state uses a different schema; its delivery ledger cannot be reused.",
+      "Keep the file unchanged. Use the matching installation to finish or hand off the old goal; only archive it outside project control after reconciling its pending work.");
+  }
   stateFields(state, at);
   if (state.status === "closed" && unfinishedReason(state)) bad(at, "a completed goal when status is closed");
 }
@@ -624,6 +653,354 @@ function unfinishedReason(state, head = state.data.currentHead) {
   return null;
 }
 
+const deliveryIntent = (op) => op?.kind === "commit" || op?.kind === "push";
+const deliveryError = (code, message) => fail(code, message,
+  "Preserve the checkout, index, local commits and saved intent. Reread status; reconcile an attempted operation without repeating it or changing the recorded destination/expectation.");
+const pathSet = (items) => [...new Set(items)].sort();
+const sameSet = (a, b) => a.length === b.length && pathSet(a).length === a.length && equal(pathSet(a), pathSet(b));
+const byPath = (a, b) => a.path < b.path ? -1 : a.path > b.path ? 1 : 0;
+const sameEntries = (a, b) => equal([...a].sort(byPath), [...b].sort(byPath));
+const stagedEntries = (entries) => entries.map(({ path, mode, stagedContent }) => ({ path, mode, content: stagedContent }));
+
+function rememberPush(entries, { push, livePush }, verified) {
+  if (!push) return entries;
+  const { endpoint, target } = push;
+  const sameEndpointRef = (entry) => entry.endpoint === endpoint && entry.target.ref === target.ref;
+  const applies = (entry) => equal(entry.target, target) || sameEndpointRef(entry);
+  // Keep expectations even when the dispatcher cancels an unattempted intent
+  // or temporarily drops or changes the selected route.
+  if (!verified && entries.some((entry) => applies(entry) && !equal(entry.livePush, livePush))) {
+    deliveryError("intent", "Do not replace the saved live expectation for this destination.");
+  }
+  if (!livePush) return entries;
+  const next = verified ? entries.map((entry) => applies(entry) ? { ...entry, livePush } : entry) : entries;
+  return next.some((entry) => entry.endpoint === endpoint && equal(entry.target, target))
+    ? next : [...next, { endpoint, target, livePush }];
+}
+
+function checkTransition(old, data) {
+  const before = old?.pendingOperation;
+  const next = data.pendingOperation;
+  const a = old?.delivery;
+  const b = data.delivery;
+  if (!equal(a?.commits ?? [], b.commits)) deliveryError("intent", "Only verified delivery commands can change the commit ledger.");
+  if (deliveryIntent(before) && (before.attempted || next !== null) &&
+      (!equal(before, next) || old.branch !== data.branch || old.currentHead !== data.currentHead ||
+        ["mode", "push", "prBase", "livePush"].some((k) => !equal(a[k], b[k])))) {
+    deliveryError("intent", "The saved delivery intent and its inputs cannot be edited or replaced; reconcile it first.");
+  }
+  if (deliveryIntent(next) && !equal(before, next)) {
+    if (!old || before || next.attempted) deliveryError("intent", "Save a new, unattempted intent in a separate update.");
+    // A push must use the live expectation and verified local outcome from a
+    // prior revision, never ones supplied in the update that records intent.
+    if (next.kind === "push" && (!equal(a.push, b.push) || !equal(a.livePush, b.livePush) ||
+        a.mode !== b.mode || !equal(a.prBase, b.prBase) || old.currentHead !== data.currentHead ||
+        old.branch !== data.branch)) {
+      deliveryError("intent", "Persist the push route, live expectation and local outcome before preparing the push intent.");
+    }
+  }
+}
+
+function deliveryGit(repo, args, options, accepted = [0]) {
+  const r = invokeGit(repo.identity.root, [
+    "--literal-pathspecs", "-c", "core.fsmonitor=false", "-c", "core.untrackedCache=false",
+    "-c", "credential.interactive=false", "-c", "http.followRedirects=false", ...args,
+  ], options);
+  if (!accepted.includes(r.status)) {
+    // Git and hooks can emit private content or credentials. Do not return
+    // their stdout/stderr on error, including a timeout or truncated result.
+    let i = 0;
+    while (args[i] === "-c") i += 2;
+    const command = args[i];
+    deliveryError("git-delivery", `Git ${command} did not report success${r.status === null ? "" : ` (exit ${r.status})`}.`);
+  }
+  return r;
+}
+
+function assertCheckout(expected, actual, head = expected.head) {
+  if (!equalIdentity(actual.identity, expected.identity) || actual.branch !== expected.branch || actual.head !== head) {
+    deliveryError("checkout-changed", "Checkout identity, branch or HEAD differs from the expected state.");
+  }
+}
+
+function assertIdle(repo) {
+  const index = stat(path.join(repo.identity.gitDir, "index"));
+  if (index && (!index.isFile() || index.nlink !== 1n)) deliveryError("index", "The index is redirected or not a regular single-link file.");
+  for (const name of ["index.lock", "MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD", "rebase-merge", "rebase-apply", "sequencer", "BISECT_START"]) {
+    if (stat(path.join(repo.identity.gitDir, name))) deliveryError("index", "Git has an in-progress operation or index lock.");
+  }
+}
+
+function records(output) {
+  if (!output) return [];
+  if (!output.endsWith("\0") || output.includes("\uFFFD")) deliveryError("git-delivery", "Git returned ambiguous path data.");
+  return output.slice(0, -1).split("\0");
+}
+
+function indexEntries(repo) {
+  assertIdle(repo);
+  return new Map(records(deliveryGit(repo, ["ls-files", "-v", "--stage", "-z"]).stdout).map((line) => {
+    const m = /^H (100644|100755|120000) ([0-9a-f]+) 0\t([\s\S]+)$/.exec(line);
+    if (!m || m[2].length !== repo.head.length) {
+      deliveryError("index", "The index has unsupported entries (e.g. unresolved, sparse, hidden or submodule entries).");
+    }
+    return [m[3], m[1]];
+  }));
+}
+
+function changes(repo) {
+  return records(deliveryGit(repo, ["status", "--porcelain=v1", "-z", "--untracked-files=all",
+    "--ignore-submodules=none", "--no-renames"]).stdout).map((line) => {
+    const file = line.slice(3);
+    reviewedPath(file, "Git path");
+    if (line[2] !== " ") deliveryError("git-delivery", "Git returned an invalid status record.");
+    return { status: line.slice(0, 2), file };
+  });
+}
+
+function fingerprint(repo, file, previous, filemode) {
+  const root = repo.identity.root;
+  const name = path.join(root, file);
+  // A literal Git path must also address the literal filesystem entry,
+  // not a path through a symlink, a junction or a Windows alias.
+  const parent = path.dirname(name);
+  if (stat(parent) && pathKey(canonical(parent)) !== pathKey(parent)) {
+    deliveryError("scope", "A reviewed path has a redirected parent.");
+  }
+  const before = stat(name);
+  if (!before) return { path: file, mode: null, content: null, stagedContent: null };
+  let mode, content, stagedContent;
+  if (before.isSymbolicLink()) {
+    mode = "120000";
+    content = stagedContent = deliveryGit(repo, ["hash-object", "--no-filters", "--stdin"],
+      { input: fs.readlinkSync(name, { encoding: "buffer" }) }).stdout.trim();
+  } else if (before.isFile() && pathKey(canonical(name)) === pathKey(name) && previous !== "120000") {
+    mode = filemode ? (before.mode & 0o100n ? "100755" : "100644") : previous ?? "100644";
+    const attr = records(deliveryGit(repo, ["check-attr", "-z", "filter", "--", file]).stdout);
+    if (attr.length !== 3 || attr[0] !== file || attr[1] !== "filter" || !["unspecified", "unset"].includes(attr[2]) ||
+        deliveryGit(repo, ["config", "--get-regexp", `^filter\\.${attr[2]}\\.`], {}, [0, 1]).status !== 1) {
+      deliveryError("scope", "Cannot fingerprint a file with an external or ambiguous Git filter.");
+    }
+    content = deliveryGit(repo, ["hash-object", "--no-filters", "--", file]).stdout.trim();
+    // Git's built-in conversion (e.g. CRLF to LF on Windows) can yield
+    // a different staged blob. Bind both the reviewed bytes and that blob.
+    stagedContent = deliveryGit(repo, ["hash-object", `--path=${file}`, "--", file]).stdout.trim();
+  } else {
+    deliveryError("scope", "A reviewed file has an unsupported type, alias or symlink representation.");
+  }
+  if (!sameFile(before, stat(name)) || [content, stagedContent].some((v) => !oid(v) || v.length !== repo.head.length)) {
+    deliveryError("scope", "A reviewed file changed or could not be fingerprinted.");
+  }
+  return { path: file, mode, content, stagedContent };
+}
+
+function review(repo) {
+  if (!repo.branch) deliveryError("checkout-changed", "Review requires a named branch.");
+  const indexed = indexEntries(repo);
+  if (rawDiff(repo, ["diff-index", "--cached", repo.head]).length) {
+    deliveryError("index", "Review requires the entire index to match HEAD.");
+  }
+  const filemode = deliveryGit(repo, ["config", "--type=bool", "--get", "core.filemode"], {}, [0, 1]);
+  const modes = filemode.status === 1 ? true : filemode.stdout.trim() === "true";
+  const paths = changes(repo).map(({ status, file }) => {
+    if (!["??", " M", " D", " T"].includes(status)) deliveryError("index", "Review requires a clean index with no staged or unresolved entries.");
+    const entry = fingerprint(repo, file, indexed.get(file), modes);
+    if ((entry.mode === null) !== (status === " D")) deliveryError("scope", "The working path no longer matches its Git status.");
+    return entry;
+  });
+  assertCheckout(repo, discover());
+  return paths;
+}
+
+function rawDiff(repo, args) {
+  const entries = records(deliveryGit(repo, [...args, "--raw", "--no-abbrev", "--no-renames", "-z"]).stdout);
+  if (entries.length % 2) deliveryError("git-delivery", "Git returned an invalid raw diff.");
+  const paths = [];
+  for (let i = 0; i < entries.length; i += 2) {
+    const m = /^:[0-7]{6} ([0-7]{6}) [0-9a-f]+ ([0-9a-f]+) ([ADMT])$/.exec(entries[i]);
+    if (!m || m[2].length !== repo.head.length) deliveryError("git-delivery", "Git returned an invalid raw diff entry.");
+    paths.push({ path: entries[i + 1], mode: m[3] === "D" ? null : m[1], content: m[3] === "D" ? null : m[2] });
+  }
+  return paths;
+}
+
+function clean(repo) {
+  indexEntries(repo);
+  if (changes(repo).length) deliveryError("index", "The checkout, including the index and untracked paths, must be clean.");
+}
+
+function commitInputs(state, op) {
+  const { data } = state;
+  if (!["local", "trunk", "pr"].includes(data.delivery.mode) || data.branch !== op.branch || data.currentHead !== op.head) {
+    deliveryError("intent", "The commit intent does not match the saved branch, HEAD or selected delivery.");
+  }
+  const tasks = data.milestones.flatMap((m) => m.tasks).filter((t) => t.id === op.task);
+  if (tasks.length !== 1 || tasks[0].acceptance !== "accepted" || !op.paths.length ||
+      !sameSet(tasks[0].changedPaths, op.paths.map((e) => e.path)) ||
+      op.paths.some(({ mode, content, stagedContent }) => mode === null ? content !== null || stagedContent !== null :
+        [content, stagedContent].some((v) => v?.length !== op.head.length)) ||
+      data.delivery.commits.some((e) => e.task === op.task)) {
+    deliveryError("intent", "Commit requires one accepted, not-yet-delivered task and fingerprints for exactly its changed paths.");
+  }
+}
+
+function verifyCommit(repo, state, op) {
+  const actual = discover();
+  if (actual.head === op.head) deliveryError("unconfirmed", "No new commit is confirmed; an interrupted attempt must not be replayed.");
+  assertCheckout(repo, actual, actual.head);
+  if (actual.branch !== op.branch) deliveryError("checkout-changed", "The commit is not on the recorded branch.");
+  const header = deliveryGit(actual, ["cat-file", "commit", actual.head]).stdout.split("\n\n", 1)[0];
+  if (!equal(header.split("\n").filter((line) => line.startsWith("parent ")), [`parent ${op.head}`]) ||
+      !sameEntries(stagedEntries(op.paths), rawDiff(actual, ["diff-tree", "--no-commit-id", "-r", op.head, actual.head]))) {
+    deliveryError("scope", "The resulting commit does not have the sole expected parent and reviewed tree changes.");
+  }
+  clean(actual);
+  assertCheckout(actual, discover());
+  const data = { ...state.data, currentHead: actual.head, pendingOperation: null,
+    delivery: { ...state.data.delivery, commits: [...state.data.delivery.commits, { task: op.task, oid: actual.head }] } };
+  return { data, actual, evidence: { kind: "commit", oid: actual.head, parent: op.head, paths: op.paths.length } };
+}
+
+function pushInputs(repo, state, op) {
+  const { data, startingRevision } = state;
+  const { delivery } = data;
+  const { destination, base, priorTip, commit, outgoing } = op;
+  if (!["trunk", "pr"].includes(delivery.mode) || !equal(delivery.push, destination) ||
+      delivery.livePush?.tip !== priorTip || repo.branch !== data.branch || repo.branch !== destination.target.ref ||
+      repo.head !== data.currentHead || repo.head !== commit ||
+      !delivery.commits.some((c) => c.oid === commit) ||
+      !outgoing.includes(commit) || outgoing.some((o) => !delivery.commits.some((c) => c.oid === o))) {
+    deliveryError("intent", "Push requires the persisted remote route, prior live state, verified HEAD and explicitly selected verified outgoing commits.");
+  }
+  if (priorTip === null ? !base || equal(base.target, destination.target) ||
+      (delivery.mode === "pr" ? !equal(base.target, delivery.prBase) :
+        base.target.repository !== destination.target.repository || base.endpoint !== destination.endpoint) : base !== null) {
+    deliveryError("intent", "A new ref needs a distinct live base (the intended PR base in PR mode); an existing ref uses only its prior tip.");
+  }
+  if (deliveryGit(repo, ["rev-parse", "--is-shallow-repository"]).stdout.trim() !== "false" ||
+      [repo.identity.gitDir, repo.identity.commonDir].some((dir) => stat(path.join(dir, "info", "grafts")))) {
+    deliveryError("range", "Cannot verify complete ancestry in a shallow or grafted repository.");
+  }
+  const ancestor = (a, b) => deliveryGit(repo, ["merge-base", "--is-ancestor", a, b], {}, [0, 1]).status === 0;
+  const from = priorTip ?? base.tip;
+  for (const id of new Set([from, commit, startingRevision])) {
+    if (id.length !== commit.length || deliveryGit(repo, ["cat-file", "-t", id]).stdout.trim() !== "commit") {
+      deliveryError("range", "An exact local commit object required for ancestry is unavailable.");
+    }
+  }
+  if (priorTip ? !ancestor(priorTip, commit) : !ancestor(startingRevision, from) || !ancestor(startingRevision, commit)) {
+    deliveryError("range", "The update is not a fast-forward or the new ref and live base do not share the recorded starting commit.");
+  }
+  const range = deliveryGit(repo, ["rev-list", commit, "--not", from]).stdout.trim().split(/\r?\n/).filter(Boolean);
+  if (!sameSet(range, outgoing)) deliveryError("range", "The complete outgoing range differs from the explicitly selected verified commits.");
+  clean(repo);
+}
+
+function pushSource(repo, commit) {
+  const refs = [`refs/${commit}`, `refs/heads/${commit}`, `refs/tags/${commit}`,
+    `refs/remotes/${commit}`, `refs/remotes/${commit}/HEAD`];
+  const local = deliveryGit(repo, ["for-each-ref", "--format=%(refname)", "--", ...refs]).stdout.split(/\r?\n/);
+  if (local.some((ref) => refs.includes(ref))) {
+    deliveryError("source", "A local ref shadows the accepted push OID; no remote check or push was started.");
+  }
+  // A raw OID can be matched against ref names by git push. This revision
+  // expression is not a valid ref name, even if a ref appears after the check.
+  return `${commit}^{object}`;
+}
+
+function configuredEndpoint(repo, destination) {
+  const resolved = deliveryGit(repo, ["remote", "get-url", "--push", "--all", destination.remote]).stdout;
+  if (resolved.replace(/\r?\n$/, "") !== destination.endpoint) {
+    deliveryError("endpoint", "The configured remote does not resolve to the one recorded push endpoint.");
+  }
+}
+
+function pinnedRemote(repo, route) {
+  // Do not send via the configured alias (mirror, push refspecs, etc.), or
+  // pass a raw URL that Git can rewrite again via pushInsteadOf. Pin the
+  // endpoint in a command-local remote and check both effective URLs.
+  const name = `agenticale-${randomUUID()}`;
+  const config = ["-c", `remote.${name}.url=${route.endpoint}`, "-c", `remote.${name}.pushurl=${route.endpoint}`];
+  // remote get-url requires a repo-configured remote on some Git versions.
+  // ls-remote --get-url sees the command-local remote without contacting it.
+  // Both URLs are identical, so this checks the ordinary insteadOf rewrite;
+  // an explicit pushurl also suppresses pushInsteadOf for this remote.
+  if (deliveryGit(repo, [...config, "ls-remote", "--get-url", name]).stdout.replace(/\r?\n$/, "") !== route.endpoint) {
+    deliveryError("endpoint", "Git would rewrite the pinned endpoint; no transport was used.");
+  }
+  return (args, accepted) => deliveryGit(repo, [...config, ...args(name)], { transport: true }, accepted);
+}
+
+function liveTip(repo, route) {
+  const remote = pinnedRemote(repo, route);
+  const result = remote((name) => ["ls-remote", "--refs", "--exit-code", name, route.target.ref], [0, 2]);
+  if (result.status === 2 && !result.stdout) return null;
+  const rows = result.stdout.replace(/\r?\n$/, "").split(/\r?\n/);
+  const [tip, refname, extra] = rows[0].split("\t");
+  if (result.status !== 0 || rows.length !== 1 || extra !== undefined || refname !== route.target.ref ||
+      !oid(tip) || tip.length !== repo.head.length) deliveryError("remote", "The live full ref could not be verified unambiguously.");
+  return tip;
+}
+
+function pushOutcome(repo, state, op, observed) {
+  assertCheckout(repo, discover());
+  clean(repo);
+  const data = { ...state.data, pendingOperation: null,
+    delivery: { ...state.data.delivery, livePush: { tip: op.commit, evidence: "Exact live destination ref verified by the helper" } } };
+  return { data, actual: repo, evidence: { kind: "push", tip: op.commit, ref: op.destination.target.ref, observed, outgoing: op.outgoing } };
+}
+
+function deliver(action, repo, state, message, markAttempt) {
+  const op = state.data.pendingOperation;
+  const reconciling = action === "reconcile";
+  if (!deliveryIntent(op) || (!reconciling && op.kind !== action) || op.attempted !== reconciling) {
+    deliveryError("intent", "A write requires a matching unattempted intent; reconciliation requires an attempted intent.");
+  }
+  const { steering, activePhase } = state.data;
+  if (steering.restrictions.some((r) => r.affected.some((a) => a.stop === "unconfirmed")) ||
+      (!reconciling && (activePhase || ["paused", "immediate"].includes(steering.pause)))) {
+    deliveryError("intent", "The recorded phase, pause or unconfirmed stop does not permit this delivery operation.");
+  }
+  if (op.kind === "commit") {
+    commitInputs(state, op);
+    if (reconciling) return verifyCommit(repo, state, op);
+    if (repo.branch !== op.branch || repo.head !== op.head) deliveryError("checkout-changed", "Commit requires the recorded branch and pre-commit HEAD.");
+    if (!sameEntries(op.paths, review(repo))) deliveryError("scope", "Working paths, fingerprints or modes differ from the reviewed intent.");
+    markAttempt();
+    assertCheckout(repo, discover());
+    if (!sameEntries(op.paths, review(repo))) deliveryError("scope", "Reviewed working paths changed before staging.");
+    deliveryGit(repo, ["add", "--pathspec-from-file=-", "--pathspec-file-nul"],
+      { input: `${op.paths.map((e) => e.path).join("\0")}\0` });
+    indexEntries(repo);
+    if (!sameEntries(stagedEntries(op.paths), rawDiff(repo, ["diff-index", "--cached", op.head])) ||
+        changes(repo).some(({ status }) => !["A ", "D ", "M ", "T "].includes(status))) {
+      deliveryError("scope", "The entire staged diff or remaining working changes differ from the reviewed intent.");
+    }
+    assertCheckout(repo, discover());
+    deliveryGit(repo, ["commit", "-m", message]);
+    return verifyCommit(repo, state, op);
+  }
+  pushInputs(repo, state, op);
+  const source = reconciling ? null : pushSource(repo, op.commit);
+  configuredEndpoint(repo, op.destination);
+  const tip = liveTip(repo, op.destination);
+  if (tip === op.commit) return pushOutcome(repo, state, op, reconciling ? "reconciled" : "already-live");
+  if (tip !== op.priorTip) deliveryError("remote-changed", "The live destination differs from its recorded prior tip or absence.");
+  if (reconciling) deliveryError("unconfirmed", "The prior live state is not proof that an interrupted push cannot still take effect.");
+  if (op.base && liveTip(repo, op.base) !== op.base.tip) deliveryError("remote-changed", "The recorded live base changed or is absent.");
+  markAttempt();
+  assertCheckout(repo, discover());
+  clean(repo);
+  configuredEndpoint(repo, op.destination);
+  const remote = pinnedRemote(repo, op.destination);
+  const destRef = op.destination.target.ref;
+  remote((name) => ["-c", "push.pushOption=", "push", "--porcelain", "--no-follow-tags", "--recurse-submodules=no",
+    `--force-with-lease=${destRef}:${op.priorTip ?? ""}`, name, `${source}:${destRef}`]);
+  configuredEndpoint(repo, op.destination);
+  if (liveTip(repo, op.destination) !== op.commit) deliveryError("unconfirmed", "Push success was not confirmed at the exact live destination.");
+  return pushOutcome(repo, state, op, "confirmed");
+}
+
 function installState(store, state, verify) {
   const dir = path.dirname(store.location);
   const tmp = path.join(dir, `.state-${randomUUID()}.tmp`);
@@ -645,9 +1022,13 @@ function installState(store, state, verify) {
 }
 
 const help = `Usage: node autonomous-state.mjs status
+       node autonomous-state.mjs review
        node autonomous-state.mjs start <absent|revision>  (goal data JSON on stdin)
        node autonomous-state.mjs update <revision>        (replacement data JSON on stdin)
        node autonomous-state.mjs close <revision>
+       node autonomous-state.mjs commit <revision>        (JSON commit message string on stdin)
+       node autonomous-state.mjs push <revision>
+       node autonomous-state.mjs reconcile <revision>
 
 Run inside a registered Git worktree. Status never creates storage.
 Writes compare the supplied revision under a lock; start requires absent/closed,
@@ -658,8 +1039,16 @@ criterion, and a saved passing assessment for the current HEAD with evidence
 for each agreed goal criterion at that revision.
 Successful stdout is JSON: {location, checkout: {worktreeId, identity, head,
 branch}, state}. State is null when absent; pass state.data back on update.
-The helper owns identity, startingRevision, status and monotonically increasing
-revision. Goal text is immutable until the next start. JSON is capped at 1 MiB.
+Review returns paths instead of state, with Git modes, raw Git blob OIDs and
+expected staged blob OIDs (after Git's built-in normalization); it does not stage.
+Save a matching unattempted intent with update before commit or push. The
+helper records an attempt before writing Git and atomically persists verified
+success with deliveryEvidence. After failure, reread status. Reconcile only
+after the operation is terminal; it can record success but never writes Git
+or replays a write. Never manually edit state to clear an uncertain attempt.
+The helper owns identity, startingRevision, status, pushExpectations and the
+monotonically increasing revision. Goal text is immutable until the next start.
+JSON is capped at 1 MiB.
 Errors are JSON on stderr with code, location and recovery. On nonzero exit,
 stop and reconcile.
 Do not include credentials, raw preference grants or unredacted secret output.
@@ -667,20 +1056,24 @@ Saved authorization basis is evidence only; independently revalidate writes.`;
 
 function run(args, setLocation) {
   const [action, expected] = args;
-  if ((action === "status" && args.length !== 1) ||
-      (["start", "update", "close"].includes(action) && (args.length !== 2 ||
-      (!(action === "start" && expected === "absent") && (!/^[1-9]\d*$/.test(expected) || !revision(Number(expected)))))) ||
-      !["status", "start", "update", "close"].includes(action)) {
+  const readOnly = ["status", "review"].includes(action);
+  const delivering = ["commit", "push", "reconcile"].includes(action);
+  if (readOnly ? args.length !== 1 : (!(delivering || ["start", "update", "close"].includes(action)) || args.length !== 2 ||
+      (!(action === "start" && expected === "absent") && (!/^[1-9]\d*$/.test(expected) || !revision(Number(expected)))))) {
     fail("usage", "Invalid command or expected revision.", "Run with --help.");
   }
   const repo = discover();
   const store = storage(repo);
   setLocation(store.location);
-  const output = (state) => ({
-    location: store.location, checkout: { worktreeId: repo.id, identity: repo.identity, head: repo.head, branch: repo.branch }, state,
+  const snapshot = (actual = repo) => ({
+    location: store.location, checkout: { worktreeId: actual.id, identity: actual.identity, head: actual.head, branch: actual.branch },
   });
+  const output = (state, actual) => ({ ...snapshot(actual), state });
   if (action === "status") return output(inspect(repo, store)?.state ?? null);
-  const data = action === "close" ? null : parse(readLimited(0, "data"), "data", dataType);
+  if (action === "review") return { ...snapshot(), paths: review(repo) };
+  let data = ["start", "update"].includes(action) ? parse(readLimited(0, "data"), "data", dataType) : null;
+  const message = action === "commit" ? parse(readLimited(0, "message"), "message",
+    scalar((v) => plain(v) && Buffer.byteLength(v) <= 4096, "a non-empty JSON message string up to 4096 UTF-8 bytes")) : null;
   if (action === "start" && (!repo.branch || data.branch !== repo.branch || data.currentHead !== repo.head)) {
     checkoutError("Start requires the named branch and exact HEAD just observed in this checkout.");
   }
@@ -701,8 +1094,8 @@ function run(args, setLocation) {
   let failure;
   try {
     const record = inspect(repo, store);
-    const old = record?.state;
-    const oldFile = record?.fileStat ?? null;
+    let old = record?.state;
+    let oldFile = record?.fileStat ?? null;
     if (expected !== (old ? String(old.revision) : "absent")) {
       fail("stale", "The expected state revision does not match.", "Reread status and reconcile the change; do not replay the stale write.");
     }
@@ -719,31 +1112,48 @@ function run(args, setLocation) {
           "Preserve the exact agreed criteria and record user-directed scope changes separately in steering for assessment.");
       }
     }
+    if (data) checkTransition(action === "start" ? null : old.data, data);
     if (action === "close") {
       const reason = unfinishedReason(old, repo.head);
       if (reason) fail("unfinished", reason, "Reconcile the unfinished work and record the evidence before closing.", store.location);
     }
-    const state = {
-      schemaVersion: 1, revision: (old?.revision ?? 0) + 1, status: action === "close" ? "closed" : "active",
-      worktreeId: repo.id, identity: repo.identity, startingRevision: action === "start" ? repo.head : old.startingRevision,
-      data: data ?? old.data,
-    };
-    stateType(state, "state");
     ensureDir(path.dirname(store.location), true);
-    installState(store, state, () => {
-      const actual = discover();
-      if (!equalIdentity(actual.identity, repo.identity) || actual.head !== repo.head || actual.branch !== repo.branch) {
-        checkoutError("Checkout identity, branch or HEAD changed during the state write.");
-      }
-      if (!storageParents(store) || !ensureDir(path.dirname(store.location), false) || stamp(stat(lock)) !== lockStamp) {
-        unsafe(lock, "The storage path or write lock changed during the state write.");
-      }
-      const currentFile = storageObject(store.location, "file");
-      if (!sameFile(currentFile, oldFile)) {
-        unsafe(store.location, "The state file changed outside the lock during the write.");
-      }
-    });
-    result = output(state);
+    const save = (next, expectedCheckout = repo, verifiedPush = false) => {
+      const state = {
+        schemaVersion, revision: (old?.revision ?? 0) + 1, status: action === "close" ? "closed" : "active",
+        worktreeId: repo.id, identity: repo.identity, startingRevision: action === "start" ? repo.head : old.startingRevision,
+        pushExpectations: rememberPush(action === "start" ? [] : old.pushExpectations, next.delivery, verifiedPush),
+        data: next,
+      };
+      stateType(state, "state");
+      installState(store, state, () => {
+        const actual = discover();
+        if (!equalIdentity(actual.identity, repo.identity) || actual.head !== expectedCheckout.head || actual.branch !== repo.branch) {
+          checkoutError("Checkout identity, branch or HEAD changed during the state write.");
+        }
+        if (!storageParents(store) || !ensureDir(path.dirname(store.location), false) || stamp(stat(lock)) !== lockStamp) {
+          unsafe(lock, "The storage path or write lock changed during the state write.");
+        }
+        if (!sameFile(storageObject(store.location, "file"), oldFile)) {
+          unsafe(store.location, "The state file changed outside the lock during the write.");
+        }
+      });
+      return state;
+    };
+    if (delivering) {
+      const markAttempt = () => {
+        const state = save({ ...old.data, pendingOperation: { ...old.data.pendingOperation, attempted: true } });
+        const marked = inspect(repo, store);
+        if (!equal(marked?.state, state)) unsafe(store.location, "The saved attempt changed before the Git write.");
+        old = marked.state;
+        oldFile = marked.fileStat;
+      };
+      const delivered = deliver(action, repo, old, message, markAttempt);
+      result = { ...output(save(delivered.data, delivered.actual, delivered.evidence.kind === "push"), delivered.actual),
+        deliveryEvidence: delivered.evidence };
+    } else {
+      result = output(save(data ?? old.data));
+    }
   } catch (error) {
     failure = error;
     throw error;

@@ -4,9 +4,10 @@ child to plan each milestone, a fresh coordinator child for each bounded task,
 and a fresh coordinator child to assess each completed milestone. Execution
 coordinators follow the loaded Work skill and dispatch their own specialists.
 Give each fresh child a short descriptive title visible to the user. Keep
-source inspection, review and test output in child sessions; verify Git
-identity, status, reviewed commit scope and outgoing ranges yourself. Never
-launch another OpenCode process.
+source inspection, review and test output in child sessions. Use the installed
+helper for mechanical task delivery checks; you alone decide mode,
+authorization, task acceptance and assessment. Never launch another OpenCode
+process.
 
 ## Project memory
 
@@ -57,6 +58,16 @@ Use these subcommands (or `--help` for CLI usage):
   fields. Keep the exact goal text and every agreed goal criterion; add only
   newly agreed criteria. Record explicit user steering separately for the
   assessor, not by silently removing or replacing a criterion.
+- `review` with no stdin returns the actual checkout and `paths`, without
+  staging or writing state. Match this snapshot to the final review evidence.
+- `commit <revision>` takes a single nonempty JSON commit message string on
+  stdin; `push <revision>` takes no stdin. Each requires its own saved,
+  unattempted intent. The helper records its attempt before writing Git and
+  saves the verified outcome itself; use the returned revision and
+  `deliveryEvidence`, not a manual update to that outcome.
+- `reconcile <revision>` takes no stdin. For an attempted commit or push,
+  it checks the original intent without writing Git. It records success only
+  if verified. Confirm the old operation is terminal before invoking it.
 - `close <revision>` without stdin once the whole-goal assessment and
   delivery gates below are met. `revision` is the last returned state
   revision, not a Git OID. Use the revision returned by each successful
@@ -77,6 +88,12 @@ preserve the state and reopen the original checkout or reconcile its
 identity, starting commit and pending work with the user. Do not copy,
 reset or prune another checkout's state. Report warnings; if a write
 succeeded with a lock warning, it already took effect, so do not replay it.
+OpenCode permissions apply to the invoked tool and shell command, not to
+each Git subprocess inside Node.js. Neither shell permission nor saved state
+is Git authorization. Do not fall back to raw task delivery commands when
+the helper or an invocation is denied, unavailable or unable to check a gate.
+Do not delegate helper calls. Keep other local writers out of the checkout
+and use trusted Git configuration, hooks and transport.
 
 ### Goal data
 
@@ -138,26 +155,39 @@ scope, branch, HEAD, agreed criteria if any, and next action):
   scope}`: action `commit`, `branch`, `push` or `pr`; source `user`,
   `confirmation` or `personal-grant`; scope a verified summary, never a raw
   grant. Saved basis is not authority. Revalidate permission independently.
-  A push destination is `{endpoint, target}` with a verified credential-free
+  A push destination is `{endpoint, target, remote}` with a verified credential-free
   push URL or SCP-style SSH endpoint (no passwords, tokens or query strings).
+  `remote` is the configured Git remote name whose single effective push URL
+  is `endpoint`, not a grant or an alternative destination.
   Keep the exact non-secret SSH login and any explicit SSH URL port. The
   `target: {repository, ref}` uses a credential-free `host/repository` and full
   ref; `prBase` is the same shape as `target`. `commits` are verified
-  `{task, oid}` records. `livePush: {tip, evidence}` records a verified tip
+  `{task, oid}` records written by the helper; initialize them as `[]`.
+  `livePush: {tip, evidence}` records a verified tip
   or confirmed absence (`tip: null`); `livePush: null` means unknown.
+  The helper retains recorded expectations for the goal even if an
+  unattempted intent is cancelled or its route is deselected.
   Record the credential-free `prUrl` only after verifying it.
 - **Pending operations.** Before each Git or hosting write below, record
   the pending operation with its expected before/after state. Use exactly
   one of `{kind: "branch", from, to, head}`, `{kind: "commit", task, branch,
-  head, index: "clean", paths}`, `{kind: "push", commit, destination,
-  priorTip}`, or `{kind: "pr", head, base, headOid, baseOid}`. Commit `paths`
-  items are `{path, mode, content}` (null mode/content on deletion).
-  `destination` is a push destination and PR `head`/`base` are targets;
+  head, index: "clean", paths, attempted}`, `{kind: "push", commit, destination,
+  priorTip, base, outgoing, attempted}`, or `{kind: "pr", head, base, headOid,
+  baseOid}`. Copy the `review` result's `{path, mode, content, stagedContent}`
+  entries: `content` is the raw Git blob OID and `stagedContent` is the
+  expected Git blob OID after built-in normalization. Both and `mode` are
+  null on deletion. Use `attempted: false` when recording a new intent;
+  only the helper can mark it attempted. `outgoing` is the explicit list of
+  approved, helper-verified local OIDs to publish. In a push intent, `base`
+  is null for an existing ref; for a new ref it is `{endpoint, target, tip}`
+  for the verified live base. `destination` is the push destination and PR
+  operation `head`/`base` are targets;
   `priorTip: null` means confirmed absence, not unknown. The envelope
   supplies the expected worktree identity for every intent. Retain an intent
-  while its outcome is uncertain. After each handoff or operation record
-  verified outcomes and actual branch/HEAD, clearing the intent only once
-  reconciled. Persist commit success before recording a separate push intent.
+  while its outcome is uncertain. The helper records commit and push success
+  and clears those intents on verification; do not clear or edit an attempted
+  intent. The dispatcher continues to record branch and PR results. Persist
+  commit success before recording a separate push intent.
 
 Keep data concise (1 MiB cap). Never persist credentials, raw grants or
 unredacted secret output.
@@ -204,7 +234,10 @@ unredacted secret output.
    before relaying the restriction, requesting a stop or waiting for termination
    evidence. If the plan write fails, report it and keep the suspension in
    force. Still take the supported stop actions below, but do not resume
-   project work until the plan is updated.
+   project work until the plan is updated. If an active delivery holds the
+   helper lock, do not wait for it before making supported stop requests:
+   keep the restriction in session, report the failed persistence, and
+   record it as soon as the lock is available.
 2. Relay the restriction to active descendants where supported, directly or
    through their coordinators. Request a stop for affected children and
    operations where the runtime supports it. Terminate only processes verified
@@ -504,11 +537,11 @@ Git and hosting writes.
    the final acceptance checks and review, such as content fingerprints
    with file modes and deletions. Wait for its result.
 3. Accept only with evidence for every criterion and required check and
-   review. Check Git status against reported paths and the expected HEAD.
-   Require a clean index and working tree for a no-change result. Use the
-   task commit gate for every accepted change, including documentation-only
-   tasks. In either remote mode, confirm that task's push before starting
-   another task or assessment.
+   review. Match `review` against the reported paths, modes, exact reviewed
+   content and expected HEAD. Require a clean index and working tree for a
+   no-change result. Use the task commit gate for every accepted change,
+   including documentation-only tasks. In either remote mode, confirm that
+   task's push before starting another task or assessment.
    Tasks without changes only record their outcome; do not commit or push.
    Summarize outcomes and delivery separately; proceed only with ready work
    under the gates above.
@@ -538,74 +571,63 @@ Git and hosting writes.
 ## Task commit gate
 
 Never chain unconditional Git writes. Run staging, commit and push as separate
-operations with their own checks. On any failed command (including a failed
-commit hook), missing evidence, mismatch or plan write failure, stop delivery
-and preserve the worktree, index and any local commit for reconciliation. Do
-not bypass hooks, clean up automatically, or proceed to a push.
+operations with their own checks inside the installed helper. On any failed
+command (including a failed commit hook), missing evidence, mismatch or plan
+write failure, stop delivery and preserve the worktree, index and any local
+commit for reconciliation. Do not bypass hooks, clean up automatically, or
+proceed to a push.
 
-1. Before staging, persist a commit intent in the private plan: the task,
-   expected worktree, full branch ref, pre-commit HEAD, clean index, and the
-   exact reviewed paths and content evidence.
-2. Revalidate local authorization. Verify the expected worktree, branch and
-   HEAD, that the index matches HEAD with no staged or unresolved entries,
-   and that all changes (including untracked additions) match the explicit
-   reviewed paths and content. Stage only those literal repository-relative
-   file paths, including deletions and both sides of renames. Do not stage
-   directories, patterns or the whole tree.
-3. Inspect the entire staged diff against the expected HEAD, not a diff
-   filtered to the task paths. If the staged path set, content or modes differ
-   from the reviewed result, stop before committing. Confirm the branch and
-   HEAD are still as expected and there are no leftover changes. Commit the
-   verified index as-is, without auto-staging or passing paths to the commit
-   command.
-4. Verify the new commit is HEAD on the expected branch, its sole parent is
-   the recorded pre-commit HEAD, its changed paths and content match the
-   reviewed staged result, and the index and working tree are clean.
-   Persist verified commit success and the full commit OID in the plan
-   before recording any separate push intent. In `local` mode, delivery
-   ends with that verified local commit; do not prepare a push.
+1. Compare `review` with the final accepted review, including exact content,
+   Git modes, untracked additions, deletions and both sides of renames. Do
+   not treat new fingerprints alone as evidence that those bytes were
+   reviewed. Before staging, use `update <revision>` to persist the accepted
+   task and a commit intent with the expected worktree, full branch ref,
+   pre-commit HEAD, clean index and exact matching `paths`.
+2. Revalidate local authorization, then call `commit <revision>` with the
+   saved intent's revision and a JSON commit message string. The helper
+   rechecks that the checkout, branch, HEAD, entire index and working paths
+   match the intent, records the attempt and stages only those literal
+   repository-relative files. It checks the entire staged diff including
+   content and modes, checks for leftover changes and commits only the
+   verified index. If any required check cannot run, it stops.
+3. The helper verifies HEAD on the expected branch, the sole recorded parent,
+   exact reviewed tree changes and a clean index and working tree. Use the
+   persisted commit outcome and its full OID from `deliveryEvidence` before
+   recording any separate push intent. In `local` mode, delivery ends with
+   that verified local commit; do not prepare a push.
 
 ## Push and PR gates
 
 ### Task push
 
-1. In `trunk` or `pr` only, after verified commit success is persisted, record
-   a separate push intent with the accepted commit OID, credential-free actual
-   endpoint, full destination ref and expected prior live tip (or absence).
-   Carry forward the tip or absence recorded at preflight or after the last
-   verified push; do not replace it with a newly observed tip.
-2. Before pushing, recheck the expected worktree, clean index and tree,
-   branch and accepted HEAD. Resolve the single actual push endpoint again
-   (including push URLs and rewrites), match it and the full ref to the
-   recorded target, and revalidate current authorization and repository rules.
-   Read the actual destination's live tip (or confirmed absence), not a
-   tracking ref. If the live tip already equals the accepted OID, record the
-   verified result without pushing. Otherwise require the expected prior tip
-   or confirmed absence and verify the full outgoing range to the accepted
-   OID: every outgoing commit must be authorized and reviewed. Separately
-   require a fast-forward for an existing ref: verify the recorded prior OID
-   is an ancestor of the accepted OID. For a new remote ref, verify against a
-   live remote base that already contains the project starting commit; for a
-   feature branch also check the range against the intended PR base. Stop
-   and preserve the local commit without publishing on unrelated outgoing
-   commits, an unexpected remote tip, divergence or unverifiable state.
-   Never silently integrate, overwrite or retarget.
-3. Make the actual push conditional on the recorded prior state. Push one
-   explicit `<accepted-oid>:<full-destination-ref>` refspec to the verified
-   endpoint with `--force-with-lease=<full-ref>:<recorded-prior-oid>` for the
-   same full destination ref, or `--force-with-lease=<full-ref>:` (empty
-   expected value) for recorded absence. This exact lease guards the ref
-   update even if a concurrent change would still permit a fast-forward.
-   Use it only after the separate fast-forward or new-ref check, never to
-   replace history. Do not use `--force`, a `+` refspec, or an implicit or
-   tracking-ref lease. If the exact conditional push is unavailable or
-   forbidden, stop and preserve the local commit; never fall back to an
-   unguarded push or refresh the expectation to get past a rejection.
-   Ensure effective Git settings cannot add other refs or tags. Confirm the
-   exact live destination ref points to the accepted OID and persist the
-   verified push outcome before continuing. On rejection or unexpected
-   remote state, stop and preserve the local commit. On an uncertain response,
-   reconcile read-only instead of retrying.
+1. In `trunk` or `pr` only, after verified commit success is persisted, use
+   `update <revision>` to record a separate push intent. Use the saved remote
+   name, credential-free endpoint, full ref and expected prior tip (or
+   confirmed absence), the accepted commit OID and the explicit approved
+   outgoing OIDs from the helper's commit ledger. Carry forward the tip or
+   absence recorded at preflight or after the last verified push; do not
+   replace it with a newly observed tip. For a new remote ref, supply the
+   verified base endpoint, full ref and live tip (the intended PR base in
+   PR mode). Do not infer that earlier local commits are authorized.
+2. Revalidate current authorization, destination identity and applicable
+   repository rules, then call `push <revision>` with the saved intent's
+   revision. The helper checks the worktree, branch, accepted HEAD and clean
+   index and tree, resolves the actual single push endpoint again, and
+   checks the exact live ref, not a tracking ref. It checks the complete
+   outgoing range against the explicit reviewed OIDs, and separately
+   requires a fast-forward or a verified live base containing the starting
+   commit for a new ref. If the live tip already equals the accepted OID,
+   it records the result without another Git write.
+3. The helper rejects local refs shadowing the accepted OID and pushes one
+   explicit `<accepted-oid>^{object}:<full-destination-ref>` refspec with
+   `--force-with-lease=<full-ref>:<recorded-prior-oid>` or
+   `--force-with-lease=<full-ref>:` for recorded absence. The lease guards the
+   ref even if a concurrent change would still permit a fast-forward; it
+   does not authorize rewriting history. The helper only records success
+   after confirming the exact live tip. Use the returned persisted outcome
+   before continuing. On failure, stop and preserve the local commit. Never
+   bypass the helper, refresh the expectation to get past a rejection or
+   retry an uncertain response; reconcile read-only instead.
 
 ### PR creation
 
@@ -629,23 +651,23 @@ Keep overlapping work on hold until termination is confirmed and recorded,
 even if the session ended before a stop could be requested or confirmed.
 Before continuing, check for running children or operations, partial edits,
 unexpected branch, HEAD or index changes, and pending delivery. Preserve
-edits, commits and reports; never duplicate active work. Verify any
-interrupted branch creation or commit against its recorded intent before
-continuing. Apply the same commit verification
-gate and persist a verified commit before preparing a push. Do not rerun the
-child or recommit a verified task.
-If a push response is uncertain, check the exact live ref at the original
-endpoint against the recorded accepted OID and prior tip. If the tip equals
-the accepted OID, persist the verified push outcome without pushing again.
-A prior tip or continued absence is not proof that an in-flight push cannot
-still take effect. Stop on an unexpected tip or unverifiable result.
+edits, commits and reports; never duplicate active work. Verify interrupted
+branch creation against its recorded intent. For an attempted commit or push,
+once terminal call `reconcile <revision>` from `status`. It verifies the
+actual commit or the exact live ref at the original endpoint against the
+saved intent and records only verified success without writing Git. Do not
+rerun the child, recommit a verified task or repeat an attempted push. An
+unchanged HEAD, prior live tip or continued absence is not proof that the
+operation cannot still take effect. Retain the attempted intent and stop on
+any ambiguous or unexpected result. An unattempted intent may proceed only
+through its normal gate after confirming no operation is running and
+revalidating authority. Never construct a new intent to bypass reconciliation.
 If a PR response is uncertain, look up the exact head/base pair, including
 closed or merged matches, and verify its identity and state. Record the
 confirmed PR URL rather than repeating the write. Do not retry while
 an attempt could still have taken effect or when lookup fails, state differs
 unexpectedly, or the result is ambiguous. Stop and reconcile with the user
-before retrying if the outcome is uncertain. Any later push attempt must pass
-the same push gates.
+before retrying if the outcome is uncertain.
 
 Reconcile the recorded milestone outcomes, scope, dependencies and decisions
 with the actual checkout, evidence and delivery state. Use the next action

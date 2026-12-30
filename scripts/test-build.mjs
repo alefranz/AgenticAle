@@ -219,6 +219,12 @@ try {
     && memory.includes("Record explicit user steering separately")
     && memory.includes("For a stale revision, reread and reconcile rather than replaying the update"),
     "the dispatcher preserves goal criteria and fails closed on stale replacement data");
+  check(memory.includes("Each requires its own saved, unattempted intent")
+    && memory.includes("saves the verified outcome itself")
+    && memory.includes("not to each Git subprocess inside Node.js")
+    && memory.includes("Do not fall back to raw task delivery commands")
+    && autonomousContract.includes("you alone decide mode, authorization, task acceptance and assessment"),
+    "the dispatcher uses the installed helper for delivery without delegating authority or bypassing failed checks");
   const userControl = autonomousSection("## User control");
   check(userControl.includes("no storage creation even when absent, and no dispatch")
     && userControl.includes("in human-readable form, not a raw JSON dump"),
@@ -239,6 +245,8 @@ try {
     "Autonomous distinguishes pause, pause after task, and immediate intervention");
   check(/1\. Immediately suspend the affected activity and equivalent commands or tools across the run.*restriction in terms of the observed effect.*Record the restriction as steering in the existing plan immediately after suspension\. In the same update, identify affected children and operations that may still be running and mark their termination unconfirmed\. Do this before relaying the restriction, requesting a stop or waiting for termination evidence\..*2\. Relay the restriction to active descendants where supported/.test(intervention),
     "Autonomous suspends run-wide and records the restriction and unconfirmed stops in one plan update before relay, stop requests or awaiting evidence");
+  check(intervention.includes("If an active delivery holds the helper lock, do not wait for it before making supported stop requests"),
+    "an in-flight delivery cannot delay an immediate stop request");
   check(/2\. Relay the restriction.*Request a stop for affected children and operations where the runtime supports it.*Terminate only processes verified to belong to this run.*A stop request is not confirmed termination: check available evidence that the affected work, including descendant operations, has stopped.*Update each stop status in the plan only when termination is confirmed/.test(intervention)
     && intervention.includes("retain the steering restriction even after termination is confirmed")
     && intervention.includes("Report any unsupported relay or stop control and what remains unconfirmed")
@@ -373,28 +381,24 @@ try {
   const pushGate = autonomousSection("### Task push");
   const prGate = autonomousSection("### PR creation");
   check(/Use the task commit gate for every accepted change, including documentation-only tasks/.test(execution)
-    && /Before staging, persist a commit intent.*expected worktree, full branch ref, pre-commit HEAD, clean index, and the exact reviewed paths and content evidence.*Revalidate local authorization\. Verify the expected worktree, branch and HEAD.*index matches HEAD with no staged or unresolved entries.*match the explicit reviewed paths and content\. Stage only those literal repository-relative file paths/.test(commitGate),
-    "Autonomous records intent and checks authorization, branch, HEAD, index and reviewed changes before explicit-path staging, including for docs");
-  check(/3\. Inspect the entire staged diff against the expected HEAD, not a diff filtered to the task paths.*staged path set, content or modes differ from the reviewed result, stop before committing\. Confirm the branch and HEAD are still as expected and there are no leftover changes\. Commit the verified index as-is/.test(commitGate),
-    "after staging, Autonomous checks the whole staged diff, branch, HEAD and leftover changes before committing");
-  check(/Never chain unconditional Git writes.*On any failed command \(including a failed commit hook\).*stop delivery.*Do not bypass hooks, clean up automatically, or proceed to a push/.test(commitGate),
+    && /Compare `review` with the final accepted review.*Before staging, use `update <revision>` to persist.*a commit intent.*Revalidate local authorization, then call `commit <revision>`/.test(commitGate)
+    && commitGate.includes("checks the entire staged diff including content and modes"),
+    "the dispatcher binds fingerprints to actual review, saves intent, revalidates authority and invokes the commit gate");
+  check(/including a failed commit hook.*stop delivery.*Do not bypass hooks, clean up automatically, or proceed to a push/.test(commitGate),
     "a failed commit hook or other failed delivery step stops the Git writes before push");
-  check(/Verify the new commit is HEAD on the expected branch, its sole parent is the recorded pre-commit HEAD, its changed paths and content match the reviewed staged result, and the index and working tree are clean.*Persist verified commit success and the full commit OID.*before recording any separate push intent.*In `local` mode.*do not prepare a push/.test(commitGate)
-    && /In `trunk` or `pr` only, after verified commit success is persisted, record a separate push intent with the accepted commit OID, credential-free actual endpoint, full destination ref and expected prior live tip \(or absence\)/.test(pushGate),
-    "Autonomous records verified parent, reviewed commit and clean checkout before any separate remote intent, never in local mode");
+  check(/Use the persisted commit outcome and its full OID from `deliveryEvidence` before recording any separate push intent.*In `local` mode.*do not prepare a push/.test(commitGate)
+    && /In `trunk` or `pr` only, after verified commit success is persisted, use `update <revision>` to record a separate push intent/.test(pushGate),
+    "a persisted, helper-verified commit precedes any separate remote intent, never in local mode");
   check(/Carry forward the tip or absence recorded at preflight or after the last verified push; do not replace it with a newly observed tip/.test(pushGate)
-    && /2\. Before pushing, recheck the expected worktree, clean index and tree, branch and accepted HEAD\. Resolve the single actual push endpoint again \(including push URLs and rewrites\), match it and the full ref to the recorded target, and revalidate current authorization and repository rules.*Read the actual destination's live tip \(or confirmed absence\), not a tracking ref.*require the expected prior tip or confirmed absence and verify the full outgoing range to the accepted OID: every outgoing commit must be authorized and reviewed.*Separately require a fast-forward for an existing ref: verify the recorded prior OID is an ancestor of the accepted OID.*live remote base that already contains the project starting commit.*also check the range against the intended PR base.*Stop and preserve the local commit without publishing on unrelated outgoing commits, an unexpected remote tip, divergence or unverifiable state/.test(pushGate),
-    "before pushing, Autonomous rechecks checkout, exact live destination and whole outgoing range, and separately verifies fast-forward");
-  check(/Read the actual destination's live tip.*If the live tip already equals the accepted OID, record the verified result without pushing\. Otherwise require the expected prior tip or confirmed absence/.test(pushGate),
-    "the task push records an already-pushed OID without a duplicate write");
-  check(/3\. Make the actual push conditional on the recorded prior state\. Push one explicit `<accepted-oid>:<full-destination-ref>` refspec to the verified endpoint with `--force-with-lease=<full-ref>:<recorded-prior-oid>` for the same full destination ref, or `--force-with-lease=<full-ref>:` \(empty expected value\) for recorded absence/.test(pushGate)
-    && pushGate.includes("guards the ref update even if a concurrent change would still permit a fast-forward")
-    && pushGate.includes("only after the separate fast-forward or new-ref check, never to replace history")
-    && pushGate.includes("Do not use `--force`, a `+` refspec, or an implicit or tracking-ref lease")
-    && /If the exact conditional push is unavailable or forbidden, stop and preserve the local commit; never fall back to an unguarded push or refresh the expectation/.test(pushGate),
-    "the actual update binds the exact destination ref to the recorded prior OID or absence, and fails closed without replacing history");
-  check(/cannot add other refs or tags.*Confirm the exact live destination ref points to the accepted OID and persist the verified push outcome before continuing\. On rejection or unexpected remote state, stop and preserve the local commit/.test(pushGate),
-    "Autonomous records live confirmation before continuing and preserves the accepted local commit on rejection");
+    && pushGate.includes("explicit approved outgoing OIDs from the helper's commit ledger")
+    && pushGate.includes("the intended PR base in PR mode")
+    && pushGate.includes("Revalidate current authorization, destination identity and applicable repository rules, then call `push <revision>`"),
+    "the dispatcher supplies the prior state and explicitly approved range, then independently checks authority and rules");
+  check(pushGate.includes("`--force-with-lease=<full-ref>:<recorded-prior-oid>` or `--force-with-lease=<full-ref>:` for recorded absence")
+    && pushGate.includes("only records success after confirming the exact live tip")
+    && pushGate.includes("If the live tip already equals the accepted OID, it records the result without another Git write")
+    && pushGate.includes("Never bypass the helper, refresh the expectation to get past a rejection or retry an uncertain response"),
+    "the dispatcher requires exact leases and live confirmation, and cannot bypass or replay a failed push");
   check(/4\. Once the milestone tasks are accepted, record \*\*Implemented\*\* pending assessment\. After satisfying the per-task delivery gates, delegate a fresh, independent read-only assessment against the original goal and changes since the starting commit.*Before declaring the whole goal \*\*Passed\*\* or doing final delivery, require and record a passing independent whole-goal assessment against the exact assessed HEAD \(and the assessed PR base tip in PR mode\)/.test(execution),
     "Autonomous records the passing independent assessment at the assessed revisions before final delivery");
   check(execution.includes("cover the exact text of every agreed goal criterion at `assessment.head`")
@@ -409,11 +413,11 @@ try {
   check(/record the pending operation with its expected before\/after state/.test(autonomousContract)
     && /If a PR response is uncertain, look up the exact head\/base pair.*rather than repeating the write/.test(reconciliation),
     "Autonomous records pending branch and PR writes and reconciles an uncertain PR before retrying");
-  check(/On an uncertain response, reconcile read-only instead of retrying/.test(pushGate)
-    && /If a push response is uncertain, check the exact live ref at the original endpoint against the recorded accepted OID and prior tip.*If the tip equals the accepted OID, persist the verified push outcome without pushing again.*A prior tip or continued absence is not proof that an in-flight push cannot still take effect.*Stop on an unexpected tip or unverifiable result.*Any later push attempt must pass the same push gates/.test(reconciliation),
-    "a lost push response is reconciled read-only against the original live ref, without a duplicate write");
-  check(/Verify any interrupted branch creation or commit against its recorded intent before continuing\. Apply the same commit verification gate and persist a verified commit before preparing a push\. Do not rerun the child or recommit a verified task/.test(reconciliation),
-    "resume verifies an interrupted commit against its intent and persists verification before push without recommitting");
+  check(/For an attempted commit or push, once terminal call `reconcile <revision>` from `status`.*the exact live ref at the original endpoint.*records only verified success without writing Git/.test(reconciliation)
+    && reconciliation.includes("An unchanged HEAD, prior live tip or continued absence is not proof")
+    && reconciliation.includes("Retain the attempted intent and stop")
+    && reconciliation.includes("An unattempted intent may proceed only through its normal gate"),
+    "resume uses read-only Git reconciliation once terminal and cannot replay or discard an uncertain write");
 
   // Each profile keeps its adapter metadata (subagent mode + exact deny set).
   const readOnly = ["explore", "consult", "consult-hard"];

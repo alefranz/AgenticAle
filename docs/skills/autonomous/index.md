@@ -71,9 +71,12 @@ Keep other writers out. Autonomous never creates a worktree for you.
 Delegation is two levels deep —
 Autonomous → `agenticale/coordinator` children → their specialists — so
 `experimental.subagent_depth` must be at least 2. Only the parent records
-private state, commits, pushes or opens a PR. Repository rules and OpenCode permissions
-still apply. Autonomous never replaces published history, merges, changes
-remotes or changes permissions.
+private state, commits, pushes or opens a PR. Repository rules and OpenCode
+permissions still apply. OpenCode can block the helper's shell invocation;
+it does not separately approve the Git commands inside Node.js. Only the
+dispatcher checks your authorization and decides what work to accept.
+Use trusted Git configuration and hooks. Autonomous never replaces published
+history, merges, changes remotes or changes permissions.
 
 ## Start a project
 
@@ -217,16 +220,22 @@ earlier local commits on its own.
 
 ### Commit first, then publish
 
-Autonomous records its intent before staging only the reviewed files and
-checks what was staged before committing. The same checks apply to
-documentation-only tasks. Unexpected staged changes or a failed commit hook
-stop delivery. In Local mode, the verified commit is the end of delivery.
+Autonomous uses its installed Node.js helper to record intent, stage only
+reviewed files, check the complete staged content and file modes, and verify
+the resulting commit. The same checks apply to documentation-only tasks.
+Unexpected changes, a failed commit hook, or an unavailable required check
+stop delivery without a manual fallback. In Local mode, the verified commit
+is the end of delivery. Use a trusted Git setup: Git status can run a
+tracked file's configured external clean filter before the helper rejects
+that file for fingerprinting.
 
 In Trunk and PR modes, Autonomous records the verified local commit before
-preparing a separate push. It checks the actual destination branch, its live
-tip, authorization and the full set of commits it would send. The push
-itself requires the branch to still match the recorded tip (or still be
-absent for a new branch). Autonomous uses Git's explicit lease for this
+preparing a separate push. The dispatcher checks authorization; the helper
+verifies the actual push endpoint and branch, its live tip and the complete
+set of outgoing commits. A first push to a new branch also checks the live
+base. The push requires the branch to still match the recorded tip (or still be
+absent for a new branch). Cancelling an unattempted push does not refresh
+that expectation. Autonomous uses Git's explicit lease for this
 check, not to replace history: updates to existing branches must still be
 fast-forwards. An unexpected advance or creation after the checks blocks
 the update, even if it would otherwise fast-forward. If the required
@@ -334,9 +343,11 @@ Autonomous reconciles the recorded outcomes and delivery with actual state,
 then continues where safe with pending delivery, the first unfinished task,
 or outstanding assessment. If all changes were pushed but not assessed,
 it resumes at assessment rather than repeating accepted tasks or assuming
-they passed. If a push response was lost, it checks the original
-destination: if the branch already points to the intended commit, it records
-success without pushing again. It also checks the remote
+they passed. Once the prior operation has stopped, the helper can verify and
+record an interrupted commit or check whether the original remote branch
+already points to the intended commit, without repeating either write. An
+unchanged local HEAD or remote ref does not prove an interrupted operation
+cannot still take effect. The dispatcher also checks the remote
 result of interrupted PR creation before considering another attempt. If
 the outcome remains uncertain, it stops and reports what to reconcile.
 
@@ -360,3 +371,12 @@ restrictions, accepted work and its revision, checks still owed, local and
 published work, and the next safe action. Reconcile that handoff manually
 before starting work with the new installation. The new agent does not read,
 import, or remove the retired Markdown plan; “Resume” does not transfer it.
+
+### Before updating from an older JSON state format
+
+The delivery helper also refuses the previous JSON format, whose commit
+ledger was recorded by the dispatcher rather than verified by the helper.
+Finish or hand off the active goal in the matching installation before
+updating. Leave that record untouched until work and delivery are reconciled.
+Then archive the old state privately before starting a new goal in that
+checkout.

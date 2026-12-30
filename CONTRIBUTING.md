@@ -88,9 +88,12 @@ git diff --check
   installers, including ownership, uninstall directory cleanup, and per-role model
   selection (`--models PATH|PRESET` or `--no-model`) rendered into the
   generated profiles, in isolated temporary directories. It runs the
-  installed Autonomous CLI from disposable homes and checkouts.
+  installed Autonomous CLI through review, commit and push in disposable
+  homes, checkouts and local bare remotes.
 - `test-autonomous-state.mjs` exercises the helper's identity, privacy,
-  state schema and lifecycle, revision checks and failure preservation.
+  state schema and lifecycle, revision checks, reviewed Git scope, exact
+  push leases, and interrupted-operation reconciliation. The on-demand
+  cross-platform workflow runs both suites on Windows and macOS.
 - `test-install-wrappers.mjs` tests the POSIX wrapper with a local fixture
   server and verifies an installed Autonomous helper runs after the release
   archive has been cleaned up.
