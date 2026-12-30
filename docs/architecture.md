@@ -164,11 +164,26 @@ restrictions always win. Configure does not save Autonomous settings, and
 project preference files do not participate.
 
 The private worktree plan stores the concrete selection, authorization basis,
-exact destination and pending and verified Git/host operations. The parent
-reuses that selection on resume, verifies live destinations and outgoing scope,
-and reconciles interruptions against the original target rather than repeating
-uncertain writes. This is separate from Work's PR delivery; only PR body
-guidance is shared.
+exact destination and pending and verified Git/host operations. For any
+accepted change, including documentation, the parent records commit intent
+before staging. It checks the expected branch, HEAD, index and reviewed
+paths and content, stages only those paths, and checks the entire staged diff
+before committing. It stops on any failure. It verifies the commit's parent,
+paths and content and a clean tree, then persists the verified commit before
+recording a separate push intent in a remote mode. Local delivery ends at the
+verified commit; no-change tasks write neither a commit nor a push.
+
+Before pushing, the parent revalidates the actual endpoint, full destination
+ref, live tip, authorization and entire outgoing range. It sends only the
+accepted OID to the one ref without force, and persists the verified live
+result before continuing. An unexpected tip stops delivery without discarding
+the local commit. On resume, the parent keeps the recorded selection and
+reconciles interruptions against the original target; if the live tip already
+matches the pending push's OID, it records success without repeating the
+write. PR creation still requires independent assessment tied to the exact
+pushed head and assessed base. This is separate from Work's PR delivery;
+only PR body guidance is shared.
+
 Quota retries are limited to one per phase, require explicit host/provider
 evidence and an unchanged worktree and HEAD, and honor a reported reset time.
 

@@ -39,10 +39,10 @@ flowchart TD
     Remaining -->|Yes| Task
     Remaining -->|No| Assess[Assess milestone]
     Task --> Accept[Accept<br/>with evidence]
-    Accept -->|Accepted change| Commit[Commit locally]
+    Accept -->|Accepted change| Commit[Verify and record local commit]
     Accept -->|No changes| Record[Record outcome]
     Commit -->|Local only| More{More tasks?}
-    Commit -->|Push authorized| Push[Confirm task push]
+    Commit -->|Push authorized| Push[Recheck destination and confirm task push]
     Push --> More
     Record --> More
     More -->|Yes| Task
@@ -55,12 +55,13 @@ flowchart TD
 ```
 
 Autonomous plans one milestone with a fresh coordinator, then uses Work
-to check each task before committing it. If you opted in to pushes, it
-confirms each push before moving on. A task with no changes records its
+to check each task before committing it. A task with no changes records its
 outcome without a commit or push. Once every task in the milestone is done,
 a fresh coordinator assesses it against the original goal. If gaps remain,
 Autonomous plans just the remaining work. In PR mode, it opens the PR only
-after a passing whole-goal assessment of a non-empty PR diff.
+after a passing whole-goal assessment of a non-empty PR diff, with the
+assessed commit confirmed at the live PR head and the assessed base still
+current.
 
 **Boundaries.** Execution uses the current clean checkout, including an
 already-open dedicated worktree, on a named branch with an initial commit.
@@ -203,6 +204,19 @@ must still match when Autonomous writes. Say explicitly if you want to change
 the goal's delivery. Autonomous does not pick a different target or publish
 earlier local commits on its own.
 
+### Commit first, then publish
+
+Autonomous records its intent before staging only the reviewed files and
+checks what was staged before committing. The same checks apply to
+documentation-only tasks. Unexpected staged changes or a failed commit hook
+stop delivery. In Local mode, the verified commit is the end of delivery.
+
+In Trunk and PR modes, Autonomous records the verified local commit before
+preparing a separate push. It checks the actual destination branch, its live
+tip, authorization and the full set of commits it would send. If the remote
+branch moved unexpectedly, Autonomous stops and keeps the local commit
+without publishing it. It confirms the live push result before moving on.
+
 ## How a goal becomes a backlog
 
 Give Autonomous your goal. It automatically opens a fresh
@@ -257,9 +271,11 @@ reset cannot be reached in this session.
 If the session ends, reopen the same worktree and ask Autonomous to resume.
 It retains active restrictions, checks for active children and unfinished
 edits, then continues safely at the pending delivery, first unfinished task,
-or assessment if all tasks are done. It checks the remote result of an
-interrupted push or PR creation rather than blindly repeating it. If the
-outcome remains uncertain, it stops and reports what to reconcile.
+or assessment if all tasks are done. If a push response was lost, it checks
+the original destination: if the branch already points to the intended
+commit, it records success without pushing again. It also checks the remote
+result of interrupted PR creation before considering another attempt. If
+the outcome remains uncertain, it stops and reports what to reconcile.
 
 The agent keeps a Markdown checklist with the goal, current task, review
 evidence, commit history and delivery state outside the tracked files. Find

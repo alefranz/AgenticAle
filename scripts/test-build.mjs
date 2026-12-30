@@ -284,18 +284,37 @@ try {
     "Autonomous delegates work but not delivery writes");
   check(/Push each accepted changed task directly to the current branch.*Direct pushes require explicit authorization for that exact repository and branch/.test(autonomousContract)
     && /Create a new feature branch from the current HEAD in this checkout/.test(autonomousContract)
-    && /confirm that task's push before starting another task or assessment.*Tasks without changes only record their outcome; do not commit or push/.test(autonomousContract),
+    && /Require a clean index and working tree for a no-change result.*confirm that task's push before starting another task or assessment.*Tasks without changes only record their outcome; do not commit or push/.test(autonomousContract),
     "Autonomous supports direct and new-feature-branch pushes one accepted change at a time, never for no-ops");
-  check(/read the actual destination's live tip.*Verify the full outgoing range.*Stop on unrelated outgoing commits, an unexpected remote tip, divergence/.test(autonomousContract)
-    && /ordinary non-force push/.test(autonomousContract),
-    "Autonomous checks live remote and outgoing scope and never uses force to reconcile");
+  const commitGate = autonomousContract.split("## Task commit gate ")[1]?.split(" ## Push and PR gates")[0] ?? "";
+  const pushGate = autonomousContract.split("### Task push ")[1]?.split(" ### PR creation")[0] ?? "";
+  const reconciliation = autonomousContract.split("## Interruption and reconciliation ")[1]?.split(" ## Quota retry boundary")[0] ?? "";
+  check(/Use the task commit gate for every accepted change, including documentation-only tasks/.test(autonomousContract)
+    && /Before staging, persist a commit intent.*expected worktree, full branch ref, pre-commit HEAD, clean index, and the exact reviewed paths and content evidence.*Revalidate local authorization\. Verify the expected worktree, branch and HEAD.*index matches HEAD with no staged or unresolved entries.*match the explicit reviewed paths and content\. Stage only those literal repository-relative file paths/.test(commitGate),
+    "Autonomous records intent and checks authorization, branch, HEAD, index and reviewed changes before explicit-path staging, including for docs");
+  check(/Inspect the entire staged diff against the expected HEAD, not a diff filtered to the task paths.*staged path set, content or modes differ from the reviewed result, stop before committing.*Commit the verified index as-is/.test(commitGate),
+    "unexpected pre-staged or newly staged paths and content cannot reach a task commit");
+  check(/Never chain unconditional Git writes.*On any failed command \(including a failed commit hook\).*stop delivery.*Do not bypass hooks, clean up automatically, or proceed to a push/.test(commitGate),
+    "a failed commit hook or other failed delivery step stops the Git writes before push");
+  check(/Verify the new commit is HEAD on the expected branch, its sole parent is the recorded pre-commit HEAD, its changed paths and content match the reviewed staged result, and the index and working tree are clean.*Persist verified commit success and the full commit OID.*before recording any separate push intent.*In `local` mode.*do not prepare a push/.test(commitGate)
+    && /In `trunk` or `pr` only, after verified commit success is persisted, record a separate push intent with the accepted commit OID, credential-free actual endpoint, full destination ref and expected prior live tip \(or absence\)/.test(pushGate),
+    "Autonomous records verified parent, reviewed commit and clean checkout before any separate remote intent, never in local mode");
+  check(/Carry forward the tip or absence recorded at preflight or after the last verified push; do not replace it with a newly observed tip/.test(pushGate)
+    && /Resolve the single actual push endpoint again \(including push URLs and rewrites\), match it and the full ref to the recorded target, and revalidate current authorization and repository rules.*Read the actual destination's live tip \(or confirmed absence\), not a tracking ref.*require the expected prior tip or confirmed absence and verify the full outgoing range to the accepted OID: every outgoing commit must be authorized and reviewed.*Require a fast-forward for an existing ref.*live remote base that already contains the project starting commit.*also check the range against the intended PR base.*Stop and preserve the local commit without publishing on unrelated outgoing commits, an unexpected remote tip, divergence or unverifiable state/.test(pushGate),
+    "Autonomous rechecks the exact live destination and whole outgoing range; a moved remote tip leaves the verified commit local");
+  check(/ordinary non-force push with one explicit `<accepted-oid>:<full-destination-ref>` refspec to the verified endpoint.*cannot add other refs or tags.*Confirm the exact live destination ref points to the accepted OID and persist the verified push outcome before continuing/.test(pushGate),
+    "Autonomous pushes only the verified commit to the intended ref and records live confirmation before continuing");
   check(/create the PR only with a passing whole-goal assessment, a non-empty reviewed PR diff, and the exact assessed commit confirmed at the pushed head/.test(autonomousContract)
+    && /recheck the head and base before creation and reassess if the evidence is stale/.test(autonomousContract)
     && /Load `pull-request-description` by exact ID.*Confirm no PR exists for the exact head\/base repositories and refs/.test(autonomousContract)
     && openCodeRel.includes("skills/pull-request-description/SKILL.md"),
     "Autonomous gates a single PR on the assessed pushed diff, PR body guidance and exact-identity lookup");
   check(/record the pending operation with its expected before\/after state/.test(autonomousContract)
-    && /If a push response is uncertain, check the exact live ref.*If a PR response is uncertain, look up the exact head\/base pair.*rather than repeating the write/.test(autonomousContract),
-    "Autonomous records pending writes and reconciles an uncertain push or PR before retrying");
+    && /If a PR response is uncertain, look up the exact head\/base pair.*rather than repeating the write/.test(reconciliation),
+    "Autonomous records pending branch and PR writes and reconciles an uncertain PR before retrying");
+  check(/On an uncertain response, reconcile read-only instead of retrying/.test(pushGate)
+    && /If a push response is uncertain, check the exact live ref at the original endpoint against the recorded accepted OID and prior tip.*If the tip equals the accepted OID, persist the verified push outcome without pushing again.*A prior tip or continued absence is not proof that an in-flight push cannot still take effect.*Stop on an unexpected tip or unverifiable result.*Any later push attempt must pass the same push gates/.test(reconciliation),
+    "a lost push response is reconciled read-only against the original live ref, without a duplicate write");
 
   // Each profile keeps its adapter metadata (subagent mode + exact deny set).
   const readOnly = ["explore", "consult", "consult-hard"];
