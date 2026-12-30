@@ -88,6 +88,35 @@ like “Start. Implement CSV export with tests” can proceed without a picker
 if your delivery choice is settled and every action is already authorized.
 Asking only for a plan or status never writes to Git or publishes anything.
 
+## Steer or stop work
+
+- **“Pause.”** Stop new dispatches and Git or hosting writes. A child or
+  operation already running may still finish.
+- **“Pause after this task.”** Let the current task finish its checks,
+  acceptance and authorized delivery, then stop before the next task or
+  assessment.
+- **“Stop browser work now. Even headless, it captured my cursor; I need
+  the cursor to stay available.”** This is an immediate intervention, not a
+  request to finish the task first. Once Autonomous receives it, it suspends
+  browser work across the run, including tests that launch a browser
+  indirectly. It passes the restriction to active descendants where
+  supported and to later tasks, retries and assessments, even after “Resume.”
+
+Autonomous can request a stop only where the runtime supports it. A request
+doesn't confirm that the child or tool stopped. If stop controls are missing
+or the result is uncertain, Autonomous reports what may still be running and
+doesn't start overlapping work. It terminates only processes verified to
+belong to the run. Unaffected work can continue where safe: an assessor can
+inspect an existing screenshot without launching a browser if reading it is
+safe. Any required check that cannot safely run stays unchecked.
+
+Before trying the affected activity again, Autonomous must reconcile any
+overlap and have evidence the new setup isolates the effect or your explicit
+agreement to try again. A headless setting doesn't establish that your cursor
+will remain available. Autonomous reports what happened separately from
+possible causes; it doesn't assume a browser defect or promise another host
+will fix it.
+
 ## Choose how to deliver
 
 Use plain English, not slash commands or flags. For a goal you’ve already
@@ -218,18 +247,19 @@ installer leaves your settings unchanged.
 
 Keep OpenCode running while work proceeds. There is no background supervisor
 or scheduled restart. Autonomous can retry an explicit provider quota failure
-once per phase only when the failed child is terminal and the worktree and
-HEAD are unchanged from before dispatch. It honors an explicit reset time and
-allows one brief in-session backoff for a transient rate limit without a reset
-time. If quota runs out without a known reset time, Autonomous pauses. It
-stops when partial work needs reconciliation or the reset cannot be reached in
-this session. “Pause after this task” lets the current task finish, including
-its authorized delivery. If the session ends, reopen the same worktree and ask
-Autonomous to resume. It checks for active children and unfinished edits,
-then continues at the pending delivery, first unfinished task, or assessment
-if all tasks are done. It checks the remote result of an interrupted push or
-PR creation rather than blindly repeating it. If the outcome remains
-uncertain, it stops and reports what to reconcile.
+once per phase only when the failed child and its descendants are terminal
+and the worktree and HEAD are unchanged from before dispatch. It honors an
+explicit reset time and allows one brief in-session backoff for a transient
+rate limit without a reset time. If quota runs out without a known reset time,
+Autonomous pauses. It stops when partial work needs reconciliation or the
+reset cannot be reached in this session.
+
+If the session ends, reopen the same worktree and ask Autonomous to resume.
+It retains active restrictions, checks for active children and unfinished
+edits, then continues safely at the pending delivery, first unfinished task,
+or assessment if all tasks are done. It checks the remote result of an
+interrupted push or PR creation rather than blindly repeating it. If the
+outcome remains uncertain, it stops and reports what to reconcile.
 
 The agent keeps a Markdown checklist with the goal, current task, review
 evidence, commit history and delivery state outside the tracked files. Find

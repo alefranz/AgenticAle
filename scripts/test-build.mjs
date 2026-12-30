@@ -187,8 +187,48 @@ try {
   const authoredAutonomous = (await readText(join(repository, "adapters", "opencode", "autonomous.md"))).replace(/\r\n?/g, "\n").trim();
   check(autonomousBody === authoredAutonomous, "Autonomous renders the complete authored parent instructions");
 
-  // Pin the delivery gates in the rendered prompt, not live agent behavior.
+  // Pin key instructions in the rendered prompts, not live agent behavior.
   const autonomousContract = autonomousBody.replace(/\s+/g, " ");
+  const coordinatorContract = stripFrontmatter(packagedCoordinator).trim().replace(/\s+/g, " ");
+  check(/\*\*Pause:\*\* Stop new dispatches and Git\/hosting writes.*An active child or operation may still finish/.test(autonomousContract)
+    && /\*\*Pause after this task:\*\* Finish just that task's acceptance and authorized delivery/.test(autonomousContract)
+    && /\*\*Immediate intervention:\*\* .*at once\. Do not wait for a task boundary/.test(autonomousContract),
+    "Autonomous distinguishes pause, pause after task, and immediate intervention");
+  check(autonomousContract.includes("Immediately suspend the affected activity and equivalent commands or tools across the run")
+    && autonomousContract.includes("restriction in terms of the observed effect")
+    && autonomousContract.includes("Record the restriction as steering in the existing plan")
+    && autonomousContract.includes("Relay the restriction to active descendants where supported"),
+    "Autonomous suspends the activity run-wide and persists and relays the effect-based restriction");
+  check(autonomousContract.includes("Terminate only processes verified to belong to this run")
+    && autonomousContract.includes("A stop request is not confirmed termination")
+    && autonomousContract.includes("Report any unsupported relay or stop control and what remains unconfirmed")
+    && autonomousContract.includes("Do not start overlapping work while termination is uncertain"),
+    "Autonomous limits termination to run-owned processes and accounts for unavailable controls and uncertain stops");
+  check(autonomousContract.includes("Continue safe unaffected work within the existing scope and gates")
+    && autonomousContract.includes("Mark blocked checks as unchecked")
+    && autonomousContract.includes("require evidence that the proposed setup isolates the observed effect or explicit user agreement")
+    && autonomousContract.includes("Report observations separately from suspected causes")
+    && autonomousContract.includes("Do not assert a specific defect or promise that a different host fixes the issue without evidence"),
+    "Autonomous continues safely without waiving evidence, guessing a cause, or assuming a setup change fixes it");
+  check(autonomousContract.includes("including planning, execution, assessment, retries and dispatches after resume")
+    && autonomousContract.includes("Restore recorded effect-based restrictions and reconcile any unconfirmed stops")
+    && autonomousContract.includes("the latest restrictions in the packet")
+    && coordinatorContract.includes("your own actions, including direct checks in planning and assessment")
+    && coordinatorContract.includes("every specialist packet, including review, remediation and retries"),
+    "Restrictions reach every coordinator and specialist packet, including resumed and retried work and assessments");
+  check(coordinatorContract.includes("stop your affected checks and equivalent activity immediately")
+    && coordinatorContract.includes("Relay the effect-based restriction to active specialists where supported")
+    && coordinatorContract.includes("a stop request is not confirmation")
+    && coordinatorContract.includes("Terminate only processes verified to belong to this run")
+    && coordinatorContract.includes("Do not start overlapping work while termination is uncertain")
+    && coordinatorContract.includes("separating observations from suspected causes")
+    && coordinatorContract.includes("the parent must confirm evidence of isolation or explicit user agreement first"),
+    "Coordinators take the same precautions for active specialists and leave restart decisions to the parent");
+  check(autonomousContract.includes("if a headless browser captures the cursor, preserve “the cursor must remain available”")
+    && autonomousContract.includes("Headless mode is not evidence of isolation. If stopping is unsupported, report that and keep potentially overlapping work on hold.")
+    && coordinatorContract.includes("inspect an existing screenshot without launching a browser if reading it is safe"),
+    "The cursor example suspends headless browser work despite unsupported stop and allows safe existing screenshot inspection");
+
   check(/Start local.*Start trunk.*Start PR.*Start auto.*longer natural-language/.test(autonomousContract)
     && /`ask`.*`auto`.*are selection strategies, never delivery modes or authorization/.test(autonomousContract),
     "Autonomous recognizes short starts and longer steering; ask and auto are not delivery modes");

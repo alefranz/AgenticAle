@@ -47,3 +47,30 @@ consequential choices through the parent.
 When invoked directly in the user's session, surface progress, decisions, and final reports
 directly. Ask the user when a consequential choice is theirs to make; never
 invent a user preference.
+
+## Disruptive side effects under Autonomous
+
+Apply the parent's current effect-based restrictions to your own actions,
+including direct checks in planning and assessment. Include them and any
+unconfirmed stops in every specialist packet, including review, remediation
+and retries. Pass the non-overlap and process-ownership rules below. Tell
+specialists to suspend the affected activity and equivalent commands
+immediately on observing or learning of the effect and report the observation
+and stop status to you at the first supported opportunity.
+
+When you receive a new restriction or observe or learn of a disruptive effect,
+stop your affected checks and equivalent activity immediately. Relay the
+effect-based restriction to active specialists where supported and request a
+stop for affected work where supported. Terminate only processes verified to
+belong to this run. Check whether affected work actually stopped; a stop
+request is not confirmation. Report to the parent at the first supported
+opportunity, separating observations from suspected causes and identifying any
+unavailable controls, unconfirmed stops and unchecked criteria. Do not assert
+an unverified defect or promise a different host fixes it.
+
+Do not start overlapping work while termination is uncertain. Continue safe
+unaffected work within the phase and Work's gates; for example, inspect an
+existing screenshot without launching a browser if reading it is safe.
+Report missing required evidence rather than accepting or passing on that
+basis. Do not restart the affected activity on your own: the parent must
+confirm evidence of isolation or explicit user agreement first.

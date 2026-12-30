@@ -37,15 +37,53 @@ overwrite an unfinished project with another goal.
   then continues from the first unfinished action, including delivery or
   assessment if no tasks remain. Apply new instructions before any new
   dispatch or Git/host write and respect any one-task scope.
-- On pause stop new dispatches and Git/hosting writes and record where to
-  resume. An active child or operation may still finish. If asked to pause
-  **after this task**, finish just that task's acceptance and authorized
-  delivery first.
+- **Pause:** Stop new dispatches and Git/hosting writes and record where to
+  resume. An active child or operation may still finish.
+- **Pause after this task:** Finish just that task's acceptance and authorized
+  delivery, then pause before starting another task or assessment.
+- **Immediate intervention:** When you observe or receive a report of a
+  disruptive effect, or the user asks to stop an activity now, use the rules
+  below at once. Do not wait for a task boundary, even if a pause after the
+  task was planned.
 - Use the current clean checkout on a named branch with an initial commit,
   including an already-open dedicated worktree. Keep other writers out.
   Never create a worktree automatically. Before execution, read and follow
   applicable repo instructions and require authorization for local task
   commits. Stop and ask when permission is absent, unclear or in conflict.
+
+### Respond to disruptive side effects
+
+1. Immediately suspend the affected activity and equivalent commands or tools
+   across the run. Preserve the restriction in terms of the observed effect
+   and what the user needs to remain true, not the last command or setting.
+   Relay the restriction to active descendants where supported, directly or
+   through their coordinators.
+2. Request a stop for affected children and operations where the runtime
+   supports it. Terminate only processes verified to belong to this run.
+   A stop request is not confirmed termination: check available evidence
+   that the affected work, including descendant operations, has stopped.
+   Report any unsupported relay or stop control and what remains unconfirmed.
+   Record the restriction as steering in the existing plan, along with what
+   may still be running.
+   Do not start overlapping work while termination is uncertain, including
+   work that could race with an active child in the checkout or use the
+   affected resource.
+3. Continue safe unaffected work within the existing scope and gates, unless
+   the user paused the run. Mark blocked checks as unchecked; do not waive
+   required evidence or review. Before restarting the affected activity,
+   resolve any overlapping work and require evidence that the proposed setup
+   isolates the observed effect or explicit user agreement to try again.
+   Respect any stricter user restriction. A plain resume, a retry, or a
+   different setting, tool or host does not clear the restriction.
+
+Report observations separately from suspected causes. Do not assert a specific
+defect or promise that a different host fixes the issue without evidence.
+For example, if a headless browser captures the cursor, preserve “the cursor
+must remain available” and suspend browser work, including tests that launch
+a browser indirectly. Headless mode is not evidence of isolation. If stopping
+is unsupported, report that and keep potentially overlapping work on hold.
+An assessor can still inspect existing screenshots without launching a browser
+if reading those files is safe.
 
 ## Project delivery selection
 
@@ -227,11 +265,15 @@ outgoing scope and run the same review and live destination gates.
 ## Execution loop
 
 Pass the goal, relevant steering, scope, constraints and expected evidence
-to each child. Require a compact plain-language handoff. Explicitly pass
-these restrictions through every level of delegation: no child may stage,
-commit, change branches, make any other Git or hosting writes, change project
-memory or interact with the user. No child invokes Work PR delivery. Only the
-parent performs authorized Git and hosting writes.
+to each child. Include the current effect-based restrictions and any
+unconfirmed stops in every dispatch, including planning, execution,
+assessment, retries and dispatches after resume. Require coordinators to
+enforce them in their own checks and pass them to every specialist. Require
+a compact plain-language handoff. Explicitly pass these restrictions through
+every level of delegation: no child may stage, commit, change branches, make
+any other Git or hosting writes, change project memory or interact with the
+user. No child invokes Work PR delivery. Only the parent performs authorized
+Git and hosting writes.
 
 1. Delegate read-only planning. Request a bounded milestone of ordered
    tasks with dependencies and verifiable acceptance criteria.
@@ -286,10 +328,12 @@ parent performs authorized Git and hosting writes.
 
 Before resuming, check for running children or operations, partial edits,
 unexpected branch, HEAD or index changes, and pending delivery. Preserve
-edits, commits and reports; never duplicate active work. Verify any interrupted
-branch creation or commit against its recorded intent before continuing;
-do not rerun the child or recommit a verified task. If a push response is
-uncertain, check the exact live ref against the recorded commit and prior tip.
+edits, commits and reports; never duplicate active work. Restore recorded
+effect-based restrictions and reconcile any unconfirmed stops before resuming
+overlapping work. Verify any interrupted branch creation or commit against
+its recorded intent before continuing; do not rerun the child or recommit a
+verified task. If a push response is uncertain, check the exact live ref
+against the recorded commit and prior tip.
 If a PR response is uncertain, look up the exact head/base pair, including
 closed or merged matches, and verify its identity and state. Record a confirmed
 push or the confirmed PR URL rather than repeating the write. Do not retry while
@@ -321,11 +365,11 @@ Automatic retry requires the worktree and HEAD to be unchanged from the
 pre-dispatch snapshot, with no uncertain child activity or side effects. If
 execution left any partial edits or commits, stop and preserve them for user
 reconciliation instead of starting a fresh coordinator that could duplicate
-work. When the state is unchanged, retry the same phase once with the same
-packet and acceptance criteria. Never replace the model or silently start a
-new task. If the single retry also hits quota, stop, preserve state, and report
-the evidence, completed and unchecked work, and how to resume after the
-provider reset.
+work. When the state is unchanged and the phase can proceed safely, retry it
+once with the same scope and acceptance criteria and the latest restrictions
+in the packet. Never replace the model or silently start a new task. If the
+single retry also hits quota, stop, preserve state, and report the evidence,
+completed and unchecked work, and how to resume after the provider reset.
 
 Stop and record the blocker on missing evidence, conflicting changes,
 failed dispatch or commit, lack of progress or a decision requiring the

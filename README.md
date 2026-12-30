@@ -47,6 +47,13 @@ invoke them explicitly; an ordinary coding request does not start one.
 | Find how another codebase, dependency, or service behaves | [Source code lookup](docs/skills/source-code-lookup/index.md) | Focused evidence with repository, revision, and file references. Usually loaded by Work when a task depends on external code, not invoked directly. |
 | Draft or revise a PR body | [Pull request description](docs/skills/pull-request-description/index.md) | A concise body explaining the change, risks, and validation. Loaded by Work for PR writing; it does not open a PR by itself. |
 
+In Autonomous, “Pause” stops new dispatches and delivery writes, while “Pause
+after this task” lets the current task finish. If a tool disrupts your
+environment, describe the effect and ask to stop that activity now. The
+restriction carries through later tasks and assessments; a stop request alone
+doesn't confirm that active tools have exited. See
+[steer or stop work](docs/skills/autonomous/index.md#steer-or-stop-work).
+
 ## Install and first task
 
 Install for your client from the [setup guide](docs/setup.md) — the

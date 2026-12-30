@@ -171,8 +171,26 @@ uncertain writes. This is separate from Work's PR delivery; only PR body
 guidance is shared.
 Quota retries are limited to one per phase, require explicit host/provider
 evidence and an unchanged worktree and HEAD, and honor a reported reset time.
-Checks and recovery rely on agent instructions and OpenCode permissions.
-There is no independent process enforcing the loop or validating handoffs.
+
+Disruptive side effects trigger immediate suspension of the affected activity
+and equivalent ways of doing it, rather than an ordinary pause (no new
+dispatches or delivery writes) or a pause after task acceptance and authorized
+delivery. The dispatcher records the restriction as steering in the private
+plan, in terms of the observed effect. It relays the restriction to active
+descendants where supported and includes it in every later dispatch, including
+retries, resumed work and assessment. Coordinators apply it to their checks
+and pass it to specialists. A stop request is not termination evidence: report
+unavailable controls and unconfirmed stops, avoid overlapping work while
+uncertain, and terminate only verified run-owned processes. Safe unaffected
+work may continue within existing gates; restarting the affected activity
+requires evidence of isolation or explicit user agreement. Reports separate
+observations from suspected causes, not treating a different tool setting or
+host as proof of isolation.
+
+These controls and recovery rely on agent instructions, OpenCode permissions,
+and whichever live relay, cancellation and status controls the runtime exposes.
+There is no independent process enforcing the loop or validating handoffs, and
+no guarantee that a message interrupts an in-flight tool.
 
 Everyday `work` uses session state and its 24-round worker allowance for task
 coordination.
