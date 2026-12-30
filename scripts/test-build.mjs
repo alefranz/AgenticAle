@@ -227,6 +227,8 @@ try {
     "the dispatcher uses the installed helper for delivery without delegating authority or bypassing failed checks");
   const userControl = autonomousSection("## User control");
   check(userControl.includes("no storage creation even when absent, and no dispatch")
+    && userControl.includes("Never run `git status`, helper `review`, or any index or working-tree comparison for Status")
+    && userControl.includes("Do not claim the checkout is clean")
     && userControl.includes("in human-readable form, not a raw JSON dump"),
     "status is read-only even for an absent goal and remains human-readable");
   const intervention = autonomousSection("### Respond to disruptive side effects");
@@ -395,6 +397,8 @@ try {
     && pushGate.includes("Revalidate current authorization, destination identity and applicable repository rules, then call `push <revision>`"),
     "the dispatcher supplies the prior state and explicitly approved range, then independently checks authority and rules");
   check(pushGate.includes("`--force-with-lease=<full-ref>:<recorded-prior-oid>` or `--force-with-lease=<full-ref>:` for recorded absence")
+    && pushGate.includes("Network destinations are unavailable")
+    && pushGate.includes("receive transaction guard also rejects a symbolic or indirect ref after preflight")
     && pushGate.includes("only records success after confirming the exact live tip")
     && pushGate.includes("If the live tip already equals the accepted OID, it records the result without another Git write")
     && pushGate.includes("Never bypass the helper, refresh the expectation to get past a rejection or retry an uncertain response"),
@@ -402,7 +406,8 @@ try {
   check(/4\. Once the milestone tasks are accepted, record \*\*Implemented\*\* pending assessment\. After satisfying the per-task delivery gates, delegate a fresh, independent read-only assessment against the original goal and changes since the starting commit.*Before declaring the whole goal \*\*Passed\*\* or doing final delivery, require and record a passing independent whole-goal assessment against the exact assessed HEAD \(and the assessed PR base tip in PR mode\)/.test(execution),
     "Autonomous records the passing independent assessment at the assessed revisions before final delivery");
   check(execution.includes("cover the exact text of every agreed goal criterion at `assessment.head`")
-    && execution.includes("The helper checks coverage only; judge sufficiency")
+    && execution.includes("The helper checks coverage, not sufficiency")
+    && execution.includes("rejects a different or detached branch even at the same OID")
     && /After any verified final delivery.*then call `close` with the saved revision/.test(execution),
     "Autonomous closes after independently verified coverage and required delivery");
   check(/create the PR only with a passing whole-goal assessment, a non-empty reviewed PR diff, and the exact assessed commit confirmed at the pushed head/.test(prGate)
@@ -413,11 +418,15 @@ try {
   check(/record the pending operation with its expected before\/after state/.test(autonomousContract)
     && /If a PR response is uncertain, look up the exact head\/base pair.*rather than repeating the write/.test(reconciliation),
     "Autonomous records pending branch and PR writes and reconciles an uncertain PR before retrying");
-  check(/For an attempted commit or push, once terminal call `reconcile <revision>` from `status`.*the exact live ref at the original endpoint.*records only verified success without writing Git/.test(reconciliation)
+  check(/For an attempted commit or push whose `attempted` is `true`, once terminal call `reconcile <revision>` from `status`.*the exact live ref at the original endpoint.*records only verified success without writing Git/.test(reconciliation)
     && reconciliation.includes("An unchanged HEAD, prior live tip or continued absence is not proof")
     && reconciliation.includes("Retain the attempted intent and stop")
     && reconciliation.includes("An unattempted intent may proceed only through its normal gate"),
     "resume uses read-only Git reconciliation once terminal and cannot replay or discard an uncertain write");
+  check(reconciliation.includes('If Status shows `attempted: "failed"`')
+    && reconciliation.includes("use `abandon <revision>` to remove only that failed intent")
+    && reconciliation.includes("It neither repairs nor retries anything"),
+    "resume distinguishes a helper-proven terminal rejection from uncertainty without changing Git or replaying");
 
   // Each profile keeps its adapter metadata (subagent mode + exact deny set).
   const readOnly = ["explore", "consult", "consult-hard"];

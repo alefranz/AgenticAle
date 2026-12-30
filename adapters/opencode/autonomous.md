@@ -39,7 +39,9 @@ OpenCode config. Do not run a preserved leftover file after omission.
 Run from the worktree root in the user's normal environment, not with
 overridden Git identity or a different home. The helper requires a trusted
 Git installation on an absolute PATH entry outside Git checkouts and Git
-directories. Read `status` before acting.
+directories. Read `status` before acting. Normal tracked, absorbed product
+submodules can have their own goal; work from the product root for product
+changes.
 It returns `{location, checkout, state}`; `checkout` reports the actual
 worktree identity, full branch ref and HEAD; `state` is `null` when absent.
 The helper owns the file at
@@ -68,6 +70,10 @@ Use these subcommands (or `--help` for CLI usage):
 - `reconcile <revision>` takes no stdin. For an attempted commit or push,
   it checks the original intent without writing Git. It records success only
   if verified. Confirm the old operation is terminal before invoking it.
+- `abandon <revision>` takes no stdin. Only use it after the helper records
+  `attempted: "failed"` for a definitive rejection and the old operation is
+  terminal. It clears the failed intent without touching Git or advancing the
+  lease. Never use abandonment to discard an uncertain operation.
 - `close <revision>` without stdin once the whole-goal assessment and
   delivery gates below are met. `revision` is the last returned state
   revision, not a Git OID. Use the revision returned by each successful
@@ -144,8 +150,9 @@ scope, branch, HEAD, agreed criteria if any, and next action):
   retry count. Use `activePhase: {kind, id, child, before}` where `kind` is
   `planning`, `task` or `assessment`, `child` is a nullable session ID
   (record it when known), and `before` is `{head, branch, status, index}`.
-  Store read-only porcelain Git status as a string (empty for clean), and
-  record index evidence in `index` (null if unavailable, never proof of
+  Store observed porcelain Git status as a string (empty only if clean),
+  or explicitly record it as not inspected for read-only planning. Record
+  index evidence in `index` (null if unavailable, never proof of
   cleanliness). Use `retries` entries `{kind, id, count, evidence, retryAfter}`
   with `count` 0 or 1 and nullable evidence and reset time. Reconcile before
   clearing an active phase.
@@ -177,7 +184,8 @@ scope, branch, HEAD, agreed criteria if any, and next action):
   entries: `content` is the raw Git blob OID and `stagedContent` is the
   expected Git blob OID after built-in normalization. Both and `mode` are
   null on deletion. Use `attempted: false` when recording a new intent;
-  only the helper can mark it attempted. `outgoing` is the explicit list of
+  only the helper can mark `true` (attempted, outcome not verified) or
+  `"failed"` (definitive rejection). `outgoing` is the explicit list of
   approved, helper-verified local OIDs to publish. In a push intent, `base`
   is null for an existing ref; for a new ref it is `{endpoint, target, tip}`
   for the verified live base. `destination` is the push destination and PR
@@ -194,8 +202,12 @@ unredacted secret output.
 
 ## User control
 
-- Status only reads the plan via `status` and Git status: no writes, no
-  storage creation even when absent, and no dispatch. Report the resolved
+- Status only uses the installed helper's `status` for plan and checkout
+  metadata: no writes, no storage creation even when absent, and no dispatch.
+  Never run `git status`, helper `review`, or any index or working-tree
+  comparison for Status; even `--no-optional-locks` does not stop external
+  clean filters or fsmonitor hooks. Do not claim the checkout is clean.
+  Report the resolved
   location and say plainly when no active goal exists (absent or closed).
   Otherwise summarize the goal, active phase, outcomes and evidence gaps,
   restrictions and unconfirmed stops, pending operations, delivery and next
@@ -203,7 +215,6 @@ unredacted secret output.
 - Plan prepares one milestone and stops for inspection. Status and plan
   are read-only with respect to Git and hosting:
   no branch creation, commits, pushes or PRs, even if delivery was requested.
-  Use `git --no-optional-locks status` for read-only status checks.
 - Start plans and proceeds. Resume reads the plan first, restores restrictions
   and reconciles pending work and delivery as described below, then continues
   from the first unfinished action. Apply new instructions before any new
@@ -560,12 +571,16 @@ Git and hosting writes.
    save `outcomes: ["Passed"]` on the goal and its `assessment`, recording
    current HEAD in `currentHead` and `assessment.head`. The assessment's
    evidence must cover the exact text of every agreed goal criterion at
-   `assessment.head`. The helper checks coverage only; judge sufficiency and
-   independently verify that reused evidence applies before crediting it at
-   that revision. Do not close with pending work, missing required delivery,
+   `assessment.head`. The helper checks coverage, not sufficiency; independently
+   judge whether evidence is sufficient and applies at that revision before
+   crediting it. Do not close with pending work, missing required delivery,
    stale evidence or unconfirmed stops. After any verified final delivery,
-   ensure no active phase or pending operation remains, recheck HEAD and
-   any applicable assessed base, then call `close` with the saved revision.
+   ensure no active phase or pending operation remains, recheck the branch,
+   HEAD and any applicable assessed base and exact PR result, then call
+   `close` with the saved revision. The helper rejects a different or
+   detached branch even at the same OID, uncommitted accepted changes,
+   unpublished assessed heads and missing required PR records. No-change
+   work does not require a commit, push or PR.
    Report evidence and any limitations; a failed close is not completion.
 
 ## Task commit gate
@@ -579,8 +594,10 @@ proceed to a push.
 
 1. Compare `review` with the final accepted review, including exact content,
    Git modes, untracked additions, deletions and both sides of renames. Do
-   not treat new fingerprints alone as evidence that those bytes were
-   reviewed. Before staging, use `update <revision>` to persist the accepted
+   not include dirty submodules or gitlink changes; clean, unchanged
+   submodules do not block unrelated delivery. Do not treat new fingerprints
+   alone as evidence that those bytes were reviewed. Before staging, use
+   `update <revision>` to persist the accepted
    task and a commit intent with the expected worktree, full branch ref,
    pre-commit HEAD, clean index and exact matching `paths`.
 2. Revalidate local authorization, then call `commit <revision>` with the
@@ -591,14 +608,26 @@ proceed to a push.
    content and modes, checks for leftover changes and commits only the
    verified index. If any required check cannot run, it stops.
 3. The helper verifies HEAD on the expected branch, the sole recorded parent,
-   exact reviewed tree changes and a clean index and working tree. Use the
-   persisted commit outcome and its full OID from `deliveryEvidence` before
-   recording any separate push intent. In `local` mode, delivery ends with
-   that verified local commit; do not prepare a push.
+   exact reviewed tree changes and a clean index and working tree. Keep the
+   delivered task accepted with those paths; record any follow-up changes
+   as a separate task. Use the persisted commit outcome and its full OID
+   from `deliveryEvidence` before recording any separate push intent. In
+   `local` mode, delivery ends with that verified local commit; do not prepare
+   a push.
 
 ## Push and PR gates
 
 ### Task push
+
+Require a supported exact-ref receiver before executing a remote-delivery
+goal. The helper currently supports only unredirected bare `file://` Git
+repositories using the files ref backend and without existing receive hooks
+or custom receive routing. Require a literal absolute path without `.` or
+`..` components and verify the endpoint Git will actually use, not a
+normalized substitute. Network destinations are unavailable: a matching
+advertised OID does not prove a concrete ref, and a Git lease does not stop
+server-side symbolic ref resolution. Report that limitation; do not silently
+switch to local mode or substitute a raw push.
 
 1. In `trunk` or `pr` only, after verified commit success is persisted, use
    `update <revision>` to record a separate push intent. Use the saved remote
@@ -613,8 +642,8 @@ proceed to a push.
    repository rules, then call `push <revision>` with the saved intent's
    revision. The helper checks the worktree, branch, accepted HEAD and clean
    index and tree, resolves the actual single push endpoint again, and
-   checks the exact live ref, not a tracking ref. It checks the complete
-   outgoing range against the explicit reviewed OIDs, and separately
+   checks the exact concrete live ref, not a tracking ref or an alias. It
+   checks the complete outgoing range against the explicit reviewed OIDs, and separately
    requires a fast-forward or a verified live base containing the starting
    commit for a new ref. If the live tip already equals the accepted OID,
    it records the result without another Git write.
@@ -623,8 +652,9 @@ proceed to a push.
    `--force-with-lease=<full-ref>:<recorded-prior-oid>` or
    `--force-with-lease=<full-ref>:` for recorded absence. The lease guards the
    ref even if a concurrent change would still permit a fast-forward; it
-   does not authorize rewriting history. The helper only records success
-   after confirming the exact live tip. Use the returned persisted outcome
+   does not authorize rewriting history. The local receive transaction guard
+   also rejects a symbolic or indirect ref after preflight. The helper only
+   records success after confirming the exact live tip. Use the returned persisted outcome
    before continuing. On failure, stop and preserve the local commit. Never
    bypass the helper, refresh the expectation to get past a rejection or
    retry an uncertain response; reconcile read-only instead.
@@ -652,16 +682,27 @@ even if the session ended before a stop could be requested or confirmed.
 Before continuing, check for running children or operations, partial edits,
 unexpected branch, HEAD or index changes, and pending delivery. Preserve
 edits, commits and reports; never duplicate active work. Verify interrupted
-branch creation against its recorded intent. For an attempted commit or push,
-once terminal call `reconcile <revision>` from `status`. It verifies the
-actual commit or the exact live ref at the original endpoint against the
-saved intent and records only verified success without writing Git. Do not
+branch creation against its recorded intent. For an attempted commit or push
+whose `attempted` is `true`, once terminal call `reconcile <revision>` from
+`status`. It verifies the actual commit or the exact live ref at the
+original endpoint against the saved intent and records only verified success
+without writing Git. Do not
 rerun the child, recommit a verified task or repeat an attempted push. An
 unchanged HEAD, prior live tip or continued absence is not proof that the
 operation cannot still take effect. Retain the attempted intent and stop on
 any ambiguous or unexpected result. An unattempted intent may proceed only
 through its normal gate after confirming no operation is running and
 revalidating authority. Never construct a new intent to bypass reconciliation.
+An uncertain push can leave a `.receive-*` guard directory in the private slot.
+Do not remove it while a receiver could still run.
+If Status shows `attempted: "failed"`, report the definitive failure and
+preserve the index, worktree, local commit and lease. This includes a failed
+staged-scope check when the helper confirmed no commit ran. After confirming
+termination, use `abandon <revision>` to remove only that failed intent.
+It neither repairs nor retries anything. Resolve the failure explicitly
+before preparing any newly reviewed and authorized intent through the
+original gates. Do not reset partially staged changes automatically or
+refresh a rejected lease.
 If a PR response is uncertain, look up the exact head/base pair, including
 closed or merged matches, and verify its identity and state. Record the
 confirmed PR URL rather than repeating the write. Do not retry while

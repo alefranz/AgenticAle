@@ -147,7 +147,9 @@ default permits only an authorized PR into that branch; direct delivery is
 automatic only when the current branch is the verified default and the exact
 push is allowed and authorized. Auto never switches to the default branch.
 Explicit current-branch pushes do not use the default-branch heuristic.
-Unavailable evidence or permission leads to `ask`. The parent uses OpenCode's
+Unavailable evidence or permission leads to `ask`. Remote delivery also
+requires a supported exact-ref receiver; a selected mode cannot override
+that gate. The parent uses OpenCode's
 native `question` picker to select or confirm available actions and exact
 targets for the goal.
 
@@ -179,14 +181,22 @@ derives a slot at `~/.agenticale/state/autonomous/<worktree-id>/state.json`
 from the canonical absolute worktree root and resolved Git directory.
 Linked worktrees have separate slots. Before accessing state, the helper
 checks both links between a linked worktree and its registered Git directory,
-and compares the actual HEAD commit and symbolic ref (or detached HEAD)
-with the registration. It invokes Git by its resolved absolute executable
+or verifies an absorbed submodule's staged gitlink and `.gitmodules` mapping
+and its Git directory's `core.worktree` backlink. Absorbed modules use the
+superproject worktree's own administrative `modules/` directory, including in
+a linked superproject. The helper compares actual HEAD and
+the branch (or detached HEAD) with Git's worktree registration. It invokes Git by its resolved absolute executable
 path, ignoring relative PATH entries and executables in checkouts or Git
 directories. It verifies the saved identities and starting revision,
-refuses unsafe storage and ambiguous checkout reuse,
-and serializes revision-checked writes with atomic replacement. Status is read-only
-even when no state exists; the dispatcher summarizes the record and
-reports the resolved location and recovery action. Unfinished goals
+refuses unsafe storage and ambiguous checkout reuse, and serializes
+revision-checked writes with atomic replacement. During a search for a moved
+checkout it can check a previous schema's locator fields without reading that
+schema as a plan. An unrelated older slot does not block a new checkout;
+a matching or ambiguous slot still requires recovery, not migration.
+Status only reads state and checkout metadata, even when no state exists.
+The dispatcher does not use `git status` or `review` to answer Status;
+it reports the resolved location and recovery action without claiming index
+or working-tree cleanliness. Unfinished goals
 cannot be overwritten by a new goal.
 
 Delivery is tracked separately: the plan stores the concrete selection,
@@ -200,16 +210,20 @@ the clean index and raw content and modes, stages only the literal task paths,
 and checks the entire staged diff before committing. Git's built-in
 normalization can change the staged blob, so the snapshot binds both raw and
 staged OIDs. Review rejects unsupported index entries and will not
-fingerprint a reviewed path with an external clean filter. Git `status` may
+fingerprint a reviewed path with an external clean filter. Unchanged
+stage-zero gitlinks are allowed, but dirty submodules and added, updated or
+removed gitlinks are not task delivery inputs. During delivery, Git `status` may
 still execute a tracked file's configured external clean filter before
 fingerprinting can reject it; the checks are not a filter sandbox.
 The helper verifies the resulting commit's sole parent, tree changes and
 clean checkout, then atomically records the outcome in the commit ledger.
+Updates cannot replace a delivered task's accepted path set, and closure
+checks that set against the verified commit's actual tree changes.
 The dispatcher must save a separate push intent from that outcome. Local
 delivery ends at the commit; no-change tasks write neither a commit nor a push.
 
 The helper's `push` re-resolves the configured remote's single effective
-push endpoint, queries the exact live ref, and compares the complete outgoing
+push endpoint, inspects the exact concrete live ref, and compares the complete outgoing
 range with the explicitly approved OIDs from the commit ledger. It checks
 fast-forward ancestry for an existing ref or the starting revision's ancestry
 and exact live base for a new ref (the intended PR base in PR mode).
@@ -223,12 +237,34 @@ created after the check cannot replace the object. The push uses an exact
 empty expectation for recorded absence. The lease is a remote-state
 precondition, not permission to replace history. A concurrent advance or
 creation that invalidates the expectation blocks the update, even if the
-push would otherwise fast-forward. The helper confirms the exact live tip
+push would otherwise fast-forward. The lease is not a test of ref type:
+`receive-pack` can dereference a symbolic destination, and upload-pack's
+advertisement can omit symref information. Network transports are unavailable
+until the client can verify and enforce the concrete ref at receive time.
+The supported receiver is an unredirected local bare `file://` repository with
+the files backend and no existing receive hooks or custom receive routing.
+The helper rejects ambiguous literal URL path components before they can be
+normalized away and checks the path Git actually passes to the receiver
+against the verified directory. A late URL rewrite cannot redirect delivery
+or silently deliver to the preflight directory instead.
+A command-local reference transaction hook rejects a redirected, symbolic,
+or different update while Git holds the prepared ref locks; it does not
+edit the receiver's configuration or replace an existing hook policy. The
+helper confirms the exact concrete live tip
 and saves the push outcome; a failure preserves the local commit. Commit and
 push mark the attempt under the revision lock before writing Git. Once the
 old invocation is terminal, `reconcile` can record a verified commit or live
 push without replaying any Git write. An unverified result leaves the
-attempted intent in place. There is no unguarded fallback.
+attempted intent in place. A lost receiver response also retains the temporary
+private guard: removing it while a descendant may still be running could leave
+that receive transaction unguarded. A definitive failure observed by the
+helper can instead carry a `"failed"` receipt. For example, when staging
+finishes but a staged-scope check stops delivery before commit, the helper
+can issue the receipt after verifying the original checkout, branch and HEAD
+and that no Git operation is in progress. `abandon` clears only that failed
+intent under the revision lock, without changing Git, the commit ledger or
+the saved lease. It does not retry or clean up partially staged work; resolve
+the index and review the actual changes again. There is no unguarded fallback.
 
 Mode, grants, host rules, mapping credential-free endpoints to repository
 identities, task acceptance and assessment remain dispatcher decisions. The
@@ -251,8 +287,12 @@ The dispatcher preserves agreed goal criteria when updating the state and
 records user steering separately. It closes the goal only once a passing
 whole-goal assessment covers every agreed goal criterion at current HEAD,
 required delivery is verified, and no active phase, pending write or
-unconfirmed stop remains. The helper checks revision and structural coverage;
-the dispatcher and assessor judge whether evidence actually proves the criteria.
+unconfirmed stop remains. The helper checks the actual branch, revision and
+structural coverage, matches accepted changed tasks to their verified commits
+in the assessed history, and checks the actual concrete pushed tip for remote
+delivery. PR delivery also needs the assessed base and a recorded verified PR,
+unless there is no net PR diff. The dispatcher verifies the live base and
+host PR result; the dispatcher and assessor judge whether evidence proves the criteria.
 On resume, the dispatcher reads the plan first and reconciles restrictions,
 outcomes, evidence and delivery with actual state. It resumes an unassessed
 push at assessment rather than replaying accepted tasks or inferring a pass.

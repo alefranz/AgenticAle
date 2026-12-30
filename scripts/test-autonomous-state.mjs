@@ -134,17 +134,19 @@ cp.execFileSync = (file, args, options) => {
 syncBuiltinESMExports();`)}`;
 }
 
-function deliveryFixture(name, { feature = false, advanceBeforeStart = false } = {}) {
+function deliveryFixture(name, { feature = false, advanceBeforeStart = false, moduleSource = null } = {}) {
   const repo = repoAt(path.join(tmp, `delivery-${name}`));
   git(repo, "config", "user.name", "Fixture");
   git(repo, "config", "user.email", "fixture@example.test");
   git(repo, "config", "core.autocrlf", "false");
   git(repo, "config", "commit.gpgSign", "false");
   fs.writeFileSync(path.join(repo, "old file"), "remove\n");
+  if (moduleSource) git(repo, "-c", "protocol.file.allow=always", "submodule", "add", "--name", "product",
+    moduleSource, "modules/product");
   git(repo, "add", "--", "old file");
   git(repo, "commit", "-qm", "baseline");
   const bare = path.join(tmp, `bare ${name}.git`);
-  git(repo, "init", "--bare", bare);
+  git(repo, "init", "--bare", "-b", "main", bare);
   const endpoint = pathToFileURL(bare).href;
   const initial = git(repo, "rev-parse", "HEAD");
   const live = advanceBeforeStart ?
@@ -187,6 +189,105 @@ function deliveryFixture(name, { feature = false, advanceBeforeStart = false } =
     refs: () => git(bare, "for-each-ref", "--format=%(objectname) %(refname)"),
     get value() { return value; },
     write: (name, content = "reviewed bytes\n") => fs.writeFileSync(path.join(repo, name), content) };
+}
+
+function passing(data) {
+  return { ...data, outcomes: ["Passed"], assessment: {
+    head: data.currentHead, baseTip: null, outcomes: ["Passed"],
+    evidence: data.criteria.map((criterion) => ({
+      criterion, revision: data.currentHead, content: null, environment: null,
+      procedure: "Fixture assessment", result: "Passed", provenance: null,
+    })),
+  } };
+}
+
+function testSubmoduleAndStatus() {
+  const source = repoAt(path.join(tmp, "module-source"));
+  const fixture = deliveryFixture("modules", { moduleSource: source });
+  const product = path.join(fixture.repo, "modules", "product");
+  assert.ok(fs.statSync(path.join(product, ".git")).isFile());
+  const productState = ok(invoke(product, ["status"]));
+  assert.equal(productState.checkout.identity.root, fs.realpathSync.native(product));
+  assert.equal(productState.checkout.identity.gitDir, fs.realpathSync.native(path.join(fixture.repo, ".git", "modules", "product")));
+  assert.notEqual(productState.location, fixture.value.location);
+  assert.ok(ok(invoke(product, ["start", "absent"], goal(productState.checkout))).state);
+  fixture.write("README.md", "Reviewed docs change\n");
+  assert.deepEqual(ok(invoke(fixture.repo, ["review"])).paths.map((entry) => entry.path), ["README.md"]);
+  fixture.commitIntent("docs");
+  fixture.take("commit", JSON.stringify("Unrelated documentation"));
+  fixture.pushIntent();
+  fixture.take("push");
+
+  // R3-01: git submodule update absorbs into the linked superproject's
+  // worktree admin directory, not the main superproject's module namespace.
+  const linked = path.join(tmp, "linked-superproject");
+  git(fixture.repo, "worktree", "add", "-qb", "linked-superproject", linked);
+  git(linked, "-c", "protocol.file.allow=always", "submodule", "update", "--init");
+  const linkedProduct = path.join(linked, "modules", "product");
+  const linkedAdmin = git(linked, "rev-parse", "--absolute-git-dir");
+  const linkedState = ok(invoke(linkedProduct, ["status"]));
+  assert.equal(linkedState.checkout.identity.root, fs.realpathSync.native(linkedProduct));
+  assert.equal(linkedState.checkout.identity.gitDir, fs.realpathSync.native(path.join(linkedAdmin, "modules", "product")));
+  assert.notEqual(linkedState.location, productState.location);
+  assert.equal(linkedState.state, null);
+  assert.equal(fs.existsSync(linkedState.location), false);
+  const linkedMarker = path.join(linkedProduct, ".git");
+  const originalLink = fs.readFileSync(linkedMarker);
+  fs.writeFileSync(linkedMarker, `gitdir: ${productState.checkout.identity.gitDir}\n`);
+  rejects(invoke(linkedProduct, ["status"]), "checkout");
+  fs.writeFileSync(linkedMarker, originalLink);
+
+  // Local product checkout with only a changed gitlink or nested dirt is
+  // not an ordinary superproject task change, even if Git normally ignores it.
+  git(fixture.repo, "config", "submodule.product.ignore", "all");
+  fs.writeFileSync(path.join(product, "untracked"), "dirt\n");
+  rejects(invoke(fixture.repo, ["review"]), "scope");
+  fs.unlinkSync(path.join(product, "untracked"));
+  git(product, "commit", "-qm", "new gitlink", "--allow-empty");
+  rejects(invoke(fixture.repo, ["review"]), "scope");
+  git(fixture.repo, "add", "--", "modules/product");
+  rejects(invoke(fixture.repo, ["review"]), "scope");
+  git(fixture.repo, "reset", "-q", "HEAD", "--", "modules/product");
+  fs.renameSync(product, path.join(tmp, "removed-product"));
+  rejects(invoke(fixture.repo, ["review"]), "scope");
+  fs.renameSync(path.join(tmp, "removed-product"), product);
+
+  // Two absorbed modules at the same commit are not interchangeable.
+  git(fixture.repo, "-c", "protocol.file.allow=always", "submodule", "add", "--name", "peer", source, "modules/peer");
+  const marker = path.join(product, ".git");
+  const prior = fs.readFileSync(marker);
+  fs.writeFileSync(marker, fs.readFileSync(path.join(fixture.repo, "modules", "peer", ".git")));
+  rejects(invoke(product, ["status"]), "checkout");
+  fs.writeFileSync(marker, prior);
+
+  const observed = repoAt(path.join(tmp, "read-only-status"));
+  fs.writeFileSync(path.join(observed, ".gitattributes"), "tracked filter=fixture\n");
+  fs.writeFileSync(path.join(observed, "tracked"), "tracked\n");
+  git(observed, "add", ".");
+  git(observed, "commit", "-qm", "tracked filter path");
+  const hooks = path.join(observed, ".git", "hooks");
+  for (const type of ["filter", "monitor"]) {
+    const script = path.join(hooks, `fixture-${type}`);
+    fs.writeFileSync(script, `#!/bin/sh\n: > .git/ran-${type}\n${type === "filter" ? "cat" : "exit 1"}\n`, { mode: 0o755 });
+  }
+  git(observed, "config", "filter.fixture.clean", ".git/hooks/fixture-filter");
+  git(observed, "config", "core.fsmonitor", ".git/hooks/fixture-monitor");
+  const tracked = path.join(observed, "tracked");
+  fs.writeFileSync(tracked, "changed\n"); // Same size, so Git needs content comparison.
+  fs.utimesSync(tracked, new Date(2000, 0, 1), new Date(2000, 0, 1));
+  const index = path.join(observed, ".git", "index");
+  const trace = path.join(observed, "trace");
+  const bytes = fs.readFileSync(index);
+  const unopened = ok(invoke(observed, ["status"], undefined, { override: { GIT_TRACE_PERFORMANCE: trace } }));
+  assert.equal(unopened.state, null);
+  assert.equal(fs.existsSync(unopened.location), false);
+  assert.equal(fs.existsSync(trace), false);
+  for (const type of ["filter", "monitor"]) assert.equal(fs.existsSync(path.join(observed, ".git", `ran-${type}`)), false);
+  assert.deepEqual(fs.readFileSync(index), bytes);
+  // Positive control (only in this disposable fixture): ordinary porcelain
+  // status, even without optional locks, executes both configured commands.
+  git(observed, "--no-optional-locks", "status", "--porcelain");
+  for (const type of ["filter", "monitor"]) assert.ok(fs.existsSync(path.join(observed, ".git", `ran-${type}`)));
 }
 
 function testDelivery() {
@@ -253,6 +354,43 @@ function testDelivery() {
   assert.equal(success.refs(), `${accepted} refs/heads/main`);
   assert.equal(pushed.state.data.pendingOperation, null);
   success.update(pushed.state.data); // A verified push advances the saved expectation.
+  success.update(passing(success.value.state.data));
+
+  // R2-01: a delivered ID is not evidence for an extra uncommitted path.
+  const altered = structuredClone(success.value.state);
+  const changedTask = altered.data.milestones[0].tasks[0];
+  changedTask.changedPaths.push("not-committed");
+  success.write("not-committed");
+  rejects(success.command("update", altered.data), "intent");
+  assert.deepEqual(success.load().state.data, passing(pushed.state.data));
+  // Also catch an incompatible task record saved by an earlier installation.
+  const stateFile = success.value.location;
+  const priorBytes = fs.readFileSync(stateFile);
+  fs.writeFileSync(stateFile, JSON.stringify(altered));
+  rejects(success.command("close"), "unfinished");
+  fs.writeFileSync(stateFile, priorBytes);
+  fs.rmSync(path.join(success.repo, "not-committed"));
+  const reordered = structuredClone(success.value.state.data);
+  reordered.milestones[0].tasks[0].changedPaths.reverse();
+  success.update(reordered); // Order does not change the committed set.
+  assert.equal(success.take("close").state.status, "closed");
+
+  const incomplete = deliveryFixture("incomplete-close");
+  incomplete.write("reviewed");
+  incomplete.commitIntent("missing");
+  const savedIntent = incomplete.value.state.data.pendingOperation;
+  const undelivered = passing({ ...incomplete.value.state.data, pendingOperation: null });
+  incomplete.update(undelivered);
+  rejects(incomplete.command("close"), "unfinished"); // Accepted task without a commit.
+  incomplete.update({ ...undelivered, pendingOperation: savedIntent });
+  const waiting = incomplete.take("commit", JSON.stringify("Not yet pushed"));
+  incomplete.update(passing(waiting.state.data));
+  rejects(incomplete.command("close"), "unfinished");
+  incomplete.pushIntent();
+  incomplete.take("push");
+  git(incomplete.bare, "update-ref", incomplete.checkout.branch, incomplete.checkout.head);
+  rejects(incomplete.command("close"), "unfinished"); // Saved evidence alone is not enough.
+  assert.equal(incomplete.load().state.status, "active");
 
   const hook = deliveryFixture("hook");
   hook.write("edited");
@@ -264,11 +402,19 @@ function testDelivery() {
   assert.equal(git(hook.repo, "rev-parse", "HEAD"), hook.checkout.head);
   assert.equal(git(hook.repo, "diff", "--cached", "--name-only"), "edited");
   const retained = hook.load().state.data;
-  assert.equal(retained.pendingOperation.attempted, true);
+  assert.equal(retained.pendingOperation.attempted, "failed");
   assert.deepEqual(retained.delivery.commits, []);
   rejects(hook.command("commit", JSON.stringify("No replay")), "intent");
-  rejects(hook.command("reconcile"), "unconfirmed");
+  rejects(hook.command("reconcile"), "intent");
   rejects(hook.command("update", { ...retained, pendingOperation: null }), "intent");
+  git(hook.repo, "checkout", "-qb", "same-head");
+  rejects(hook.command("abandon"), "checkout-changed");
+  git(hook.repo, "checkout", "main");
+  const disposition = hook.take("abandon");
+  assert.equal(disposition.state.data.pendingOperation, null);
+  assert.deepEqual(disposition.state.data.delivery, retained.delivery);
+  assert.equal(git(hook.repo, "diff", "--cached", "--name-only"), "edited", "Abandon must not reset the staged work");
+  rejects(hook.command("abandon"), "intent");
 
   const filter = deliveryFixture("filter");
   filter.write(".gitattributes", "reviewed filter=unspecified\n");
@@ -279,14 +425,25 @@ function testDelivery() {
   const dirtyStage = deliveryFixture("staged");
   dirtyStage.write("reviewed");
   dirtyStage.commitIntent("unexpected-stage");
-  const afterAdd = preloadGit(`if (verb === "add") {
+  const afterAdd = preloadGit(`if (verb === "commit") throw new Error("Commit must never launch");
+  if (verb === "add") {
     const result = exec(file, args, options);
-    exec(file, ["-C", ${JSON.stringify(dirtyStage.repo)}, "rm", "--", "old file"], options);
+    exec(file, ["-C", ${JSON.stringify(dirtyStage.repo)}, "rm", "--", "old file"], { ...options, input: "" });
     return result;
   }`);
   rejects(dirtyStage.command("commit", JSON.stringify("Do not commit"), { preload: afterAdd }), "scope");
   assert.equal(git(dirtyStage.repo, "rev-parse", "HEAD"), dirtyStage.checkout.head);
+  const stagedScope = git(dirtyStage.repo, "diff", "--cached", "--raw");
   assert.equal(git(dirtyStage.repo, "diff", "--cached", "--name-only"), "old file\nreviewed");
+  const rejectedStage = dirtyStage.load().state.data;
+  assert.equal(rejectedStage.pendingOperation.attempted, "failed");
+  rejects(dirtyStage.command("reconcile"), "intent");
+  rejects(dirtyStage.command("commit", JSON.stringify("Do not replay")), "intent");
+  const abandonedStage = dirtyStage.take("abandon").state.data;
+  assert.equal(abandonedStage.pendingOperation, null);
+  assert.deepEqual(abandonedStage.delivery, rejectedStage.delivery);
+  assert.equal(git(dirtyStage.repo, "diff", "--cached", "--raw"), stagedScope);
+  rejects(invoke(dirtyStage.repo, ["review"]), "index");
 
   const wrongCommit = deliveryFixture("wrong-commit");
   wrongCommit.write("reviewed");
@@ -311,11 +468,16 @@ function testDelivery() {
   const liveCommit = git(lostCommit.repo, "rev-parse", "HEAD");
   assert.notEqual(liveCommit, lostCommit.checkout.head);
   assert.equal(lostCommit.load().state.data.pendingOperation.attempted, true);
+  rejects(lostCommit.command("abandon"), "intent");
   assert.equal(lostCommit.take("reconcile", undefined, { preload: noWrites }).deliveryEvidence.oid, liveCommit);
   lostCommit.pushIntent();
   rejects(lostCommit.command("push", undefined, { preload: lost("push") }), "git-delivery");
   assert.equal(lostCommit.ref(), liveCommit);
   assert.equal(lostCommit.load().state.data.delivery.livePush.tip, lostCommit.checkout.head);
+  const guardSlot = path.dirname(lostCommit.value.location);
+  assert.ok(fs.readdirSync(guardSlot).some((entry) => entry.startsWith(".receive-") &&
+    fs.existsSync(path.join(guardSlot, entry, "reference-transaction"))), "Uncertain transport must retain its receiver guard");
+  rejects(lostCommit.command("abandon"), "intent");
   rejects(lostCommit.command("push"), "intent");
   assert.equal(lostCommit.take("reconcile", undefined, { preload: noWrites }).deliveryEvidence.observed, "reconciled");
   assert.equal(lostCommit.value.state.data.delivery.livePush.tip, liveCommit);
@@ -430,8 +592,13 @@ function testDelivery() {
   rejects(race.command("push", undefined, { preload: concurrent(race, intermediate) }), "git-delivery");
   assert.equal(race.ref(), intermediate);
   assert.equal(git(race.repo, "rev-parse", "HEAD"), latest);
-  race.load();
-  rejects(race.command("reconcile"), "remote-changed");
+  assert.equal(race.load().state.data.pendingOperation.attempted, "failed");
+  rejects(race.command("reconcile"), "intent");
+  assert.equal(race.take("abandon").state.data.pendingOperation, null);
+  assert.equal(race.value.state.data.delivery.livePush.tip, race.checkout.head);
+  assert.deepEqual(race.value.state.data.delivery.commits.map((item) => item.oid), [intermediate, latest]);
+  race.pushIntent([intermediate, latest]);
+  rejects(race.command("push"), "remote-changed");
 
   for (const kind of ["new", "new-race", "base-advanced"]) {
     const feature = deliveryFixture(kind, { feature: true });
@@ -450,12 +617,162 @@ function testDelivery() {
     if (kind === "new") {
       assert.equal(feature.take("push").deliveryEvidence.tip, featureOid);
       assert.equal(feature.ref(), featureOid);
+      const assessed = passing(feature.value.state.data);
+      feature.update({ ...assessed, assessment: { ...assessed.assessment, baseTip: feature.base.tip } });
+      rejects(feature.command("close"), "unfinished"); // No verified PR result.
+      feature.update({ ...feature.value.state.data, delivery: {
+        ...feature.value.state.data.delivery, prUrl: "https://fixture.test/new/pulls/1",
+      } });
+      assert.equal(feature.take("close").state.status, "closed");
     } else {
       rejects(feature.command("push", undefined, { preload: concurrent(feature, feature.checkout.head) }), "git-delivery");
       assert.equal(feature.ref(), feature.checkout.head);
     }
     assert.equal(feature.ref("refs/heads/main"), feature.checkout.head);
   }
+
+  const noDiff = deliveryFixture("no-pr-diff", { feature: true });
+  noDiff.write("temporary");
+  noDiff.commitIntent("add");
+  const added = noDiff.take("commit", JSON.stringify("Add temporary file")).deliveryEvidence.oid;
+  fs.unlinkSync(path.join(noDiff.repo, "temporary"));
+  noDiff.commitIntent("remove");
+  const removed = noDiff.take("commit", JSON.stringify("Remove temporary file")).deliveryEvidence.oid;
+  noDiff.pushIntent([added, removed]);
+  noDiff.take("push");
+  const assessed = passing(noDiff.value.state.data);
+  noDiff.update({ ...assessed, assessment: { ...assessed.assessment, baseTip: noDiff.base.tip } });
+  assert.equal(noDiff.take("close").state.status, "closed", "No net PR diff requires no PR");
+}
+
+function testConcreteDestination() {
+  const alternate = "refs/heads/not-authorized";
+  for (const mode of ["resolved", "already-live", "dangling", "late", "opaque", "reconcile"]) {
+    const feature = mode === "dangling";
+    const fixture = deliveryFixture(`ref-${mode}`, { feature });
+    fixture.write("reviewed");
+    fixture.commitIntent("accepted");
+    const { oid: accepted } = fixture.take("commit", JSON.stringify("Approved task")).deliveryEvidence;
+    const dest = fixture.checkout.branch;
+    if (mode === "opaque") {
+      const network = "https://opaque.invalid/owner/repo";
+      git(fixture.repo, "config", "remote.origin.pushurl", network);
+      const { delivery } = fixture.value.state.data;
+      const route = { ...delivery.push, endpoint: network };
+      fixture.update({ ...fixture.value.state.data, delivery: { ...delivery, push: route } });
+      fixture.pushIntent([accepted], { destination: route });
+      const noTransport = preloadGit(`if (["push", "ls-remote"].includes(verb)) throw new Error("unexpected transport");`);
+      rejects(fixture.command("push", undefined, { preload: noTransport }), "remote-proof");
+      assert.equal(fixture.load().state.data.pendingOperation.attempted, false);
+      continue;
+    }
+    fixture.pushIntent();
+    if (mode === "reconcile") {
+      // A response lost after a real successful push is still uncertain.
+      const lostPush = preloadGit(`if (verb === "push") {
+        exec(file, args, options);
+        throw new Error("lost");
+      }`);
+      rejects(fixture.command("push", undefined, { preload: lostPush }), "git-delivery");
+      fixture.load();
+    }
+    if (mode === "already-live" || mode === "reconcile") {
+      git(fixture.repo, "push", fixture.push.endpoint, `${accepted}:${alternate}`);
+    } else if (!feature) {
+      git(fixture.bare, "update-ref", alternate, fixture.checkout.head);
+    }
+    if (mode === "late") {
+      // pre-push runs after receive-pack's advertisement. The alias
+      // resolves to exactly the prior OID: the prepared transaction guard,
+      // rather than the preflight or receiver startup check, must stop it.
+      const b = fixture.bare.replaceAll("\\", "/").replaceAll("'", "'\\''");
+      fs.writeFileSync(path.join(fixture.repo, ".git", "hooks", "pre-push"),
+        `#!/bin/sh\nexec git --git-dir='${b}' symbolic-ref '${dest}' '${alternate}'\n`, { mode: 0o755 });
+      rejects(fixture.command("push"), "git-delivery");
+      assert.equal(fixture.ref(alternate), fixture.checkout.head);
+      assert.equal(git(fixture.bare, "symbolic-ref", dest), alternate);
+      // Some Git versions abort the transport without a porcelain rejection
+      // row. The helper must not mistake that for an unattempted operation.
+      const attempted = fixture.load().state.data.pendingOperation.attempted;
+      assert.ok(attempted === true || attempted === "failed");
+      if (attempted === true) rejects(fixture.command("abandon"), "intent");
+      continue;
+    }
+    git(fixture.bare, "symbolic-ref", dest, alternate);
+    const before = fixture.refs();
+    rejects(fixture.command(mode === "reconcile" ? "reconcile" : "push"), "remote-proof");
+    assert.equal(fixture.refs(), before);
+    assert.equal(git(fixture.bare, "symbolic-ref", dest), alternate);
+    assert.equal(fixture.load().state.data.pendingOperation.attempted, mode === "reconcile");
+  }
+
+  const hooked = deliveryFixture("existing-receive-policy");
+  hooked.write("reviewed");
+  hooked.commitIntent("accepted");
+  hooked.take("commit", JSON.stringify("Approved task"));
+  hooked.pushIntent();
+  const existing = "#!/bin/sh\nexit 1\n";
+  const hook = path.join(hooked.bare, "hooks", "pre-receive");
+  fs.writeFileSync(hook, existing, { mode: 0o755 });
+  rejects(hooked.command("push"), "remote-proof");
+  assert.equal(hooked.ref(), hooked.checkout.head);
+  assert.equal(fs.readFileSync(hook, "utf8"), existing);
+  assert.equal(hooked.load().state.data.pendingOperation.attempted, false);
+}
+
+function testFileEndpointIdentity() {
+  const fixture = deliveryFixture("file-endpoint-identity");
+  fixture.write("reviewed");
+  fixture.commitIntent("accepted");
+  const { oid: accepted } = fixture.take("commit", JSON.stringify("Approved task")).deliveryEvidence;
+  const elsewhere = path.join(tmp, "elsewhere");
+  fs.mkdirSync(elsewhere);
+  const other = path.join(elsewhere, path.basename(fixture.bare));
+  git(tmp, "clone", "--bare", fixture.bare, other);
+  const otherURL = pathToFileURL(other).href;
+  git(other, "update-ref", "refs/heads/endpoint-marker", fixture.checkout.head);
+  const refs = (root) => git(root, "for-each-ref", "--format=%(objectname) %(refname)");
+  const prior = [refs(fixture.bare), refs(other)];
+  const recorded = fixture.value.state.data;
+  const checkAmbiguous = (endpoint) => {
+    git(fixture.repo, "config", "remote.origin.pushurl", endpoint);
+    const route = { ...fixture.push, endpoint };
+    fixture.update({ ...recorded, delivery: { ...recorded.delivery, push: route } });
+    fixture.pushIntent([accepted], { destination: route });
+    rejects(fixture.command("push", undefined, { preload: preloadGit(`if (verb === "push") throw new Error("Unexpected push");`) }),
+      "remote-proof");
+    assert.equal(fixture.load().state.data.pendingOperation.attempted, false);
+    assert.deepEqual([refs(fixture.bare), refs(other)], prior);
+    fixture.update(recorded);
+  };
+
+  const slash = fixture.push.endpoint.lastIndexOf("/");
+  const endpointWith = (component) => `${fixture.push.endpoint.slice(0, slash)}/${component}${fixture.push.endpoint.slice(slash)}`;
+  checkAmbiguous(endpointWith("."));
+  if (!windows) {
+    const child = path.join(elsewhere, "child");
+    fs.mkdirSync(child);
+    fs.symlinkSync(child, path.join(tmp, "link"));
+    const ambiguous = endpointWith("link/..");
+    assert.equal(new URL(ambiguous).href, fixture.push.endpoint);
+    assert.match(git(fixture.repo, "ls-remote", "--heads", ambiguous), /\trefs\/heads\/endpoint-marker$/m,
+      "Git itself resolves the configured spelling to the other receiver");
+    checkAmbiguous(ambiguous);
+  }
+
+  git(fixture.repo, "config", "remote.origin.pushurl", fixture.push.endpoint);
+  fixture.pushIntent();
+  // A rewrite after preflight reaches the receiver command with a different
+  // argument. It must not write either repo, even if both meet the lease.
+  const lateRewrite = preloadGit(`if (verb === "push") {
+    args.splice(i, 0, "-c", ${JSON.stringify(`url.${otherURL}.insteadOf=${fixture.push.endpoint}`)});
+  }`);
+  rejects(fixture.command("push", undefined, { preload: lateRewrite }), "git-delivery");
+  const pending = fixture.load().state.data;
+  assert.equal(pending.pendingOperation.attempted, true);
+  assert.deepEqual(pending.delivery, recorded.delivery);
+  assert.equal(git(fixture.repo, "rev-parse", "HEAD"), accepted);
+  assert.deepEqual([refs(fixture.bare), refs(other)], prior);
 }
 
 try {
@@ -765,9 +1082,20 @@ fs.${method} = () => { throw Object.assign(new Error("fixture"), {code:"EIO"}); 
   ];
   current = ok(verify(["update", String(current.state.revision)], report(steered, originalEvidence)));
   staysActive(current);
-  const verified = ok(verify(["update", String(current.state.revision)], report(steered, [
+  const ready = report(steered, [
     ...originalEvidence, { ...check, criterion: "Verify summary" },
-  ])));
+  ]);
+  const modePending = ok(verify(["update", String(current.state.revision)], ready));
+  staysActive(modePending);
+  const verified = ok(verify(["update", String(modePending.state.revision)], {
+    ...ready, delivery: { ...ready.delivery, mode: "local" },
+  }));
+  git(repo, "checkout", "-qb", "same-oid-other-branch");
+  assert.equal(ok(verify(["status"])).checkout.head, advanced.checkout.head);
+  rejects(verify(["close", String(verified.state.revision)]), "unfinished");
+  git(repo, "checkout", "--detach");
+  rejects(verify(["close", String(verified.state.revision)]), "unfinished");
+  git(repo, "checkout", advanced.checkout.branch.slice("refs/heads/".length));
   assert.equal(ok(verify(["close", String(verified.state.revision)])).state.status, "closed");
 
   const assessed = ok(invoke(repo, ["update", String(winner.state.revision)], {
@@ -879,13 +1207,29 @@ syncBuiltinESMExports();`)}`;
   const source = repoAt(path.join(tmp, "source-volume"));
   git(source, "commit", "-qm", "unique cross-volume start", "--allow-empty");
   const sourceStatus = ok(invoke(source, ["status"]));
-  ok(invoke(source, ["start", "absent"], goal(sourceStatus.checkout)));
+  const original = ok(invoke(source, ["start", "absent"], goal(sourceStatus.checkout)));
+  const { pushExpectations: _, ...older } = original.state;
+  const oldBytes = JSON.stringify({ ...older, schemaVersion: 1 });
+  fs.writeFileSync(original.location, oldBytes);
+  rejects(invoke(source, ["status"]), "recovery"); // No old-schema resume or migration.
+  const unrelatedOld = repoAt(path.join(tmp, "unrelated-to-older-slot"));
+  const unrelatedStatus = ok(invoke(unrelatedOld, ["status"]));
+  assert.equal(unrelatedStatus.state, null);
+  ok(invoke(unrelatedOld, ["start", "absent"], goal(unrelatedStatus.checkout)));
+  assert.equal(fs.readFileSync(original.location, "utf8"), oldBytes);
+  const sameVolume = path.join(tmp, "old-schema-moved");
+  fs.renameSync(source, sameVolume);
+  assert.equal(rejects(invoke(sameVolume, ["status"]), "recovery").location, sourceStatus.location);
+  fs.renameSync(sameVolume, source);
   const copied = path.join(tmp, "other-volume");
   fs.cpSync(source, copied, { recursive: true });
   fs.rmSync(source, { recursive: true });
   assert.equal(rejects(invoke(copied, ["status"]), "recovery").location, sourceStatus.location);
+  testSubmoduleAndStatus();
   testDelivery();
-  console.log("Autonomous state and delivery tests passed (identity, privacy, lifecycle, CAS, review, commit, lease and reconciliation).");
+  testConcreteDestination();
+  testFileEndpointIdentity();
+  console.log("Autonomous state and delivery tests passed (identity, privacy, closure, CAS, submodules, Status, concrete refs, leases and recovery).");
 } finally {
   fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 3 });
 }

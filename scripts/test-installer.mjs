@@ -222,6 +222,7 @@ try {
       ],
     };
     const endpoint = "ssh://git@example.test:2222/owner/repo.git";
+    data.delivery.mode = "local";
     data.delivery.push = { endpoint, remote: "origin", target: { repository: "example.test:2222/owner/repo", ref: data.branch } };
     const updated = call(customBinding, ["update", String(started.state.revision)], data);
     check(call(defaultBinding, ["status"]).state.data.delivery.push.endpoint === endpoint,

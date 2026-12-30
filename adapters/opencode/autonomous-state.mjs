@@ -76,6 +76,7 @@ function directoryStamp(p) {
 // Do not silently inspect a different worktree, index, ref namespace or
 // object store. Block lazy fetching too; discovery is strictly local.
 const gitOverrides = /^(?:GIT_(?:DIR|WORK_TREE|COMMON_DIR|INDEX_FILE|OBJECT_DIRECTORY|ALTERNATE_OBJECT_DIRECTORIES|IMPLICIT_WORK_TREE|GRAFT_FILE|SHALLOW_FILE|NAMESPACE|QUARANTINE_PATH|REPLACE_REF_BASE|PREFIX|CONFIG(?:_.*)?))$/i;
+const gitEnv = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^GIT_(?:TRACE|ALLOW_PROTOCOL$)/i.test(key)));
 
 function inGitTree(file) {
   for (let dir = path.dirname(file); ; dir = path.dirname(dir)) {
@@ -122,17 +123,52 @@ function gitWithInput(cwd, args, input, allowDetached = false) {
 function invokeGit(cwd, args, { input = "", transport = false } = {}) {
   const executable = gitExecutable ??= findGitExecutable();
   try {
-    const stdout = execFileSync(executable, ["--no-optional-locks", "-C", cwd, ...args], {
+    const stdout = execFileSync(executable, ["--no-optional-locks", "-C", cwd, "-c", "core.fsmonitor=false", ...args], {
       cwd: path.dirname(executable), encoding: "utf8", timeout: transport ? 60000 : 10000, maxBuffer: 4 * limit,
-      env: { ...process.env, GIT_TERMINAL_PROMPT: "0", GCM_INTERACTIVE: "Never",
-        GIT_NO_LAZY_FETCH: "1", ...(transport ? {} : { GIT_ALLOW_PROTOCOL: "" }),
+      env: { ...gitEnv, GIT_TERMINAL_PROMPT: "0", GCM_INTERACTIVE: "Never", ...(transport ? { LC_ALL: "C" } : {}),
+        GIT_TRACE2: "0", GIT_TRACE2_EVENT: "0", GIT_TRACE2_PERF: "0",
+        GIT_NO_LAZY_FETCH: "1", GIT_ALLOW_PROTOCOL: transport ? "file" : "",
         GIT_NO_REPLACE_OBJECTS: "1" },
       input, stdio: ["pipe", "pipe", "pipe"], windowsHide: true,
     });
     return { status: 0, stdout };
   } catch (error) {
-    return { status: error.status ?? null, stdout: error.stdout, stderr: error.stderr };
+    // A timeout, output overflow or signal is not a normal Git rejection,
+    // even if the child also supplied an exit status during termination.
+    return { status: error.code || error.signal ? null : (error.status ?? null), stdout: error.stdout, stderr: error.stderr };
   }
+}
+
+function absorbedSuperproject(root, gitDir) {
+  const reported = git(root, "rev-parse", "--show-superproject-working-tree").replace(/\r?\n$/, "");
+  if (!path.isAbsolute(reported) || /[\r\n\uFFFD]/.test(reported)) {
+    checkoutError("The gitfile is neither a registered linked worktree nor a tracked absorbed submodule.");
+  }
+  const parent = canonical(reported);
+  if (pathKey(parent) === pathKey(root) || !inside(parent, root)) checkoutError("Invalid submodule superproject.");
+  const rel = path.relative(parent, root).split(path.sep).join("/");
+  const gitlinks = git(parent, "--literal-pathspecs", "ls-files", "--stage", "-z", "--", rel);
+  if (!/^160000 [0-9a-f]+ 0\t/.test(gitlinks) || gitlinks.slice(gitlinks.indexOf("\t") + 1) !== `${rel}\0`) {
+    checkoutError("The superproject does not track this submodule at a unique stage-zero gitlink.");
+  }
+  const names = git(parent, "config", "--null", "--blob", ":.gitmodules", "--get-regexp", "^submodule\\..*\\.path$")
+    .split("\0").filter((entry) => entry.slice(entry.indexOf("\n") + 1) === rel)
+    .map((entry) => entry.slice("submodule.".length, entry.indexOf("\n") - ".path".length));
+  // Git absorbs modules into the superproject worktree's own admin
+  // directory, not the common dir shared with its other worktrees.
+  const admin = git(parent, "rev-parse", "--absolute-git-dir").replace(/\r?\n$/, "");
+  if (!path.isAbsolute(admin) || /[\r\n\uFFFD]/.test(admin)) checkoutError("The superproject's Git directory is ambiguous.");
+  const modules = path.join(canonical(admin), "modules");
+  if (names.length !== 1 || !names[0] || /[\\:\r\n\uFFFD]/.test(names[0]) ||
+      names[0].split("/").some((part) => !part || part === "." || part === "..") ||
+      pathKey(path.join(modules, names[0])) !== pathKey(gitDir)) {
+    checkoutError("The submodule's tracked name and Git directory disagree.");
+  }
+  const worktree = git(gitDir, "config", "--get", "core.worktree").replace(/\r?\n$/, "");
+  if (!worktree || /[\r\n\uFFFD]/.test(worktree) || pathKey(canonical(path.resolve(gitDir, worktree))) !== pathKey(root)) {
+    checkoutError("The absorbed submodule's Git directory does not point back to its worktree.");
+  }
+  return parent;
 }
 
 function discover() {
@@ -150,6 +186,8 @@ function discover() {
   const rootId = directoryStamp(root);
   const gitDirId = directoryStamp(gitDir);
   const commonDirId = directoryStamp(commonDir);
+  const linked = pathKey(gitDir) !== pathKey(commonDir) || gitDirId !== commonDirId;
+  let superproject = null;
   if (!inside(root, cwd) || !(dotGit?.isDirectory() || (dotGit?.isFile() && dotGit.nlink === 1n))) {
     checkoutError("The current directory does not belong to an unredirected Git worktree.");
   }
@@ -157,7 +195,7 @@ function discover() {
     if (stamp(dotGit) !== gitDirId || pathKey(gitDir) !== pathKey(commonDir) || gitDirId !== commonDirId) {
       checkoutError("The main worktree's .git directory disagrees with Git.");
     }
-  } else {
+  } else if (linked) {
     // Worktree registration lists roots and refs, not their administrative
     // directories. Require the linked worktree's two metadata pointers to
     // agree, even when two registered worktrees point at the same commit.
@@ -178,10 +216,14 @@ function discover() {
     if (!to || pathKey(to) !== pathKey(dotGitPath) || !sameFile(stat(to), dotGit)) {
       checkoutError("The linked Git directory does not point back to this worktree's .git file.");
     }
+  } else {
+    superproject = absorbedSuperproject(root, gitDir);
+  }
+  if (dotGit.isFile()) {
     const from = git(root, "rev-parse", "--resolve-git-dir", dotGitPath).replace(/\r?\n$/, "");
     const resolved = path.isAbsolute(from) && canonical(from);
     if (!resolved || pathKey(resolved) !== pathKey(gitDir) || directoryStamp(resolved) !== gitDirId) {
-      checkoutError("The linked worktree's .git file disagrees with Git.");
+      checkoutError("The worktree's .git file disagrees with Git.");
     }
   }
 
@@ -195,8 +237,12 @@ function discover() {
     try { real = canonical(p); } catch (error) { if (error.code !== "ENOENT") throw error; }
     return { p: real ?? path.resolve(p), real, fields };
   });
-  const matches = registered.filter((entry) => pathKey(entry.p) === pathKey(root));
-  if (matches.length !== 1 || !matches[0].real || directoryStamp(matches[0].real) !== rootId ||
+  // Git's main-worktree listing can use the absorbed Git directory as the
+  // root, even though core.worktree points back to the tracked product root.
+  const matches = registered.filter((entry, i) => pathKey(entry.p) === pathKey(root) ||
+    (superproject && i === 0 && pathKey(entry.p) === pathKey(gitDir)));
+  if (matches.length !== 1 || !matches[0].real || directoryStamp(matches[0].real) !==
+      (superproject && pathKey(matches[0].real) === pathKey(gitDir) ? gitDirId : rootId) ||
       matches[0].fields.some((f) => f === "bare" || f.startsWith("prunable"))) {
     checkoutError("The current root is not a unique, available registered Git worktree.");
   }
@@ -209,7 +255,8 @@ function discover() {
     checkoutError("The actual HEAD or branch disagrees with the worktree registration.");
   }
   const identity = { root, gitDir, commonDir, rootId, gitDirId, commonDirId };
-  return { identity, id: idFor(root, gitDir), head, branch, projects: [...registered.map((e) => e.p), gitDir, commonDir] };
+  return { identity, id: idFor(root, gitDir), head, branch,
+    projects: [root, ...registered.map((e) => e.p), gitDir, commonDir, ...(superproject ? [superproject] : [])] };
 }
 
 // Windows mode bits do not protect data. Use the built-in Windows PowerShell
@@ -440,7 +487,8 @@ const reviewedEntries = array(object({
   path: reviewedPath, mode: nullable(oneOf("100644", "100755", "120000")),
   content: nullable(oidType), stagedContent: nullable(oidType),
 }));
-const attempted = oneOf(false, true);
+// "failed" is a helper-owned receipt for a definitive failure, not success.
+const attempted = oneOf(false, true, "failed");
 const operation = {
   branch: object({ kind: oneOf("branch"), from: refType, to: refType, head: oidType }),
   commit: object({
@@ -551,7 +599,7 @@ function sameFile(a, b) {
     a.size === b.size && a.mtimeNs === b.mtimeNs && a.ctimeNs === b.ctimeNs);
 }
 
-function readSlot(dir) {
+function readSlot(dir, identityOnlyForOlderSchema = false) {
   if (!ensureDir(dir, false)) return null;
   const file = path.join(dir, "state.json");
   const s = storageObject(file, "file");
@@ -563,7 +611,15 @@ function readSlot(dir) {
       if (!fileStat.isFile() || !sameFile(fileStat, s)) unsafe(file, "The state file changed during read.");
       const bytes = readLimited(fd, "state");
       if (!sameFile(fileStat, fs.fstatSync(fd, { bigint: true }))) unsafe(file, "The state file changed during read.");
-      const state = parse(bytes, "state", stateType);
+      const state = parse(bytes, "state", (value, at) => {
+        if (identityOnlyForOlderSchema && value?.schemaVersion === 1) {
+          // Recognize only the old locator fields for move detection. Never
+          // interpret old goal data or allow that schema in the selected slot.
+          slotType(value.worktreeId, `${at}.worktreeId`);
+          identityType(value.identity, `${at}.identity`);
+          oidType(value.startingRevision, `${at}.startingRevision`);
+        } else stateType(value, at);
+      });
       if (state.worktreeId !== path.basename(dir) || state.worktreeId !== idFor(state.identity.root, state.identity.gitDir)) {
         bad("state.worktreeId", "the slot derived from the saved paths");
       }
@@ -608,7 +664,7 @@ function inspect(repo, store) {
   const missing = [];
   for (const id of fs.readdirSync(store.base).filter((n) => slotName.test(n) && n !== repo.id)) {
     const oldDir = path.join(store.base, id);
-    const prior = readSlot(oldDir)?.state;
+    const prior = readSlot(oldDir, true)?.state;
     if (!prior) continue;
     if (["root", "gitDir"].some((key) => prior.identity[`${key}Id`] === repo.identity[`${key}Id`] ||
         pathKey(prior.identity[key]) === pathKey(repo.identity[key]))) {
@@ -634,15 +690,15 @@ function inspect(repo, store) {
   return null;
 }
 
-function unfinishedReason(state, head = state.data.currentHead) {
-  const { activePhase, pendingOperation, steering, outcomes, assessment, currentHead, criteria } = state.data;
+function unfinishedReason(state, checkout) {
+  const { activePhase, pendingOperation, steering, outcomes, assessment, currentHead, criteria, branch } = state.data;
   if (activePhase || pendingOperation || steering.restrictions.some((r) => r.affected.some((a) => a.stop === "unconfirmed"))) {
     return "Cannot close a goal with an active phase, pending operation or unconfirmed stop.";
   }
   const passed = (values) => values.length === 1 && values[0] === "Passed";
   if (!passed(outcomes) || !assessment || !passed(assessment.outcomes) || assessment.head !== currentHead ||
-      currentHead !== head) {
-    return "Cannot close a goal without a passing assessment and completion record for its current revision.";
+      (checkout && (currentHead !== checkout.head || branch !== checkout.branch))) {
+    return "Cannot close a goal without a passing assessment on the actual recorded branch and revision.";
   }
   // Check structural coverage only. The dispatcher judges whether the
   // recorded evidence actually satisfies each criterion.
@@ -653,9 +709,59 @@ function unfinishedReason(state, head = state.data.currentHead) {
   return null;
 }
 
+function completedDelivery(repo, state) {
+  const { delivery, milestones, assessment, branch } = state.data;
+  const incomplete = (message) => fail("unfinished", message, "Verify and record the required delivery before closing.");
+  const changed = new Map();
+  for (const task of milestones.flatMap((m) => m.tasks)) {
+    if (task.acceptance !== "accepted" || !task.changedPaths.length) continue;
+    if (changed.has(task.id)) incomplete("An accepted changed task has a duplicate ID.");
+    changed.set(task.id, task.changedPaths);
+  }
+  if (delivery.mode === "pending") incomplete("The goal's delivery mode is not settled.");
+  if (!sameSet([...changed.keys()], delivery.commits.map((c) => c.task))) {
+    incomplete("An accepted changed task is missing its verified commit, or the delivery ledger does not match accepted work.");
+  }
+  if (!changed.size) return; // No change means no commit, push or PR.
+  if ([repo.identity.gitDir, repo.identity.commonDir].some((dir) => stat(path.join(dir, "info", "grafts")))) {
+    incomplete("Cannot verify actual commit ancestry in a grafted checkout.");
+  }
+  for (const { task, oid: commit } of delivery.commits) {
+    if (commit.length !== repo.head.length ||
+        deliveryGit(repo, ["merge-base", "--is-ancestor", commit, repo.head], {}, [0, 1]).status !== 0) {
+      incomplete("A verified commit is not in the history of the assessed branch head.");
+    }
+    const paths = rawDiff(repo, ["diff-tree", "--no-commit-id", "-r", `${commit}^`, commit]).map((entry) => entry.path);
+    if (!sameSet(paths, changed.get(task))) incomplete("An accepted task's paths do not match its verified commit.");
+  }
+  if (delivery.mode === "local") return;
+  if (delivery.push?.target.ref !== branch || delivery.livePush?.tip !== repo.head) {
+    incomplete("The assessed head has no recorded delivery to the selected branch.");
+  }
+  configuredEndpoint(repo, delivery.push);
+  if (liveTip(localRemote(repo, delivery.push), branch) !== repo.head) {
+    incomplete("The actual delivery branch does not point to the assessed head.");
+  }
+  if (delivery.mode === "pr") {
+    if (!delivery.prBase || equal(delivery.prBase, delivery.push.target) || assessment.baseTip?.length !== repo.head.length) {
+      incomplete("PR delivery requires a distinct base and an assessed base revision.");
+    }
+    // A recorded PR is dispatcher-verified (host identity/authorization is
+    // not this helper's job). Without one, prove there is no net PR diff.
+    if (!delivery.prUrl) {
+      const mergeBase = deliveryGit(repo, ["merge-base", "--all", assessment.baseTip, repo.head], {}, [0, 1]).stdout.trim();
+      if (!oid(mergeBase) || mergeBase.length !== repo.head.length ||
+          deliveryGit(repo, ["diff", "--quiet", "--no-ext-diff", "--no-textconv", "--ignore-submodules=none",
+            mergeBase, repo.head, "--"], {}, [0, 1]).status !== 0) {
+        incomplete("The assessed changes require the verified PR result.");
+      }
+    }
+  }
+}
+
 const deliveryIntent = (op) => op?.kind === "commit" || op?.kind === "push";
 const deliveryError = (code, message) => fail(code, message,
-  "Preserve the checkout, index, local commits and saved intent. Reread status; reconcile an attempted operation without repeating it or changing the recorded destination/expectation.");
+  "Preserve the checkout, index, local commits and lease. Reread status; reconcile an uncertain attempt without repeating it, or abandon a helper-recorded definitive failure once terminal.");
 const pathSet = (items) => [...new Set(items)].sort();
 const sameSet = (a, b) => a.length === b.length && pathSet(a).length === a.length && equal(pathSet(a), pathSet(b));
 const byPath = (a, b) => a.path < b.path ? -1 : a.path > b.path ? 1 : 0;
@@ -684,6 +790,18 @@ function checkTransition(old, data) {
   const a = old?.delivery;
   const b = data.delivery;
   if (!equal(a?.commits ?? [], b.commits)) deliveryError("intent", "Only verified delivery commands can change the commit ledger.");
+  if (b.commits.length) {
+    const previousTasks = old.milestones.flatMap((m) => m.tasks);
+    const nextTasks = data.milestones.flatMap((m) => m.tasks);
+    for (const { task } of b.commits) {
+      const previous = previousTasks.find((t) => t.id === task);
+      const matches = nextTasks.filter((t) => t.id === task);
+      if (!previous || matches.length !== 1 || matches[0].acceptance !== "accepted" ||
+          !sameSet(previous.changedPaths, matches[0].changedPaths)) {
+        deliveryError("intent", "A delivered task must retain its unique acceptance and committed path set; record new work as a separate task.");
+      }
+    }
+  }
   if (deliveryIntent(before) && (before.attempted || next !== null) &&
       (!equal(before, next) || old.branch !== data.branch || old.currentHead !== data.currentHead ||
         ["mode", "push", "prBase", "livePush"].some((k) => !equal(a[k], b[k])))) {
@@ -703,7 +821,7 @@ function checkTransition(old, data) {
 
 function deliveryGit(repo, args, options, accepted = [0]) {
   const r = invokeGit(repo.identity.root, [
-    "--literal-pathspecs", "-c", "core.fsmonitor=false", "-c", "core.untrackedCache=false",
+    "--literal-pathspecs", "-c", "core.untrackedCache=false",
     "-c", "credential.interactive=false", "-c", "http.followRedirects=false", ...args,
   ], options);
   if (!accepted.includes(r.status)) {
@@ -740,9 +858,9 @@ function records(output) {
 function indexEntries(repo) {
   assertIdle(repo);
   return new Map(records(deliveryGit(repo, ["ls-files", "-v", "--stage", "-z"]).stdout).map((line) => {
-    const m = /^H (100644|100755|120000) ([0-9a-f]+) 0\t([\s\S]+)$/.exec(line);
+    const m = /^H (100644|100755|120000|160000) ([0-9a-f]+) 0\t([\s\S]+)$/.exec(line);
     if (!m || m[2].length !== repo.head.length) {
-      deliveryError("index", "The index has unsupported entries (e.g. unresolved, sparse, hidden or submodule entries).");
+      deliveryError("index", "The index has unsupported entries (e.g. unresolved, sparse or hidden entries).");
     }
     return [m[3], m[1]];
   }));
@@ -803,6 +921,7 @@ function review(repo) {
   const filemode = deliveryGit(repo, ["config", "--type=bool", "--get", "core.filemode"], {}, [0, 1]);
   const modes = filemode.status === 1 ? true : filemode.stdout.trim() === "true";
   const paths = changes(repo).map(({ status, file }) => {
+    if (indexed.get(file) === "160000") deliveryError("scope", "Delivery cannot include a changed, dirty or removed submodule.");
     if (!["??", " M", " D", " T"].includes(status)) deliveryError("index", "Review requires a clean index with no staged or unresolved entries.");
     const entry = fingerprint(repo, file, indexed.get(file), modes);
     if ((entry.mode === null) !== (status === " D")) deliveryError("scope", "The working path no longer matches its Git status.");
@@ -813,13 +932,15 @@ function review(repo) {
 }
 
 function rawDiff(repo, args) {
-  const entries = records(deliveryGit(repo, [...args, "--raw", "--no-abbrev", "--no-renames", "-z"]).stdout);
+  const entries = records(deliveryGit(repo, [...args, "--raw", "--no-abbrev", "--no-renames",
+    "--ignore-submodules=none", "-z"]).stdout);
   if (entries.length % 2) deliveryError("git-delivery", "Git returned an invalid raw diff.");
   const paths = [];
   for (let i = 0; i < entries.length; i += 2) {
-    const m = /^:[0-7]{6} ([0-7]{6}) [0-9a-f]+ ([0-9a-f]+) ([ADMT])$/.exec(entries[i]);
-    if (!m || m[2].length !== repo.head.length) deliveryError("git-delivery", "Git returned an invalid raw diff entry.");
-    paths.push({ path: entries[i + 1], mode: m[3] === "D" ? null : m[1], content: m[3] === "D" ? null : m[2] });
+    const m = /^:([0-7]{6}) ([0-7]{6}) [0-9a-f]+ ([0-9a-f]+) ([ADMT])$/.exec(entries[i]);
+    if (!m || m[3].length !== repo.head.length) deliveryError("git-delivery", "Git returned an invalid raw diff entry.");
+    if (m[1] === "160000" || m[2] === "160000") deliveryError("scope", "Delivery cannot add, remove or update a gitlink.");
+    paths.push({ path: entries[i + 1], mode: m[4] === "D" ? null : m[2], content: m[4] === "D" ? null : m[3] });
   }
   return paths;
 }
@@ -916,6 +1037,14 @@ function configuredEndpoint(repo, destination) {
 }
 
 function pinnedRemote(repo, route) {
+  const allow = process.env.GIT_ALLOW_PROTOCOL;
+  const policy = ["protocol.file.allow", "protocol.allow"].map((key) =>
+    deliveryGit(repo, ["config", "--get", key], {}, [0, 1]));
+  const allowed = policy.find((r) => r.status === 0)?.stdout.trim() ?? "user";
+  if ((allow !== undefined && !allow.split(":").includes("file")) ||
+      !(allowed === "always" || (allowed === "user" && [undefined, "1", "true"].includes(process.env.GIT_PROTOCOL_FROM_USER)))) {
+    deliveryError("endpoint", "The caller's Git transport policy does not permit local file delivery.");
+  }
   // Do not send via the configured alias (mirror, push refspecs, etc.), or
   // pass a raw URL that Git can rewrite again via pushInsteadOf. Pin the
   // endpoint in a command-local remote and check both effective URLs.
@@ -931,15 +1060,132 @@ function pinnedRemote(repo, route) {
   return (args, accepted) => deliveryGit(repo, [...config, ...args(name)], { transport: true }, accepted);
 }
 
-function liveTip(repo, route) {
-  const remote = pinnedRemote(repo, route);
-  const result = remote((name) => ["ls-remote", "--refs", "--exit-code", name, route.target.ref], [0, 2]);
-  if (result.status === 2 && !result.stdout) return null;
-  const rows = result.stdout.replace(/\r?\n$/, "").split(/\r?\n/);
-  const [tip, refname, extra] = rows[0].split("\t");
-  if (result.status !== 0 || rows.length !== 1 || extra !== undefined || refname !== route.target.ref ||
-      !oid(tip) || tip.length !== repo.head.length) deliveryError("remote", "The live full ref could not be verified unambiguously.");
+function localRemote(repo, route) {
+  // Upload-pack can omit symref information (including dangling symrefs);
+  // receive-pack does not support an atomic "must not dereference" lease.
+  // Do not infer directness from any network advertisement or an equal OID.
+  if (!route.endpoint.startsWith("file:///")) {
+    deliveryError("remote-proof", "This transport cannot prove and enforce an exact, non-symbolic receive target.");
+  }
+  const ambiguous = () => deliveryError("remote-proof", "The file endpoint is not an unambiguous, unredirected local Git directory.");
+  // Inspect the literal URL path before any path or WHATWG normalization can
+  // erase a component (e.g. symlink/..). The schema permits only %20 escapes.
+  const gitPath = route.endpoint.slice("file://".length).replaceAll("%20", " ");
+  if (windows && !/^\/[a-z]:\//i.test(gitPath)) ambiguous();
+  if (gitPath.slice(windows ? 4 : 1).split("/").some((part) =>
+    !part || part === "." || part === ".." || (windows && (/[:<>"|?*]/.test(part) || /[. ]$/.test(part))))) ambiguous();
+  const root = windows ? gitPath.slice(1).replaceAll("/", "\\") : gitPath;
+  if (!stat(root)?.isDirectory() || pathKey(canonical(root)) !== pathKey(root) || stat(path.join(root, ".git"))) ambiguous();
+  const remote = { identity: { root, rootId: directoryStamp(root) }, head: repo.head, gitPath };
+  const facts = deliveryGit(remote, ["rev-parse", "--path-format=absolute", "--absolute-git-dir", "--git-common-dir",
+    "--is-bare-repository", "--show-ref-format"]).stdout.trimEnd().split(/\r?\n/);
+  if (facts.length !== 4 || facts.slice(0, 2).some((p) => !path.isAbsolute(p) || pathKey(p) !== pathKey(root)) ||
+      facts[2] !== "true" || facts[3] !== "files") {
+    deliveryError("remote-proof", "Direct ref verification requires an exact bare file endpoint using Git's files ref backend.");
+  }
+  return remote;
+}
+
+function directRef(remote, name) {
+  const { root, rootId } = remote.identity;
+  if (directoryStamp(root) !== rootId) deliveryError("remote-proof", "The local receiver directory was replaced.");
+  const file = path.join(root, name);
+  // Reject filesystem redirects as well as Git symrefs. A missing leaf or
+  // directory is allowed for branch creation, but not an unsafe ancestor.
+  for (let at = path.dirname(file); at !== root; at = path.dirname(at)) {
+    const entry = stat(at);
+    if (entry && (!entry.isDirectory() || pathKey(canonical(at)) !== pathKey(at))) {
+      deliveryError("remote-proof", "The remote ref has a redirected or obstructed parent.");
+    }
+  }
+  const redirectedFile = (p) => {
+    const entry = stat(p);
+    return entry && (!entry.isFile() || entry.nlink !== 1n || pathKey(canonical(p)) !== pathKey(p));
+  };
+  if (redirectedFile(file) || redirectedFile(path.join(root, "packed-refs")) ||
+      deliveryGit(remote, ["symbolic-ref", "--quiet", "--no-recurse", name], {}, [0, 1]).status !== 1) {
+    deliveryError("remote-proof", "The remote ref is symbolic or indirect.");
+  }
+}
+
+function liveTip(remote, name) {
+  directRef(remote, name);
+  const exists = deliveryGit(remote, ["show-ref", "--exists", name], {}, [0, 2]);
+  if (exists.status === 2) {
+    directRef(remote, name);
+    return null;
+  }
+  const rows = deliveryGit(remote, ["for-each-ref", "--format=%(refname)%00%(objectname)%00%(symref)", "--", name])
+    .stdout.split(/\r?\n/).map((line) => line.split("\0")).filter(([refname]) => refname === name);
+  directRef(remote, name);
+  const [, tip, symbolic] = rows[0] ?? [];
+  if (rows.length !== 1 || rows[0].length !== 3 || symbolic !== "" || !oid(tip) || tip.length !== remote.head.length) {
+    deliveryError("remote-proof", "The exact concrete remote ref could not be verified.");
+  }
   return tip;
+}
+
+const shQuote = (value) => `'${value.replaceAll("'", "'\\''")}'`;
+const shellPath = (p) => shQuote(windows ? p.replaceAll("\\", "/") : p);
+
+function withLocalReceiver(remote, slot, op, push) {
+  // A prepared transaction locks the concrete branch and any indirection
+  // that Git resolved. Refuse to override any existing server-side hooks or
+  // proc-receive policy: bare remotes needing those are unsupported here.
+  const config = deliveryGit(remote, ["config", "--get-all", "receive.procReceiveRefs"], {}, [0, 1]);
+  const hooks = deliveryGit(remote, ["rev-parse", "--path-format=absolute", "--git-path", "hooks"]).stdout.replace(/\r?\n$/, "");
+  if (config.status !== 1 || !path.isAbsolute(hooks) || /[\r\n\uFFFD]/.test(hooks) ||
+      (stat(hooks) && (!stat(hooks).isDirectory() || pathKey(canonical(hooks)) !== pathKey(hooks))) ||
+      ["pre-receive", "update", "post-receive", "post-update", "reference-transaction", "proc-receive",
+        "push-to-checkout"].some((name) => stat(path.join(hooks, name)))) {
+    deliveryError("remote-proof", "The local receiver has existing hook policy; the helper cannot safely install its command-local guard.");
+  }
+  const dir = fs.mkdtempSync(path.join(slot, ".receive-"));
+  let inFlight = false;
+  try {
+    const executable = shellPath(gitExecutable);
+    const root = remote.identity.root;
+    const guard = [shellPath(process.execPath), shellPath(process.argv[1]), "_check-receive", shellPath(root),
+      shQuote(remote.identity.rootId), shQuote(op.destination.target.ref), shQuote(op.priorTip ?? "0".repeat(op.commit.length)),
+      shQuote(op.commit)].join(" ");
+    fs.writeFileSync(path.join(dir, "reference-transaction"), `#!/bin/sh\nexec ${guard} "$1"\n`, { mode: 0o700 });
+    deliveryGit(remote, ["-c", `core.hooksPath=${dir}`, "hook", "run", "reference-transaction", "--", "probe"]);
+    const receiver = `${executable} -c core.hooksPath=${shellPath(dir)} -c receive.autogc=false -c receive.denyCurrentBranch=refuse receive-pack`;
+    // Git appends its actual decoded endpoint path. Check that argument
+    // against the path we proved, then launch from the identified directory.
+    // A late URL rewrite must not redirect OR be silently ignored.
+    const receive = path.join(dir, "receive");
+    fs.writeFileSync(receive, `#!/bin/sh\n[ "$#" -eq 1 ] && [ "$1" = ${shQuote(remote.gitPath)} ] || exit 1\n` +
+      `cd -- ${shellPath(root)} || exit 1\n${guard} probe || exit 1\nexec ${receiver} .\n`, { mode: 0o700 });
+    return push(shellPath(receive),
+      (pending) => { inFlight = pending; });
+  } finally {
+    // A lost or timed-out client may leave a receiver running. Removing its
+    // guard now could let an overlapping receive write with no guard at all.
+    if (!inFlight) fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+function checkReceive([root, rootId, name, before, after, phase]) {
+  if (!ref(name) || !oid(after) || !oid(before) || before.length !== after.length ||
+      pathKey(canonical(process.cwd())) !== pathKey(root) || directoryStamp(root) !== rootId) process.exit(1);
+  if (phase !== "probe" && phase !== "prepared") return;
+  const remote = { identity: { root, rootId }, head: after };
+  // receive-pack prefers a nested .git directory or gitfile to the
+  // directory itself. Neither is a supported bare endpoint.
+  if (stat(path.join(root, ".git"))) process.exit(1);
+  directRef(remote, name);
+  if (phase === "probe") return;
+  const updates = readLimited(0, "ref transaction").toString("utf8").trimEnd().split(/\r?\n/);
+  // The files backend can include an implicit HEAD reflog entry for a
+  // direct branch. Never accept another concrete update in the transaction.
+  const expected = `${before} ${after} `;
+  const branch = `${expected}${name}`;
+  const head = `${expected}HEAD`;
+  if (!sameSet(updates, [branch])) {
+    if (!sameSet(updates, [branch, head]) ||
+        deliveryGit(remote, ["symbolic-ref", "--quiet", "--no-recurse", "HEAD"]).stdout.trimEnd() !== name) process.exit(1);
+  }
 }
 
 function pushOutcome(repo, state, op, observed) {
@@ -950,7 +1196,7 @@ function pushOutcome(repo, state, op, observed) {
   return { data, actual: repo, evidence: { kind: "push", tip: op.commit, ref: op.destination.target.ref, observed, outgoing: op.outgoing } };
 }
 
-function deliver(action, repo, state, message, markAttempt) {
+function deliver(action, repo, state, message, slot, markAttempt, markFailed) {
   const op = state.data.pendingOperation;
   const reconciling = action === "reconcile";
   if (!deliveryIntent(op) || (!reconciling && op.kind !== action) || op.attempted !== reconciling) {
@@ -967,37 +1213,87 @@ function deliver(action, repo, state, message, markAttempt) {
     if (repo.branch !== op.branch || repo.head !== op.head) deliveryError("checkout-changed", "Commit requires the recorded branch and pre-commit HEAD.");
     if (!sameEntries(op.paths, review(repo))) deliveryError("scope", "Working paths, fingerprints or modes differ from the reviewed intent.");
     markAttempt();
-    assertCheckout(repo, discover());
-    if (!sameEntries(op.paths, review(repo))) deliveryError("scope", "Reviewed working paths changed before staging.");
-    deliveryGit(repo, ["add", "--pathspec-from-file=-", "--pathspec-file-nul"],
-      { input: `${op.paths.map((e) => e.path).join("\0")}\0` });
-    indexEntries(repo);
-    if (!sameEntries(stagedEntries(op.paths), rawDiff(repo, ["diff-index", "--cached", op.head])) ||
-        changes(repo).some(({ status }) => !["A ", "D ", "M ", "T "].includes(status))) {
-      deliveryError("scope", "The entire staged diff or remaining working changes differ from the reviewed intent.");
+    const recordCommitFailure = () => {
+      assertCheckout(repo, discover());
+      assertIdle(repo);
+      markFailed();
+    };
+    const failedCommit = (verb) => {
+      recordCommitFailure();
+      deliveryError("git-delivery", `Git ${verb} reported failure and the recorded branch and HEAD are unchanged.`);
+    };
+    const checkBeforeCommit = (check) => {
+      try { check(); } catch (error) {
+        // No commit was launched, and no add is still uncertain here.
+        // Keep the staged work for inspection and a fresh review.
+        recordCommitFailure();
+        throw error;
+      }
+    };
+    checkBeforeCommit(() => {
+      assertCheckout(repo, discover());
+      if (!sameEntries(op.paths, review(repo))) deliveryError("scope", "Reviewed working paths changed before staging.");
+    });
+    const staged = deliveryGit(repo, ["add", "--pathspec-from-file=-", "--pathspec-file-nul"],
+      { input: `${op.paths.map((e) => e.path).join("\0")}\0` }, [0, 1, 128]);
+    if (staged.status !== 0) failedCommit("add");
+    checkBeforeCommit(() => {
+      indexEntries(repo);
+      if (!sameEntries(stagedEntries(op.paths), rawDiff(repo, ["diff-index", "--cached", op.head])) ||
+          changes(repo).some(({ status }) => !["A ", "D ", "M ", "T "].includes(status))) {
+        deliveryError("scope", "The entire staged diff or remaining working changes differ from the reviewed intent.");
+      }
+      assertCheckout(repo, discover());
+    });
+    const result = deliveryGit(repo, ["commit", "-m", message], {}, [0, 1, 128]);
+    if (result.status !== 0) {
+      // This was our synchronous Git child with a normal rejection exit.
+      // A timeout/lost response, an unexpected HEAD, or an unfinished Git
+      // operation does not earn a failure receipt.
+      failedCommit("commit");
     }
-    assertCheckout(repo, discover());
-    deliveryGit(repo, ["commit", "-m", message]);
     return verifyCommit(repo, state, op);
   }
   pushInputs(repo, state, op);
   const source = reconciling ? null : pushSource(repo, op.commit);
   configuredEndpoint(repo, op.destination);
-  const tip = liveTip(repo, op.destination);
+  const actualRemote = localRemote(repo, op.destination);
+  const destRef = op.destination.target.ref;
+  const remote = pinnedRemote(repo, op.destination);
+  const tip = liveTip(actualRemote, destRef);
   if (tip === op.commit) return pushOutcome(repo, state, op, reconciling ? "reconciled" : "already-live");
   if (tip !== op.priorTip) deliveryError("remote-changed", "The live destination differs from its recorded prior tip or absence.");
   if (reconciling) deliveryError("unconfirmed", "The prior live state is not proof that an interrupted push cannot still take effect.");
-  if (op.base && liveTip(repo, op.base) !== op.base.tip) deliveryError("remote-changed", "The recorded live base changed or is absent.");
-  markAttempt();
-  assertCheckout(repo, discover());
-  clean(repo);
+  if (op.base && liveTip(localRemote(repo, op.base), op.base.target.ref) !== op.base.tip) {
+    deliveryError("remote-changed", "The recorded live base changed or is absent.");
+  }
+  withLocalReceiver(actualRemote, slot, op, (receive, running) => {
+    markAttempt();
+    assertCheckout(repo, discover());
+    clean(repo);
+    configuredEndpoint(repo, op.destination);
+    running(true);
+    const result = remote((name) => ["-c", "push.pushOption=", "push", "--porcelain", "--no-follow-tags", "--recurse-submodules=no",
+      `--receive-pack=${receive}`, `--force-with-lease=${destRef}:${op.priorTip ?? ""}`, name, `${source}:${destRef}`], [0, 1]);
+    if (result.status === 1) {
+      // Only an exact, terminal, explicitly rejected single-ref update is
+      // definitive. Generic transport errors or lost responses are not.
+      const rows = result.stdout.trimEnd().split(/\r?\n/);
+      const rejected = `!\t${source}:${destRef}\t[rejected] (stale info)`;
+      const guardRejected = `!\t${source}:${destRef}\t[remote rejected] (failed to update ref)`;
+      if (rows.length === 3 && rows[0].startsWith("To ") && rows[2] === "Done" &&
+          [rejected, guardRejected].includes(rows[1])) {
+        running(false);
+        markFailed();
+      }
+      deliveryError("git-delivery", "Git push did not report success (exit 1).");
+    }
+    running(false);
+  });
   configuredEndpoint(repo, op.destination);
-  const remote = pinnedRemote(repo, op.destination);
-  const destRef = op.destination.target.ref;
-  remote((name) => ["-c", "push.pushOption=", "push", "--porcelain", "--no-follow-tags", "--recurse-submodules=no",
-    `--force-with-lease=${destRef}:${op.priorTip ?? ""}`, name, `${source}:${destRef}`]);
-  configuredEndpoint(repo, op.destination);
-  if (liveTip(repo, op.destination) !== op.commit) deliveryError("unconfirmed", "Push success was not confirmed at the exact live destination.");
+  if (liveTip(actualRemote, destRef) !== op.commit) {
+    deliveryError("unconfirmed", "Push success was not confirmed at the exact concrete destination.");
+  }
   return pushOutcome(repo, state, op, "confirmed");
 }
 
@@ -1029,23 +1325,29 @@ const help = `Usage: node autonomous-state.mjs status
        node autonomous-state.mjs commit <revision>        (JSON commit message string on stdin)
        node autonomous-state.mjs push <revision>
        node autonomous-state.mjs reconcile <revision>
+       node autonomous-state.mjs abandon <revision>      (definitively failed intent only)
 
 Run inside a registered Git worktree. Status never creates storage.
 Writes compare the supplied revision under a lock; start requires absent/closed,
 update/close require active. Planning may start without criteria. Updates may
 add agreed goal criteria but cannot remove or replace them. Record user
 steering separately. Close requires reconciliation, at least one agreed goal
-criterion, and a saved passing assessment for the current HEAD with evidence
-for each agreed goal criterion at that revision.
+criterion, a saved passing assessment for the actual branch and HEAD with
+evidence for each criterion, and completed required delivery.
 Successful stdout is JSON: {location, checkout: {worktreeId, identity, head,
 branch}, state}. State is null when absent; pass state.data back on update.
 Review returns paths instead of state, with Git modes, raw Git blob OIDs and
 expected staged blob OIDs (after Git's built-in normalization); it does not stage.
 Save a matching unattempted intent with update before commit or push. The
 helper records an attempt before writing Git and atomically persists verified
-success with deliveryEvidence. After failure, reread status. Reconcile only
+success with deliveryEvidence. Push fails closed without verifiable concrete
+ref semantics; only guarded local bare file endpoints are currently supported.
+Delivered tasks retain their accepted path set; record new work separately.
+After failure, reread status. Reconcile only
 after the operation is terminal; it can record success but never writes Git
-or replays a write. Never manually edit state to clear an uncertain attempt.
+or replays a write. Abandon clears only a helper-recorded definitive failure
+after verifying the checkout; it leaves Git and the saved lease untouched.
+Never manually edit state to clear an uncertain attempt.
 The helper owns identity, startingRevision, status, pushExpectations and the
 monotonically increasing revision. Goal text is immutable until the next start.
 JSON is capped at 1 MiB.
@@ -1058,7 +1360,7 @@ function run(args, setLocation) {
   const [action, expected] = args;
   const readOnly = ["status", "review"].includes(action);
   const delivering = ["commit", "push", "reconcile"].includes(action);
-  if (readOnly ? args.length !== 1 : (!(delivering || ["start", "update", "close"].includes(action)) || args.length !== 2 ||
+  if (readOnly ? args.length !== 1 : (!(delivering || ["start", "update", "close", "abandon"].includes(action)) || args.length !== 2 ||
       (!(action === "start" && expected === "absent") && (!/^[1-9]\d*$/.test(expected) || !revision(Number(expected)))))) {
     fail("usage", "Invalid command or expected revision.", "Run with --help.");
   }
@@ -1114,8 +1416,21 @@ function run(args, setLocation) {
     }
     if (data) checkTransition(action === "start" ? null : old.data, data);
     if (action === "close") {
-      const reason = unfinishedReason(old, repo.head);
+      const reason = unfinishedReason(old, repo);
       if (reason) fail("unfinished", reason, "Reconcile the unfinished work and record the evidence before closing.", store.location);
+      completedDelivery(repo, old);
+    }
+    if (action === "abandon") {
+      const { pendingOperation: op, activePhase, steering, currentHead, branch } = old.data;
+      if (!deliveryIntent(op) || op.attempted !== "failed" || activePhase ||
+          steering.restrictions.some((r) => r.affected.some((a) => a.stop === "unconfirmed"))) {
+        deliveryError("intent", "Abandon requires a helper-recorded definitive failure, no active phase and no unconfirmed stop.");
+      }
+      if (repo.branch !== branch || repo.head !== currentHead) {
+        deliveryError("checkout-changed", "Abandon requires the original recorded branch and HEAD.");
+      }
+      assertIdle(repo);
+      data = { ...old.data, pendingOperation: null };
     }
     ensureDir(path.dirname(store.location), true);
     const save = (next, expectedCheckout = repo, verifiedPush = false) => {
@@ -1141,14 +1456,14 @@ function run(args, setLocation) {
       return state;
     };
     if (delivering) {
-      const markAttempt = () => {
-        const state = save({ ...old.data, pendingOperation: { ...old.data.pendingOperation, attempted: true } });
+      const mark = (attempted) => {
+        const state = save({ ...old.data, pendingOperation: { ...old.data.pendingOperation, attempted } });
         const marked = inspect(repo, store);
         if (!equal(marked?.state, state)) unsafe(store.location, "The saved attempt changed before the Git write.");
         old = marked.state;
         oldFile = marked.fileStat;
       };
-      const delivered = deliver(action, repo, old, message, markAttempt);
+      const delivered = deliver(action, repo, old, message, path.dirname(store.location), () => mark(true), () => mark("failed"));
       result = { ...output(save(delivered.data, delivered.actual, delivered.evidence.kind === "push"), delivered.actual),
         deliveryEvidence: delivered.evidence };
     } else {
@@ -1173,7 +1488,10 @@ function run(args, setLocation) {
   return result;
 }
 
-if (process.argv.length === 3 && process.argv[2] === "--help") {
+if (process.argv.length === 9 && process.argv[2] === "_check-receive") {
+  // Internal receive-pack hook: no private state or data is read here.
+  try { checkReceive(process.argv.slice(3)); } catch { process.exitCode = 1; }
+} else if (process.argv.length === 3 && process.argv[2] === "--help") {
   process.stdout.write(`${help}\n`);
 } else {
   let location = null;

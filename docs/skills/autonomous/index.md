@@ -94,7 +94,9 @@ like “Start. Implement CSV export with tests” can proceed without a picker
 if your delivery choice is settled and every action is already authorized.
 Asking only for a plan or status never writes to Git or publishes anything.
 “Status” also leaves private state unchanged and reports when there is no
-active goal, without creating one.
+active goal, without creating one. It reads saved progress and checkout
+metadata, not working-tree cleanliness: it does not run `git status`, clean
+filters or filesystem monitor hooks.
 
 ## Steer or stop work
 
@@ -163,6 +165,11 @@ and names the actions and targets your selection would authorize. It asks in
 the conversation if the picker is unavailable. It explains the decision and
 targets before proceeding and remembers the confirmed choice for that goal.
 
+Remote modes require a supported exact-ref receiver. The current helper can
+push to a guarded local bare Git repository, but cannot safely use a hosted
+or other network Git endpoint. It stops rather than switching modes or doing
+an unguarded push. See [commit first, then publish](#commit-first-then-publish).
+
 ### Defaults and grants
 
 For a new goal, the first applicable choice is your explicit request, a
@@ -223,11 +230,16 @@ earlier local commits on its own.
 Autonomous uses its installed Node.js helper to record intent, stage only
 reviewed files, check the complete staged content and file modes, and verify
 the resulting commit. The same checks apply to documentation-only tasks.
+Once committed, the accepted task's path list stays tied to that commit.
+Track follow-up changes as a separate task.
+Clean, unchanged submodules do not block unrelated delivery. Dirty
+submodules and gitlink changes cannot be included in a task commit.
 Unexpected changes, a failed commit hook, or an unavailable required check
 stop delivery without a manual fallback. In Local mode, the verified commit
-is the end of delivery. Use a trusted Git setup: Git status can run a
-tracked file's configured external clean filter before the helper rejects
-that file for fingerprinting.
+is the end of delivery. Use a trusted Git setup: during delivery, working-tree
+inspection can run a tracked file's configured external clean filter before
+the helper rejects that file for fingerprinting. That inspection is not used
+to answer “Status.”
 
 In Trunk and PR modes, Autonomous records the verified local commit before
 preparing a separate push. The dispatcher checks authorization; the helper
@@ -240,7 +252,20 @@ check, not to replace history: updates to existing branches must still be
 fast-forwards. An unexpected advance or creation after the checks blocks
 the update, even if it would otherwise fast-forward. If the required
 guard is unavailable or the push is rejected, Autonomous stops and keeps
-the local commit. It confirms the live push result before moving on.
+the local commit. A Git lease does not prevent a symbolic ref from redirecting
+the update to a different branch. The helper therefore checks the concrete ref
+and guards the prepared receive transaction. This requires a recent Git and
+an unredirected bare `file://` repository using Git's files ref backend, with
+no existing receive hooks or custom receive routing. Use a literal absolute
+path without `.` or `..` components. A hosted or other network remote cannot
+currently supply that guarantee. Autonomous confirms the exact live ref
+before moving on.
+
+To finish a goal, the current branch and commit must match the saved passing
+assessment, and required delivery must be complete. A different branch at the
+same commit is not sufficient. Changed Trunk or PR work needs the assessed
+commit on the intended live branch. A PR with a net diff also needs a verified
+PR result; no-change work does not need publication.
 
 ## How a goal becomes a backlog
 
@@ -350,12 +375,20 @@ unchanged local HEAD or remote ref does not prove an interrupted operation
 cannot still take effect. The dispatcher also checks the remote
 result of interrupted PR creation before considering another attempt. If
 the outcome remains uncertain, it stops and reports what to reconcile.
+When the helper records a definitive failure, such as a staged-scope mismatch
+that stops delivery before commit, Autonomous can abandon that failed intent
+without replaying the operation or changing the index, local commit or saved
+remote expectation. Staged changes stay in the index for inspection. Resolve
+the failure and review the actual changes again before any new authorized
+delivery. Do not clear uncertain attempts or edit private state manually.
 
 The worktree's private state lives outside Git at
 `~/.agenticale/state/autonomous/<worktree-id>/state.json`. Ask Autonomous
 for “Status” to see the resolved location, current work, restrictions,
 delivery and next safe action. Keep the same worktree until you finish.
-Linked worktrees have separate goals. If a checkout moved, was replaced,
+Linked worktrees and tracked absorbed product submodules have separate goals,
+including absorbed submodules in a linked superproject.
+If a checkout moved, was replaced,
 or points at a different worktree's Git directory, Autonomous stops before
 using its state. It also stops if it cannot verify private storage.
 Preserve the file rather than editing or copying it into a different
@@ -379,4 +412,5 @@ ledger was recorded by the dispatcher rather than verified by the helper.
 Finish or hand off the active goal in the matching installation before
 updating. Leave that record untouched until work and delivery are reconciled.
 Then archive the old state privately before starting a new goal in that
-checkout.
+checkout. An unrelated checkout can start normally without touching the
+older slot; a possible move still requires recovery.
