@@ -17,6 +17,18 @@ function check(condition, label) {
   assertions += 1;
 }
 
+function markdownSection(body, heading) {
+  const lines = body.split("\n");
+  const start = lines.indexOf(heading);
+  if (start === -1) return "";
+  const nextHeading = new RegExp(`^#{1,${heading.indexOf(" ")}} `);
+  const content = lines.slice(start + 1);
+  const end = content.findIndex((line) => nextHeading.test(line));
+  return (end === -1 ? content : content.slice(0, end)).join("\n");
+}
+
+const promptText = (text) => text.trim().replace(/\s+/g, " ");
+
 function portable(path) {
   return path.split(sep).join("/");
 }
@@ -188,45 +200,58 @@ try {
   check(autonomousBody === authoredAutonomous, "Autonomous renders the complete authored parent instructions");
 
   // Pin key instructions in the rendered prompts, not live agent behavior.
-  const autonomousContract = autonomousBody.replace(/\s+/g, " ");
-  const coordinatorContract = stripFrontmatter(packagedCoordinator).trim().replace(/\s+/g, " ");
-  check(/\*\*Pause:\*\* Stop new dispatches and Git\/hosting writes.*An active child or operation may still finish/.test(autonomousContract)
-    && /\*\*Pause after this task:\*\* Finish just that task's acceptance and authorized delivery/.test(autonomousContract)
-    && /\*\*Immediate intervention:\*\* .*at once\. Do not wait for a task boundary/.test(autonomousContract),
+  const autonomousContract = promptText(autonomousBody);
+  const autonomousSection = (heading) => promptText(markdownSection(autonomousBody, heading));
+  const userControl = autonomousSection("## User control");
+  const intervention = autonomousSection("### Respond to disruptive side effects");
+  const execution = autonomousSection("## Execution loop");
+  const reconciliation = autonomousSection("## Interruption and reconciliation");
+  const retry = autonomousSection("## Quota retry boundary");
+  const coordinatorIntervention = promptText(markdownSection(stripFrontmatter(packagedCoordinator), "## Disruptive side effects under Autonomous"));
+  const [specialistStop, coordinatorStop = ""] = coordinatorIntervention.split("When you receive a new restriction");
+  check(/\*\*Pause:\*\* Stop new dispatches and Git\/hosting writes.*An active child or operation may still finish/.test(userControl)
+    && /\*\*Pause after this task:\*\* Finish just that task's acceptance and authorized delivery/.test(userControl)
+    && /\*\*Immediate intervention:\*\* .*at once\. Do not wait for a task boundary/.test(userControl),
     "Autonomous distinguishes pause, pause after task, and immediate intervention");
-  check(autonomousContract.includes("Immediately suspend the affected activity and equivalent commands or tools across the run")
-    && autonomousContract.includes("restriction in terms of the observed effect")
-    && autonomousContract.includes("Record the restriction as steering in the existing plan")
-    && autonomousContract.includes("Relay the restriction to active descendants where supported"),
-    "Autonomous suspends the activity run-wide and persists and relays the effect-based restriction");
-  check(autonomousContract.includes("Terminate only processes verified to belong to this run")
-    && autonomousContract.includes("A stop request is not confirmed termination")
-    && autonomousContract.includes("Report any unsupported relay or stop control and what remains unconfirmed")
-    && autonomousContract.includes("Do not start overlapping work while termination is uncertain"),
+  check(/1\. Immediately suspend the affected activity and equivalent commands or tools across the run.*restriction in terms of the observed effect.*Record the restriction as steering in the existing plan immediately after suspension.*mark their termination unconfirmed\. Do this before relaying the restriction, requesting a stop or waiting for termination evidence\..*2\. Relay the restriction to active descendants where supported/.test(intervention),
+    "Autonomous suspends run-wide and records the restriction and unconfirmed stops before relay, stop requests or awaiting evidence");
+  check(/2\. Relay the restriction.*Request a stop for affected children and operations where the runtime supports it.*Terminate only processes verified to belong to this run.*A stop request is not confirmed termination: check available evidence that the affected work, including descendant operations, has stopped.*Update each stop status in the plan only when termination is confirmed/.test(intervention)
+    && intervention.includes("retain the steering restriction even after termination is confirmed")
+    && intervention.includes("Report any unsupported relay or stop control and what remains unconfirmed")
+    && intervention.includes("Do not start overlapping work while termination is uncertain"),
     "Autonomous limits termination to run-owned processes and accounts for unavailable controls and uncertain stops");
-  check(autonomousContract.includes("Continue safe unaffected work within the existing scope and gates")
-    && autonomousContract.includes("Mark blocked checks as unchecked")
-    && autonomousContract.includes("require evidence that the proposed setup isolates the observed effect or explicit user agreement")
-    && autonomousContract.includes("Report observations separately from suspected causes")
-    && autonomousContract.includes("Do not assert a specific defect or promise that a different host fixes the issue without evidence"),
+  check(intervention.includes("Continue safe unaffected work within the existing scope and gates")
+    && intervention.includes("Mark blocked checks as unchecked")
+    && intervention.includes("require evidence that the proposed setup isolates the observed effect or explicit user agreement")
+    && intervention.includes("Report observations separately from suspected causes")
+    && intervention.includes("Do not assert a specific defect or promise that a different host fixes the issue without evidence"),
     "Autonomous continues safely without waiving evidence, guessing a cause, or assuming a setup change fixes it");
-  check(autonomousContract.includes("including planning, execution, assessment, retries and dispatches after resume")
-    && autonomousContract.includes("Restore recorded effect-based restrictions and reconcile any unconfirmed stops")
-    && autonomousContract.includes("the latest restrictions in the packet")
-    && coordinatorContract.includes("your own actions, including direct checks in planning and assessment")
-    && coordinatorContract.includes("every specialist packet, including review, remediation and retries"),
+  check(execution.includes("including planning, execution, assessment, retries and dispatches after resume")
+    && reconciliation.includes("Restore recorded effect-based restrictions and reconcile any unconfirmed stops")
+    && reconciliation.includes("Keep overlapping work on hold until termination is confirmed and recorded")
+    && retry.includes("the latest restrictions in the packet")
+    && specialistStop.includes("your own actions, including direct checks in planning and assessment")
+    && specialistStop.includes("every specialist packet, including review, remediation and retries"),
     "Restrictions reach every coordinator and specialist packet, including resumed and retried work and assessments");
-  check(coordinatorContract.includes("stop your affected checks and equivalent activity immediately")
-    && coordinatorContract.includes("Relay the effect-based restriction to active specialists where supported")
-    && coordinatorContract.includes("a stop request is not confirmation")
-    && coordinatorContract.includes("Terminate only processes verified to belong to this run")
-    && coordinatorContract.includes("Do not start overlapping work while termination is uncertain")
-    && coordinatorContract.includes("separating observations from suspected causes")
-    && coordinatorContract.includes("the parent must confirm evidence of isolation or explicit user agreement first"),
+  check(specialistStop.includes("Give specialists the following instructions in every packet, even when there are no known restrictions or unconfirmed stops")
+    && /Whether you first observe a disruptive effect or are notified of the effect or its restriction, immediately suspend the affected activity and equivalent ways of doing it, including indirect commands\. Do not wait for a stop order/.test(specialistStop)
+    && /Request a stop for your own affected operations where supported\. Terminate only processes verified to belong to this run\. Check available evidence that each affected operation actually stopped/.test(specialistStop)
+    && /Report the effect-based restriction and stop status, including unavailable controls and what remains unconfirmed, to the coordinator at the first supported opportunity, without waiting for confirmation/.test(specialistStop),
+    "Every specialist packet requires immediate first-observer suspension, stop requests, confirmation checks and prompt reporting");
+  check(/Do not start overlapping work until termination is confirmed\. Keep the restriction in force after confirmation and do not restart the affected activity until the coordinator relays clearance from Autonomous/.test(specialistStop),
+    "Specialists retain restrictions after termination and require Autonomous restart clearance via the coordinator");
+  check(coordinatorStop.includes("stop your affected checks and equivalent activity immediately")
+    && coordinatorStop.includes("Relay the effect-based restriction to active specialists where supported")
+    && coordinatorStop.includes("request a stop for affected work where supported")
+    && coordinatorStop.includes("Check whether affected work actually stopped; a stop request is not confirmation")
+    && coordinatorStop.includes("Terminate only processes verified to belong to this run")
+    && coordinatorStop.includes("Do not start overlapping work while termination is uncertain")
+    && coordinatorStop.includes("separating observations from suspected causes")
+    && coordinatorStop.includes("the parent must confirm evidence of isolation or explicit user agreement first"),
     "Coordinators take the same precautions for active specialists and leave restart decisions to the parent");
-  check(autonomousContract.includes("if a headless browser captures the cursor, preserve “the cursor must remain available”")
-    && autonomousContract.includes("Headless mode is not evidence of isolation. If stopping is unsupported, report that and keep potentially overlapping work on hold.")
-    && coordinatorContract.includes("inspect an existing screenshot without launching a browser if reading it is safe"),
+  check(intervention.includes("if a headless browser captures the cursor, preserve “the cursor must remain available” and suspend browser work, including tests that launch a browser indirectly")
+    && intervention.includes("Headless mode is not evidence of isolation. If stopping is unsupported, report that and keep potentially overlapping work on hold.")
+    && coordinatorStop.includes("inspect an existing screenshot without launching a browser if reading it is safe"),
     "The cursor example suspends headless browser work despite unsupported stop and allows safe existing screenshot inspection");
 
   check(/Start local.*Start trunk.*Start PR.*Start auto.*longer natural-language/.test(autonomousContract)
@@ -286,27 +311,37 @@ try {
     && /Create a new feature branch from the current HEAD in this checkout/.test(autonomousContract)
     && /Require a clean index and working tree for a no-change result.*confirm that task's push before starting another task or assessment.*Tasks without changes only record their outcome; do not commit or push/.test(autonomousContract),
     "Autonomous supports direct and new-feature-branch pushes one accepted change at a time, never for no-ops");
-  const commitGate = autonomousContract.split("## Task commit gate ")[1]?.split(" ## Push and PR gates")[0] ?? "";
-  const pushGate = autonomousContract.split("### Task push ")[1]?.split(" ### PR creation")[0] ?? "";
-  const reconciliation = autonomousContract.split("## Interruption and reconciliation ")[1]?.split(" ## Quota retry boundary")[0] ?? "";
-  check(/Use the task commit gate for every accepted change, including documentation-only tasks/.test(autonomousContract)
+  const commitGate = autonomousSection("## Task commit gate");
+  const pushGate = autonomousSection("### Task push");
+  const prGate = autonomousSection("### PR creation");
+  check(/Use the task commit gate for every accepted change, including documentation-only tasks/.test(execution)
     && /Before staging, persist a commit intent.*expected worktree, full branch ref, pre-commit HEAD, clean index, and the exact reviewed paths and content evidence.*Revalidate local authorization\. Verify the expected worktree, branch and HEAD.*index matches HEAD with no staged or unresolved entries.*match the explicit reviewed paths and content\. Stage only those literal repository-relative file paths/.test(commitGate),
     "Autonomous records intent and checks authorization, branch, HEAD, index and reviewed changes before explicit-path staging, including for docs");
-  check(/Inspect the entire staged diff against the expected HEAD, not a diff filtered to the task paths.*staged path set, content or modes differ from the reviewed result, stop before committing.*Commit the verified index as-is/.test(commitGate),
-    "unexpected pre-staged or newly staged paths and content cannot reach a task commit");
+  check(/3\. Inspect the entire staged diff against the expected HEAD, not a diff filtered to the task paths.*staged path set, content or modes differ from the reviewed result, stop before committing\. Confirm the branch and HEAD are still as expected and there are no leftover changes\. Commit the verified index as-is/.test(commitGate),
+    "after staging, Autonomous checks the whole staged diff, branch, HEAD and leftover changes before committing");
   check(/Never chain unconditional Git writes.*On any failed command \(including a failed commit hook\).*stop delivery.*Do not bypass hooks, clean up automatically, or proceed to a push/.test(commitGate),
     "a failed commit hook or other failed delivery step stops the Git writes before push");
   check(/Verify the new commit is HEAD on the expected branch, its sole parent is the recorded pre-commit HEAD, its changed paths and content match the reviewed staged result, and the index and working tree are clean.*Persist verified commit success and the full commit OID.*before recording any separate push intent.*In `local` mode.*do not prepare a push/.test(commitGate)
     && /In `trunk` or `pr` only, after verified commit success is persisted, record a separate push intent with the accepted commit OID, credential-free actual endpoint, full destination ref and expected prior live tip \(or absence\)/.test(pushGate),
     "Autonomous records verified parent, reviewed commit and clean checkout before any separate remote intent, never in local mode");
   check(/Carry forward the tip or absence recorded at preflight or after the last verified push; do not replace it with a newly observed tip/.test(pushGate)
-    && /Resolve the single actual push endpoint again \(including push URLs and rewrites\), match it and the full ref to the recorded target, and revalidate current authorization and repository rules.*Read the actual destination's live tip \(or confirmed absence\), not a tracking ref.*require the expected prior tip or confirmed absence and verify the full outgoing range to the accepted OID: every outgoing commit must be authorized and reviewed.*Require a fast-forward for an existing ref.*live remote base that already contains the project starting commit.*also check the range against the intended PR base.*Stop and preserve the local commit without publishing on unrelated outgoing commits, an unexpected remote tip, divergence or unverifiable state/.test(pushGate),
-    "Autonomous rechecks the exact live destination and whole outgoing range; a moved remote tip leaves the verified commit local");
-  check(/ordinary non-force push with one explicit `<accepted-oid>:<full-destination-ref>` refspec to the verified endpoint.*cannot add other refs or tags.*Confirm the exact live destination ref points to the accepted OID and persist the verified push outcome before continuing/.test(pushGate),
-    "Autonomous pushes only the verified commit to the intended ref and records live confirmation before continuing");
-  check(/create the PR only with a passing whole-goal assessment, a non-empty reviewed PR diff, and the exact assessed commit confirmed at the pushed head/.test(autonomousContract)
-    && /recheck the head and base before creation and reassess if the evidence is stale/.test(autonomousContract)
-    && /Load `pull-request-description` by exact ID.*Confirm no PR exists for the exact head\/base repositories and refs/.test(autonomousContract)
+    && /2\. Before pushing, recheck the expected worktree, clean index and tree, branch and accepted HEAD\. Resolve the single actual push endpoint again \(including push URLs and rewrites\), match it and the full ref to the recorded target, and revalidate current authorization and repository rules.*Read the actual destination's live tip \(or confirmed absence\), not a tracking ref.*require the expected prior tip or confirmed absence and verify the full outgoing range to the accepted OID: every outgoing commit must be authorized and reviewed.*Separately require a fast-forward for an existing ref: verify the recorded prior OID is an ancestor of the accepted OID.*live remote base that already contains the project starting commit.*also check the range against the intended PR base.*Stop and preserve the local commit without publishing on unrelated outgoing commits, an unexpected remote tip, divergence or unverifiable state/.test(pushGate),
+    "before pushing, Autonomous rechecks checkout, exact live destination and whole outgoing range, and separately verifies fast-forward");
+  check(/Read the actual destination's live tip.*If the live tip already equals the accepted OID, record the verified result without pushing\. Otherwise require the expected prior tip or confirmed absence/.test(pushGate),
+    "the task push records an already-pushed OID without a duplicate write");
+  check(/3\. Make the actual push conditional on the recorded prior state\. Push one explicit `<accepted-oid>:<full-destination-ref>` refspec to the verified endpoint with `--force-with-lease=<full-ref>:<recorded-prior-oid>` for the same full destination ref, or `--force-with-lease=<full-ref>:` \(empty expected value\) for recorded absence/.test(pushGate)
+    && pushGate.includes("guards the ref update even if a concurrent change would still permit a fast-forward")
+    && pushGate.includes("only after the separate fast-forward or new-ref check, never to replace history")
+    && pushGate.includes("Do not use `--force`, a `+` refspec, or an implicit or tracking-ref lease")
+    && /If the exact conditional push is unavailable or forbidden, stop and preserve the local commit; never fall back to an unguarded push or refresh the expectation/.test(pushGate),
+    "the actual update binds the exact destination ref to the recorded prior OID or absence, and fails closed without replacing history");
+  check(/cannot add other refs or tags.*Confirm the exact live destination ref points to the accepted OID and persist the verified push outcome before continuing\. On rejection or unexpected remote state, stop and preserve the local commit/.test(pushGate),
+    "Autonomous records live confirmation before continuing and preserves the accepted local commit on rejection");
+  check(/4\. After the milestone delegate an independent read-only assessment against the original goal and changes since the starting commit.*Record a passing whole-goal assessment against the exact assessed HEAD \(and the assessed PR base tip in PR mode\) before final delivery/.test(execution),
+    "Autonomous records the passing independent assessment at the assessed revisions before final delivery");
+  check(/create the PR only with a passing whole-goal assessment, a non-empty reviewed PR diff, and the exact assessed commit confirmed at the pushed head/.test(prGate)
+    && /recheck the head and base before creation and reassess if the evidence is stale/.test(prGate)
+    && /Load `pull-request-description` by exact ID.*Confirm no PR exists for the exact head\/base repositories and refs/.test(prGate)
     && openCodeRel.includes("skills/pull-request-description/SKILL.md"),
     "Autonomous gates a single PR on the assessed pushed diff, PR body guidance and exact-identity lookup");
   check(/record the pending operation with its expected before\/after state/.test(autonomousContract)
@@ -315,6 +350,8 @@ try {
   check(/On an uncertain response, reconcile read-only instead of retrying/.test(pushGate)
     && /If a push response is uncertain, check the exact live ref at the original endpoint against the recorded accepted OID and prior tip.*If the tip equals the accepted OID, persist the verified push outcome without pushing again.*A prior tip or continued absence is not proof that an in-flight push cannot still take effect.*Stop on an unexpected tip or unverifiable result.*Any later push attempt must pass the same push gates/.test(reconciliation),
     "a lost push response is reconciled read-only against the original live ref, without a duplicate write");
+  check(/Verify any interrupted branch creation or commit against its recorded intent before continuing\. Apply the same commit verification gate and persist a verified commit before preparing a push\. Do not rerun the child or recommit a verified task/.test(reconciliation),
+    "resume verifies an interrupted commit against its intent and persists verification before push without recommitting");
 
   // Each profile keeps its adapter metadata (subagent mode + exact deny set).
   const readOnly = ["explore", "consult", "consult-hard"];

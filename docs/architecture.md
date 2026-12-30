@@ -174,10 +174,17 @@ recording a separate push intent in a remote mode. Local delivery ends at the
 verified commit; no-change tasks write neither a commit nor a push.
 
 Before pushing, the parent revalidates the actual endpoint, full destination
-ref, live tip, authorization and entire outgoing range. It sends only the
-accepted OID to the one ref without force, and persists the verified live
-result before continuing. An unexpected tip stops delivery without discarding
-the local commit. On resume, the parent keeps the recorded selection and
+ref, live tip, authorization and entire outgoing range. For an existing ref,
+it separately verifies that the accepted OID fast-forwards the recorded tip.
+The actual push of that OID to the one verified ref uses an explicit
+`--force-with-lease=<full-ref>:<expected>` with the recorded prior OID, or an
+empty expectation for recorded absence. The lease is a remote-state
+precondition, not permission to replace history. A concurrent advance or
+creation that invalidates the expectation blocks the update, even if the
+push would otherwise fast-forward. If the lease is unavailable or the push
+is rejected, the parent stops and preserves the local commit; it does not
+retry without the guard. It persists the verified live result before
+continuing. On resume, the parent keeps the recorded selection and
 reconciles interruptions against the original target; if the live tip already
 matches the pending push's OID, it records success without repeating the
 write. PR creation still requires independent assessment tied to the exact

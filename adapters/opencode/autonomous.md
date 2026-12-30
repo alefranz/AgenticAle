@@ -232,7 +232,9 @@ as the expected state for the first push; after each verified push use the
 confirmed new tip. For a new feature branch, check local and remote branch
 availability and look for a conflicting PR. Stop the affected route on a
 conflict or missing access. Never change remotes, upstreams or permissions,
-bypass repo or branch protections, force-push, rewrite history or merge.
+bypass repo or branch protections, publish a non-fast-forward update,
+rewrite history or merge. The exact lease below is a remote-state
+precondition, not permission to replace history or override restrictions.
 
 For `ask` or when confirmation is needed, the parent uses OpenCode's native
 `question` picker with one choice per answer. Offer only relevant, available
@@ -354,15 +356,25 @@ not bypass hooks, clean up automatically, or proceed to a push.
    tracking ref. If the live tip already equals the accepted OID, record the
    verified result without pushing. Otherwise require the expected prior tip
    or confirmed absence and verify the full outgoing range to the accepted
-   OID: every outgoing commit must be authorized and reviewed. Require a
-   fast-forward for an existing ref. For a new remote ref, verify against a
+   OID: every outgoing commit must be authorized and reviewed. Separately
+   require a fast-forward for an existing ref: verify the recorded prior OID
+   is an ancestor of the accepted OID. For a new remote ref, verify against a
    live remote base that already contains the project starting commit; for a
    feature branch also check the range against the intended PR base. Stop
    and preserve the local commit without publishing on unrelated outgoing
    commits, an unexpected remote tip, divergence or unverifiable state.
    Never silently integrate, overwrite or retarget.
-3. Use an ordinary non-force push with one explicit
-   `<accepted-oid>:<full-destination-ref>` refspec to the verified endpoint.
+3. Make the actual push conditional on the recorded prior state. Push one
+   explicit `<accepted-oid>:<full-destination-ref>` refspec to the verified
+   endpoint with `--force-with-lease=<full-ref>:<recorded-prior-oid>` for the
+   same full destination ref, or `--force-with-lease=<full-ref>:` (empty
+   expected value) for recorded absence. This exact lease guards the ref
+   update even if a concurrent change would still permit a fast-forward.
+   Use it only after the separate fast-forward or new-ref check, never to
+   replace history. Do not use `--force`, a `+` refspec, or an implicit or
+   tracking-ref lease. If the exact conditional push is unavailable or
+   forbidden, stop and preserve the local commit; never fall back to an
+   unguarded push or refresh the expectation to get past a rejection.
    Ensure effective Git settings cannot add other refs or tags. Confirm the
    exact live destination ref points to the accepted OID and persist the
    verified push outcome before continuing. On rejection or unexpected

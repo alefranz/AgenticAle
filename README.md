@@ -56,8 +56,8 @@ Autonomous confirms termination. See
 [steer or stop work](docs/skills/autonomous/index.md#steer-or-stop-work).
 
 Autonomous verifies and records each reviewed local commit before attempting
-an authorized push. A failed commit stops delivery; an unexpectedly changed
-remote tip leaves the verified commit local. See
+an authorized push. A failed commit stops delivery; an unexpected remote
+branch change blocks the update and preserves the local commit. See
 [commit first, then publish](docs/skills/autonomous/index.md#commit-first-then-publish).
 
 ## Install and first task

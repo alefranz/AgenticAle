@@ -70,8 +70,8 @@ Delegation is two levels deep —
 Autonomous → `agenticale/coordinator` children → their specialists — so
 `experimental.subagent_depth` must be at least 2. Only the parent edits the
 plan, commits, pushes or opens a PR. Repository rules and OpenCode permissions
-still apply. Autonomous never force-pushes, merges, changes remotes or changes
-permissions.
+still apply. Autonomous never replaces published history, merges, changes
+remotes or changes permissions.
 
 ## Start a project
 
@@ -220,9 +220,14 @@ stop delivery. In Local mode, the verified commit is the end of delivery.
 
 In Trunk and PR modes, Autonomous records the verified local commit before
 preparing a separate push. It checks the actual destination branch, its live
-tip, authorization and the full set of commits it would send. If the remote
-branch moved unexpectedly, Autonomous stops and keeps the local commit
-without publishing it. It confirms the live push result before moving on.
+tip, authorization and the full set of commits it would send. The push
+itself requires the branch to still match the recorded tip (or still be
+absent for a new branch). Autonomous uses Git's explicit lease for this
+check, not to replace history: updates to existing branches must still be
+fast-forwards. An unexpected advance or creation after the checks blocks
+the update, even if it would otherwise fast-forward. If the required
+guard is unavailable or the push is rejected, Autonomous stops and keeps
+the local commit. It confirms the live push result before moving on.
 
 ## How a goal becomes a backlog
 
