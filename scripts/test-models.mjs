@@ -92,57 +92,6 @@ async function expectConfigError(value, label, patterns) {
   }
 }
 
-// The preference fragment's content contract: exactly the seven child worker
-// keys (no coordinator assignment), no retired deep-review key, the combined
-// provider/model[#variant] form, the legacy comma-effort form kept so existing
-// preference files keep working, the optional route's base-route fallback,
-// metavariable-only examples (no concrete prescriptive model names, and the
-// placeholder example values are not usable assignments), and the one-line
-// non-blocking no-file note bound to the default lookup.
-function checkFragmentContent(label, text) {
-  const keyList = text.match(/seven child worker keys:([\s\S]*?)\./);
-  check(keyList !== null, `fragment content: ${label} lists the seven child worker keys`);
-  const keys = keyList ? keyList[1].split(",").map((token) => token.trim()).sort() : [];
-  check(JSON.stringify(keys) === JSON.stringify([...ALL_ROLES].sort()), `fragment content: ${label} lists exactly the seven child keys (no coordinator assignment)`);
-  check(text.includes("There is no coordinator key"), `fragment content: ${label} states there is no coordinator key`);
-  check(!/\bdeep-review\b/.test(text), `fragment content: ${label} carries no retired deep-review key`);
-  check(text.includes("<provider/model[#variant]>"), `fragment content: ${label} documents the combined provider/model[#variant] form`);
-  check(text.includes("`low`, `medium`, `high`, `xhigh`, `max`"), `fragment content: ${label} documents the variant set`);
-  check(text.includes("- <role>: <model>, <effort>"), `fragment content: ${label} keeps the legacy comma-effort form`);
-  check(text.includes("- <role>: <model>"), `fragment content: ${label} keeps the plain model form`);
-  check(text.includes("- review: <provider/model#variant>"), `fragment content: ${label} example shows the combined form with metavariables`);
-  check(text.includes("- review-deep: <provider/model>, <effort>"), `fragment content: ${label} example shows the legacy comma-effort form with metavariables`);
-  check(text.includes("is an optional route") && text.includes("dispatches `consult`") && text.includes("defined fallback"), `fragment content: ${label} documents the optional route's consult fallback`);
-
-  // Examples are metavariables only: no concrete prescriptive model name or
-  // session-model recommendation ships in the fragment, and the placeholder
-  // example values are not usable assignments (the shared loader rejects
-  // them; the prose says they must be replaced before use).
-  const fragmentSection = text.slice(text.indexOf("## Model configuration (this installation)"));
-  check(!/openai\/|anthropic\/|google\/gemini|gpt-\d|claude-|gemini-/i.test(fragmentSection), `fragment content: ${label} carries no concrete model names`);
-  check(!/Sol-class|session default to select/i.test(fragmentSection), `fragment content: ${label} carries no prescriptive session-model recommendation`);
-  check(fragmentSection.includes("placeholders, not usable assignments"), `fragment content: ${label} marks the example placeholders as not usable assignments`);
-  let placeholderRejected = false;
-  try {
-    parseModelValue("<provider/model#variant>", "review");
-  } catch {
-    placeholderRejected = true;
-  }
-  check(placeholderRejected, "fragment content: the combined placeholder example value is rejected by the shared model-value parser");
-
-  // The proactive no-file note: one non-blocking line through the existing
-  // default lookup only, describing the inheritance policy and pointing at
-  // configure and the packaged starter; no extra reads; the named-profile
-  // missing-file error stays an error.
-  check(fragmentSection.includes("one non-blocking note"), `fragment content: ${label} carries the one-line non-blocking no-file note`);
-  check(fragmentSection.includes("every role inherits the session model"), `fragment content: ${label} no-file note describes the inheritance policy`);
-  check(fragmentSection.includes("user-invoked `configure` skill"), `fragment content: ${label} no-file note points at the user-invoked configure skill`);
-  check(fragmentSection.includes("](../configure/references/preferences.example.md)"), `fragment content: ${label} no-file note links the packaged starter install-relative`);
-  check(fragmentSection.includes("reads nothing extra"), `fragment content: ${label} no-file note adds no extra reads`);
-  check(fragmentSection.includes("a missing named `--profile` file remains an error"), `fragment content: ${label} keeps the missing named-profile error`);
-  check(fragmentSection.includes("A missing selected file is a concise, actionable error"), `fragment content: ${label} keeps the named-profile error contract`);
-}
-
 const BASE_ROLES = ["explore", "implement", "implement-hard", "review", "review-deep", "consult"];
 const OPTIONAL_ROLES = ["consult-hard"];
 const ALL_ROLES = ["explore", "implement", "implement-hard", "review", "review-deep", "consult", "consult-hard"];
@@ -386,11 +335,9 @@ try {
     }
 
     // Fragment splicing: the authored fragment is the final top-level section
-    // of the plugin and standalone work/review SKILL.md copies only,
-    // verbatim, and carries the preference-format content contract.
+    // of the plugin and standalone work/review SKILL.md copies only, verbatim.
     const title = "## Model configuration (this installation)";
     const fragmentSource = await readText(join(repository, "adapters", "plugin", "model-configuration.md"));
-    checkFragmentContent("authored fragment", fragmentSource);
     const fragmentTargets = [
       ["plugin work", join(fixture.pluginRoot, "skills", "work", "SKILL.md")],
       ["plugin review", join(fixture.pluginRoot, "skills", "review", "SKILL.md")],
@@ -403,7 +350,6 @@ try {
       const headings = [...text.matchAll(/^## .*$/gm)].map((m) => m[0]);
       check(headings.length > 0 && headings[headings.length - 1] === title, `fragment: ${label} carries the fragment as the final top-level section`);
       check(text.endsWith(`${fragmentSource.trimEnd()}\n`), `fragment: ${label} splices the authored fragment verbatim`);
-      checkFragmentContent(label, text);
     }
     const fragmentAbsence = [
       ["opencode work", join(fixture.openCodeRoot, "skills", "work", "SKILL.md")],

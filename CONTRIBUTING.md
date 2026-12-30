@@ -55,15 +55,17 @@ node scripts/check-plugin-version.mjs --base public/main
 git diff --check
 ```
 
-- `validate.mjs` checks the authored source of truth: 43 source-of-truth files
+- `validate.mjs` checks the authored source of truth: 44 source-of-truth files
   (including the flat model config at `adapters/opencode/models.json`, the
   model-configuration fragment at `adapters/plugin/model-configuration.md`,
-  the adapter-owned coordinator body, the `session-stats.mjs` helper, the
-  configure skill's five discovery references, and the authored root
+  the adapter-owned coordinator and Autonomous bodies, the `session-stats.mjs`
+  helper, the configure skill's five discovery references, and the authored root
   preferences starter at `examples/preferences.example.md`), 5
   capability-neutral task contracts, 7 OpenCode adapter worker profiles plus
-  the conditional coordinator entry, 3 OpenCode
-  command templates, the absence of the retired layout, and sanitation.
+  the conditional coordinator entry, 3 OpenCode command templates, the 45 KiB
+  read budget (including `adapters/opencode/autonomous.md` and
+  `adapters/opencode/coordinator.md`), the absence of the retired layout, and
+  sanitation.
 - `test-models.mjs` covers the flat model configuration
   (`scripts/model-config.mjs`) and its build/installer behavior: validation of
   the flat role map (seven worker roles plus the optional coordinator session

@@ -163,16 +163,39 @@ A project recommendation and a personal default confer no authority. Binding
 restrictions always win. Configure does not save Autonomous settings, and
 project preference files do not participate.
 
-The private worktree plan stores the concrete selection, authorization basis,
-exact destination and pending and verified Git/host operations. The parent
-reuses that selection on resume, verifies live destinations and outgoing scope,
-and reconciles interruptions against the original target rather than repeating
-uncertain writes. This is separate from Work's PR delivery; only PR body
-guidance is shared.
+The project plan is one normal UTF-8 Markdown file in the checkout — default
+`.agenticale/autonomous.md`, or an explicit Markdown path requested by the
+user or configured via `- Autonomous progress: <path>` in `AGENTS.md`. No
+helper script or out-of-tree state directory is used; Git handles branches,
+worktrees and syncing across machines natively. The same lifecycle applies in
+every mode (`local`, `trunk`, `pr`): the plan file is updated and committed
+alongside accepted task changes, and when the whole goal passes independent
+assessment, the default `.agenticale/autonomous.md` is removed in one final
+cleanup commit (without invalidating the assessment or forcing reassessment
+before opening a PR). User- or project-specified plan files stay in place.
+
+The plan tracks scope, exclusions, steering and effect-based restrictions,
+milestones using the shared outcome vocabulary (**Planned**, **In progress**,
+**Implemented**, **Passed**, **Gaps**, **Incomplete**, **Blocked**), evidence
+with provenance, delivery choice/targets (never credentials or raw personal
+grants), pending and verified Git/host operations, and next action. Delivery
+is separate from acceptance and assessment. Accepted changes (including docs
+and cleanup) run commit and push as separate checked steps with
+`--force-with-lease` against the recorded prior live tip across hosted Git,
+SSH, HTTPS and local remotes. Orderly pauses, blockers, transfers and
+completions emit a pasteable handoff. Cross-machine resume reconciles the
+pulled plan file or a supplied handoff with Git history, checkout and remote
+state without replaying accepted tasks. Explicit resume of an interrupted
+task with partial edits hands preserved diffs and remaining checks to a fresh
+coordinator when ownership is clear. This is separate from Work's PR delivery;
+only PR body guidance is shared.
+
 Quota retries are limited to one per phase, require explicit host/provider
 evidence and an unchanged worktree and HEAD, and honor a reported reset time.
-Checks and recovery rely on agent instructions and OpenCode permissions.
-There is no independent process enforcing the loop or validating handoffs.
+Disruptive side effects trigger immediate suspension of the affected activity
+and equivalent commands across the run, recorded by observed effect in the
+plan file; active restrictions are relayed to descendants where supported, and
+restarting requires evidence of isolation or explicit user agreement.
 
 Everyday `work` uses session state and its 24-round worker allowance for task
 coordination.
