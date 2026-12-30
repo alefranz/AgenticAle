@@ -104,20 +104,26 @@ Asking only for a plan or status never writes to Git or publishes anything.
   may still be running. It passes the restriction to active descendants where
   supported and to later tasks, retries and assessments, even after “Resume.”
 
-Autonomous can request a stop only where the runtime supports it. A request
-doesn't confirm that the child or tool stopped. If stop controls are missing
-or the result is uncertain, Autonomous reports what may still be running and
-doesn't start overlapping work. It terminates only processes verified to
-belong to the run. Unaffected work can continue where safe: an assessor can
-inspect an existing screenshot without launching a browser if reading it is
-safe. Any required check that cannot safely run stays unchecked.
+A specialist that notices the disruption first suspends the affected and
+equivalent activity immediately, without waiting for a stop order. A
+specialist that receives a restriction does the same. Both request supported
+stops for their own affected operations and report the effect and stop status
+to their coordinator promptly.
 
-Before trying the affected activity again, Autonomous must reconcile any
-overlap and have evidence the new setup isolates the effect or your explicit
-agreement to try again. A headless setting doesn't establish that your cursor
-will remain available. Autonomous reports what happened separately from
-possible causes; it doesn't assume a browser defect or promise another host
-will fix it.
+Neither a stop request nor a missing stop control confirms that a child or tool
+stopped. Each level checks what actually stopped, terminates only processes
+verified to belong to the run, and reports what may still be running.
+Overlapping work stays on hold until termination is confirmed. Unaffected work
+can continue where safe: an assessor can inspect an existing screenshot without
+launching a browser if reading it is safe. Any required check that cannot safely
+run stays unchecked.
+
+Specialists wait for restart clearance from Autonomous through their
+coordinator. Before clearing a restart, Autonomous must reconcile any overlap
+and have evidence the new setup isolates the effect or your explicit agreement
+to try again. A headless setting doesn't establish that your cursor will remain
+available. Autonomous reports what happened separately from possible causes;
+it doesn't assume a browser defect or promise another host will fix it.
 
 ## Choose how to deliver
 

@@ -49,8 +49,9 @@ invoke them explicitly; an ordinary coding request does not start one.
 
 In Autonomous, “Pause” stops new dispatches and delivery writes, while “Pause
 after this task” lets the current task finish. If a tool disrupts your
-environment, describe the effect and ask to stop that activity now. The
-restriction survives a resume, and overlapping work stays on hold until
+environment, describe the effect and ask to stop that activity now. Specialists
+also suspend the activity immediately if they notice the disruption first.
+The restriction survives a resume, and overlapping work stays on hold until
 Autonomous confirms termination. See
 [steer or stop work](docs/skills/autonomous/index.md#steer-or-stop-work).
 

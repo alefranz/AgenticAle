@@ -195,12 +195,17 @@ restriction as steering in the private plan and marks potentially running
 affected work as unconfirmed, before relaying the restriction or requesting
 a stop where supported. It includes the restriction in every later dispatch,
 including retries, resumed work and assessment. Coordinators apply it to
-their checks and pass it to specialists. A stop request is not termination
-evidence: report unavailable controls and unconfirmed stops, and terminate
-only verified run-owned processes. On resume after an interrupted stop, the
-dispatcher restores the restriction and keeps overlapping work on hold until
-termination is confirmed and recorded. Confirmation updates stop status
-without clearing the restriction.
+their checks and pass it to specialists. Every specialist packet carries the
+stop protocol, even if no restriction is known yet. Specialists suspend the
+affected and equivalent activity immediately whether they observe the effect
+first or receive notice of it, and request supported stops for their own
+affected operations. At every level, terminate only verified run-owned
+processes, check for actual termination, and promptly report unavailable
+controls and unconfirmed stops. A stop request is not termination evidence.
+On resume after an interrupted stop, the dispatcher restores the restriction
+and keeps overlapping work on hold until termination is confirmed and
+recorded. Confirmation updates stop status without clearing the restriction.
+Specialists wait for Autonomous's restart clearance via their coordinator.
 Safe unaffected work may continue within existing gates; restarting the
 affected activity requires evidence of isolation or explicit user agreement.
 Reports separate observations from suspected causes, not treating a different
