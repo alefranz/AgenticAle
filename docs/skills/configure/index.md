@@ -56,8 +56,8 @@ never from the session's model name:
 - **Every host** — the preference file's `## Work` section (the Work
   worker-round allowance). A Work-only edit needs no model discovery at all.
 
-Configure does not set [Autonomous delivery defaults or grants](../autonomous/index.md#defaults-and-grants);
-edit those in your personal preference file by hand.
+Configure does not set [Autonomous delivery, progress, trust, or write settings](../autonomous/index.md#defaults-and-authorization);
+edit those in your project or personal preference file by hand.
 
 Every proposed model name comes from live host evidence or from you — nothing
 is invented and no packaged inventory of model names ships. Where the host

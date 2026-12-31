@@ -136,8 +136,9 @@ both keys for Autonomous. The coordinator uses mode `all` so commands can
 select it directly and Autonomous can delegate to fresh coordinator children.
 They dispatch specialists at depth two. The children do not write to Git or
 the hosting service; only the parent maintains the Markdown plan and delivers
-accepted tasks. A new goal takes the explicit choice, applicable `AGENTS.md`
-recommendation, personal `## Autonomous` default, or `local`, in that order.
+accepted tasks. A new goal takes the explicit choice, project `## Autonomous` `- Delivery:`
+in `<project-root>/.agenticale/preferences.md`, personal `## Autonomous`
+`- Default delivery:`, or `local`, in that order.
 The three concrete modes are `local` (commits only), `trunk` (direct per-task
 pushes to the current branch), and `pr` (new feature branch in the same
 checkout, per-task pushes and one PR gated on independent whole-goal
@@ -151,21 +152,25 @@ Unavailable evidence or permission leads to `ask`. The parent uses OpenCode's
 native `question` picker to select or confirm available actions and exact
 targets for the goal.
 
-Selection and authorization are separate. Local task commits always need
-authority: user instructions, goal confirmation or a matching personal
-grant for the exact canonical Git checkout root. Remote actions require
-separate authority: user instructions, goal confirmation or a matching remote
-grant for exact repositories and refs, not Git aliases. When a new PR goal
-doesn't specify a head, a uniquely available exact grant may supply it after
-the repository and base are resolved. Grants come only from the user-controlled
-`~/.agenticale/preferences.md`; they must continue to match before writes.
-A project recommendation and a personal default confer no authority. Binding
-restrictions always win. Configure does not save Autonomous settings, and
-project preference files do not participate.
+Selection and authorization are separate. Autonomous uses a two-layer
+preferences model (in addition to explicit per-goal user confirmation): the
+project file `<project-root>/.agenticale/preferences.md` sets `- Delivery:`
+and optional `- Allow writes: yes` under `## Autonomous`, while the real
+(non-symlinked) `~/.agenticale/preferences.md` supplies the trust gate via
+repeatable `- Trust project preferences:` entries (canonical absolute
+directory paths matched on strict path boundaries against the checkout root,
+or `*` / `all`). When trusted, `- Allow writes: yes` is a single opt-in
+covering local task commits plus the configured delivery mode's remote writes
+(`trunk` requires an explicit `(remote/branch)` target to authorize pushes).
+Untrusted checkouts treat project `- Delivery:` and `- Progress:` as advisory
+only and ask before writing. A project delivery preference and a personal
+default confer no authority on their own. Binding restrictions always win.
+Configure does not save Autonomous settings.
 
 The project plan is one normal UTF-8 Markdown file in the checkout — default
 `.agenticale/autonomous.md`, or an explicit Markdown path requested by the
-user or configured via `- Autonomous progress: <path>` in `AGENTS.md`. No
+user or configured via `- Progress:` under `## Autonomous` in
+`<project-root>/.agenticale/preferences.md`. No
 helper script or out-of-tree state directory is used; Git handles branches,
 worktrees and syncing across machines natively. The same lifecycle applies in
 every mode (`local`, `trunk`, `pr`): the plan file is updated and committed
@@ -284,22 +289,27 @@ remembered invocation preferences.
 
 ### The preference file (per-spawn hosts)
 
-Where the build splices the preference fragment, the workflow may read one
-optional preference file at activation:
-`<project-root>/.agenticale/preferences.md` first, then
-`~/.agenticale/preferences.md`; a project file wins, and a missing file is
-normal (no customization). The format is a list of direct role assignments,
-one per line (`- <role>: <provider/model[#variant]>`, or the legacy
-`- <role>: <model>` / `- <role>: <model>, <effort>` forms);
+Where the build splices the preference fragment, the workflow may read
+optional preference files at activation from
+`<project-root>/.agenticale/preferences.md` and
+`~/.agenticale/preferences.md`. Precedence is per concern (top-level role
+assignments, `## Work`, and `## Autonomous`): when the project file defines a
+concern, it wins for that concern; otherwise the personal file applies, and
+entries within a concern are never merged across files (so a project file
+with only `## Autonomous` does not shadow personal role lines or `## Work`).
+A missing file is normal (no customization). The format is a list of direct
+role assignments, one per line (`- <role>: <provider/model[#variant]>`, or the
+legacy `- <role>: <model>` / `- <role>: <model>, <effort>` forms);
 nothing else is interpreted. A leading `--profile NAME` selects
-`preferences.NAME.md` at the same locations instead — on preference-file
+`preferences.NAME.md` project-first then personal — on preference-file
 hosts only: OpenCode does not support `--profile` and Qwen Code has no
 preference-file role selection at all. A missing selected file
 is a concise, actionable error listing the files that exist, never a silent
 fallback. The selected file is read once at activation and stays fixed for
 the activation. Work also reads the top-level `## Work` section for its
-worker-round allowance. The OpenCode Autonomous agent independently reads
-`## Autonomous` from the personal file only. Where a host
+worker-round allowance. The OpenCode Autonomous agent reads `## Autonomous`
+from both files (project delivery/progress/write opt-in, gated by personal
+trust in `~/.agenticale/preferences.md`). Where a host
 cannot select a model per child, a role assignment has no effect; the
 workflow creates or modifies no configuration file. The user-invoked
 `configure` skill is the guided setup path for this file (and for OpenCode's

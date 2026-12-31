@@ -85,7 +85,7 @@ Use the same checkout throughout the project. Try these requests in order:
 - “Resume and preserve the existing column order.”
 
 To go straight through planning and execution, authorize local commits in
-the request or set up a [personal grant](#defaults-and-grants). Then a request
+the request or set up [project preferences and trust](#defaults-and-authorization). Then a request
 like “Start. Implement CSV export with tests” can proceed without a picker
 if your delivery choice is settled and every action is already authorized.
 Asking only for a plan or status never writes to Git or publishes anything.
@@ -136,51 +136,72 @@ and names the actions and targets your selection would authorize. It asks in
 the conversation if the picker is unavailable. It explains the decision and
 targets before proceeding and remembers the confirmed choice for that goal.
 
-### Defaults and grants
+### Defaults and authorization
 
-For a new goal, the first applicable choice is your explicit request, a
-recommendation in the applicable `AGENTS.md`, your personal default, or
-finally **Local**. The project can recommend a mode and optionally its
-target (the destination for Trunk, or the base for PR), for example
-`- Autonomous delivery: PR.` or `- Autonomous delivery: trunk (origin/main).`
-Project recommendations never authorize writes. Explicit restrictions
-override choices and grants.
+Autonomous uses a simple two-layer `## Autonomous` section in
+`.agenticale/preferences.md` (keeping Autonomous configuration out of
+`AGENTS.md`). Configure does not edit this section — edit it by hand.
 
-To set your personal default, edit `~/.agenticale/preferences.md` by hand.
-For example, add `- Default delivery: auto` under `## Autonomous`.
-Valid defaults are `local`, `trunk`, `pr`, `ask`, and `auto`.
-This section is ignored in project preference files, and Configure does not
-set it. A default does not authorize commits or publication.
+For a new goal, the first applicable delivery choice is:
+1. Your explicit request for the goal.
+2. `- Delivery:` under `## Autonomous` in `<project-root>/.agenticale/preferences.md`
+   (for example `- Delivery: pr`, `- Delivery: pr (origin/main)`, or
+   `- Delivery: trunk (origin/main)`).
+3. `- Default delivery:` under `## Autonomous` in `~/.agenticale/preferences.md`
+   (`local`, `trunk`, `pr`, `ask`, or `auto`).
+4. **Local** if unset.
 
-Add only the explicit grants you want under that same personal section.
-The local commit grant and remote grants are independent. For example:
+Explicit restrictions always override configured choices and opt-ins. Neither
+`- Delivery:` nor `- Default delivery:` authorizes writes on its own.
+
+To let a project opt in to Autonomous writes, set up both layers:
+
+**1. Project file (`<project-root>/.agenticale/preferences.md`)** — safe to
+commit when it only sets `- Delivery:` or `- Progress:`. Add `- Allow writes: yes`
+to opt in to local commits and the configured delivery mode:
+
+```markdown
+## Autonomous
+- Delivery: trunk (origin/main)
+- Allow writes: yes
+- Progress: docs/plans/
+```
+
+**2. Personal file (`~/.agenticale/preferences.md`)** — the trust gate so a
+cloned third-party repository cannot authorize itself:
 
 ```markdown
 ## Autonomous
 - Default delivery: auto
-- Allow Autonomous local commits: /absolute/path/to/checkout
-- Allow Autonomous direct pushes: github.com/OWNER/REPO#refs/heads/main
-- Allow Autonomous PR delivery: github.com/OWNER/REPO#refs/heads/feat/csv-export -> github.com/OWNER/REPO#refs/heads/main
+- Trust project preferences: /absolute/path/to/my-projects
 ```
 
-For local commits, use the canonical absolute path of the Git checkout root
-(resolve any symlinks in the path from `git rev-parse --show-toplevel`).
-The grant works without a remote, covers only accepted task commits, and
-doesn't apply to another clone or linked worktree at a different path.
-Remove the grant before reusing that path for another repository. With just
-this grant and no configured delivery choice, “Start. Implement CSV export
-with tests” can proceed locally without a picker.
-
-For remote grants, replace `OWNER/REPO` and the refs with the exact
-repositories and branches you intend. For a fork, specify the fork as the PR
-head and the target repository as the base. Don't use wildcards, aliases or
-credentials. A PR grant authorizes creating and pushing its feature branch
-and opening one reviewed PR, not committing locally or pushing to the base.
-If you haven't requested a head branch for a new PR goal, Autonomous can use
-the one available head that matches your grant and the verified repositories
-and base. Unless a base branch is provided, that base is the verified live
-default branch of the intended base repository. If the head is ambiguous or
-unverified, Autonomous asks.
+- `- Trust project preferences:` is repeatable (one line per entry) and
+  accepts either a canonical absolute directory path (exact checkout root or
+  ancestor directory, strict path-boundary match) or `*` / `all` as an
+  explicit global opt-in.
+- If a checkout is untrusted (absent/commented trust entry, symlinked personal
+  file, or outside your trusted paths), project `- Delivery:` and `- Progress:`
+  still apply as advisory settings, while `- Allow writes: yes` is ignored and
+  Autonomous asks.
+- When trusted, `- Allow writes: yes` is a single opt-in covering local task
+  commits plus the configured delivery mode's remote writes:
+  - **`local`:** local commits of accepted tasks (no remote writes).
+  - **`trunk (<remote>/<branch>)`:** local commits and direct pushes to that
+    exact remote/branch (only when currently on that branch and preflight
+    checks pass). `trunk` without `(<remote>/<branch>)` does not authorize
+    pushes.
+  - **`pr` / `pr (<remote>/<branch>)`:** local commits, creating a new
+    feature branch from current HEAD, pushing accepted tasks there, and
+    opening one PR into that base (or the verified live default branch when
+    omitted) after whole-goal assessment.
+  - **No `- Delivery:` line:** local commits, and — when personal
+    `- Default delivery: auto` verifies the live default branch and rules —
+    the verified `auto` route.
+- A narrower explicit request (like `Start local` on a trusted `trunk` or `pr`
+  project) stays authorized for local commits. A broader or different remote
+  target (like `Start trunk` on a `local` or `pr` project) still requires
+  confirmation.
 
 ### Commit first, then publish
 
@@ -249,18 +270,18 @@ assessment.
 
 The plan file travels with the branch natively through Git. You can use the
 default `.agenticale/autonomous.md` (removed in a final cleanup commit when
-done) or point Autonomous at your own plan with an explicit request or an
-`AGENTS.md` convention:
+done) or point Autonomous at your own plan with an explicit request or under
+`## Autonomous` in `<project-root>/.agenticale/preferences.md`:
 
-- `- Autonomous progress: docs/plans/` — uses a goal-specific plan file such
-  as `docs/plans/csv-export.md`.
-- `- Autonomous progress: docs/backlog.md` — updates an existing Markdown plan
-  that can distinguish implementation from assessment.
+- `- Progress: docs/plans/` — uses a goal-specific plan file such as
+  `docs/plans/csv-export.md`.
+- `- Progress: docs/backlog.md` — updates an existing Markdown plan that can
+  distinguish implementation from assessment.
 
-A progress convention never grants Git permissions. Autonomous preserves human
-edits, excludes private details (grants, credentials, raw prompts, retries,
-pending writes), and folds updates into reviewed task scope rather than making
-bookkeeping-only pushes.
+A progress setting never grants Git permissions. Autonomous preserves human
+edits, excludes private details (personal trust settings, credentials, raw
+prompts, retries, pending writes), and folds updates into reviewed task scope
+rather than making bookkeeping-only pushes.
 
 On orderly pause, blocker, transfer or completion, Autonomous also prints a
 concise, pasteable handoff with the goal, exclusions, accepted work and
@@ -295,17 +316,19 @@ time. If quota runs out without a known reset time, Autonomous pauses.
 
 The project plan lives in one normal Markdown file in the checkout —
 default **`.agenticale/autonomous.md`**, or an explicit Markdown path requested
-by you or configured in `AGENTS.md` (for example,
-`- Autonomous progress: docs/plans/` for a goal-specific file like
-`docs/plans/csv-export.md`, or `- Autonomous progress: docs/backlog.md` for an
+by you or configured via `- Progress:` under `## Autonomous` in
+`<project-root>/.agenticale/preferences.md` (for example,
+`- Progress: docs/plans/` for a goal-specific file like
+`docs/plans/csv-export.md`, or `- Progress: docs/backlog.md` for an
 existing plan/backlog). The same lifecycle applies in **Local**, **Trunk**, and
 **PR** modes: Autonomous updates the plan file and commits it along with
 accepted task changes, and when the whole goal passes assessment it removes
 the default `.agenticale/autonomous.md` in one final cleanup commit. User- or
 project-specified plan files stay in place unless you ask to remove them.
 
-Autonomous never stores credentials, secrets, or raw personal grants in the
-plan file (grants stay only in `~/.agenticale/preferences.md`).
+Autonomous never stores credentials, secrets, or raw personal trust settings
+in the plan file (personal trust settings stay only in
+`~/.agenticale/preferences.md`).
 
 On **explicit resume** in the same checkout:
 

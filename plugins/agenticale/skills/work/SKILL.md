@@ -67,7 +67,7 @@ Select the runtime binding from the host's tool surface — never from a model n
 
 ## Budgets, stops, and quota exhaustion
 
-- **Worker allowance:** default **24 worker rounds** (`explore`, `implement`, `implement-hard`) across the whole task, including remediation, plus **1 consultation** (`consult`/`consult-hard`). Override via explicit invocation instruction or top-level `## Work` `- worker rounds: N` (positive integer) in the same selected preference file (one lookup, no merging; invalid value is an actionable error, never clamped).
+- **Worker allowance:** default **24 worker rounds** (`explore`, `implement`, `implement-hard`) across the whole task, including remediation, plus **1 consultation** (`consult`/`consult-hard`). Override via explicit invocation instruction or top-level `## Work` `- worker rounds: N` (positive integer) in the preference file (project `## Work` if present, else personal `## Work`; one lookup, no merging within a section; invalid value is an actionable error, never clamped).
 - **Continuation & stops:** follow [Budgets and loop continuation](references/rounds.md#budgets-and-loop-continuation). Continue productive remediation loops within the task allowance, capped at **3 remediation cycles per slice** and **2 remediation + scoped-confirmation cycles for acceptance**; run a **periodic reassessment every 4 worker rounds** on the task/slice (or sooner on 2 stalled/oscillating cycles) to evaluate progress, route/complexity upgrades, strategy shifts or a bounded `consult`/`consult-hard`, and style-drift settlement when functional checks pass. If blockers remain at the remediation cap, consult once if warranted or stop and check with the user (along with budget exhaustion or repeated unrecovered child interruption).
 - **On a budget or non-convergence stop:** do not dispatch more workers (still run any pending required slice or acceptance review of the last allowed worker). Present status, verified progress, concrete options (e.g., add `+N` rounds, replan, or stop preserving work — offer interactive choices if the host supports them), and the self-contained continuation prompt from [rounds.md](references/rounds.md#checkpoints-decision-summary-and-stop-reports).
 - **Provider quota exhaustion:** before report repair/interruption handling, check for explicit host/provider quota or rate-limit evidence (do not infer from empty output, generic `429`, or auth/network/billing errors). When confirmed: verify the child is terminal before acting, preserve partial tree changes, stop further dispatch, and report the affected role/task, evidence, completed vs. unchecked work, host reset info, and a continuation prompt. Never switch models, finish child work in the coordinator, auto-retry, write cooldown files, or publish an unverified PR.
@@ -80,13 +80,17 @@ Before finishing, verify the final diff and relevant acceptance checks. Report w
 
 ## Model configuration (this installation)
 
-At activation the workflow may read one optional preference file: first
-`<project-root>/.agenticale/preferences.md`, then
-`~/.agenticale/preferences.md`. A missing file is normal (no
-customization); the workflow never creates or modifies preference files.
-When this default lookup finds no file, the workflow adds one non-blocking note
-that every role inherits the session model, pointing at the
-user-invoked `configure` skill and its
+At activation the workflow may read optional preference files from
+`<project-root>/.agenticale/preferences.md` and
+`~/.agenticale/preferences.md`. Precedence is per concern — top-level role
+assignments and `## Work`: if the project file defines a concern, it wins for
+that concern; otherwise the personal file applies. Entries within a concern
+are never merged across files (so a project file containing only
+`## Autonomous` never shadows personal role lines or `## Work`). Missing files
+are normal (no customization); the workflow never creates or modifies
+preference files. When the default lookup finds no role assignments in either
+file, the workflow adds one non-blocking note that every role inherits the
+session model, pointing at the user-invoked `configure` skill and its
 [bundled starter](../configure/references/preferences.example.md); it
 reads nothing extra, and a missing named `--profile` file remains an error.
 
@@ -133,8 +137,9 @@ native host evidence (runtime metadata or local traces), never from a
 child's self-reported model name; keep an unknown effective setting unknown.
 
 The same file may also carry the top-level `## Work` section documented in
-the skill body (worker-round allowance); it is the only other supported
-section.
+the skill body (worker-round allowance), and project or personal files may
+carry `## Autonomous` for the OpenCode Autonomous agent (ignored by Work and
+Review).
 
 Example `preferences.md` shape (both value forms are accepted). The
 `<...>` tokens are placeholders, not usable assignments: replace every one

@@ -110,12 +110,15 @@ try {
   const authoredConfigure = await readText(join(repository, "skills", "configure", "SKILL.md"));
   check(authoredConfigure.includes("[examples/preferences.example.md](../../examples/preferences.example.md)"), "authored configure skill keeps the source-checkout starter link");
   const autonomousStarter = authoredStarter.split("\n## Autonomous\n")[1] ?? "";
+  const activeAutonomousStarter = autonomousStarter.replace(/<!--[\s\S]*?-->/g, "");
   check(/<!-- - Default delivery: auto -->/.test(autonomousStarter)
-    && /<!-- - Allow Autonomous local commits: \/absolute\/path\/to\/checkout -->/.test(autonomousStarter)
-    && /<!-- - Allow Autonomous direct pushes: github\.com\/OWNER\/REPO#refs\/heads\/main -->/.test(autonomousStarter)
-    && /<!-- - Allow Autonomous PR delivery: .*#refs\/heads\/feat\/csv-export -> .*#refs\/heads\/main -->/.test(autonomousStarter)
-    && !/^- (?:Default delivery:|Allow Autonomous )/m.test(autonomousStarter),
-    "the starter ships commented checkout and exact-ref examples, with no active Autonomous defaults or grants");
+    && /<!-- - Trust project preferences: \/absolute\/path\/to\/my-projects -->/.test(autonomousStarter)
+    && /<!-- - Trust project preferences: \* -->/.test(autonomousStarter)
+    && /<!-- - Delivery: trunk \(origin\/main\) -->/.test(autonomousStarter)
+    && /<!-- - Allow writes: yes -->/.test(autonomousStarter)
+    && /<!-- - Progress: docs\/plans\/ -->/.test(autonomousStarter)
+    && !/^- (?:Default delivery:|Trust project preferences:|Delivery:|Allow writes:|Progress:)/m.test(activeAutonomousStarter),
+    "the starter ships commented personal and project Autonomous examples, with no active defaults, trust entries, or write opt-ins");
   check(authoredConfigure.includes("Leave any `## Autonomous` section untouched."),
     "Configure does not propose or save Autonomous preferences");
   for (const [label, root, prefix] of [["plugin", fixture.pluginRoot, "skills/"], ["standalone", fixture.standaloneRoot, ""], ["opencode", fixture.openCodeRoot, "skills/"]]) {

@@ -1528,7 +1528,7 @@ async function setupPersonalRouting(options) {
   // --target placed the generated agent profiles.
   const promptFor = (effectivePath) => `Help me customize my AgenticAle personal preferences file at ${effectivePath}. Remember that role lines in this file do not apply to this OpenCode installation (models are fixed in the generated agent profiles; rerunning the installer with a different --models PATH|PRESET or --no-model config changes them). Read the file, tell me what the top-level ## Work section currently sets, and walk me through the ## Work changes I want to make.`;
   const printGuidance = (effectivePath) => {
-    console.log(`Role lines in this file do NOT apply to this OpenCode installation: models are fixed in the generated agent profiles at install time; to change them, rerun the installer with a different \`--models PATH|PRESET\` (or \`--no-model\`) config. The top-level \`## Work\` section DOES apply (worker-round allowance); a project file <repo>/.agenticale/preferences.md takes precedence over this personal file.`);
+    console.log(`Role lines in this file do NOT apply to this OpenCode installation: models are fixed in the generated agent profiles at install time; to change them, rerun the installer with a different \`--models PATH|PRESET\` (or \`--no-model\`) config. The top-level \`## Work\` section DOES apply (worker-round allowance); a project file <repo>/.agenticale/preferences.md takes precedence when it defines \`## Work\`.`);
     console.log("");
     console.log("Paste this prompt into an OpenCode session to continue customizing:");
     console.log("");

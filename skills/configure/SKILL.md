@@ -11,7 +11,9 @@ metadata:
 
 User-initiated setup skill for per-role model routing and the `## Work` worker-round allowance. It writes only configuration the user explicitly confirms, adds no scaffold command or packaged model inventory, and keeps no persistent state.
 
-Leave any `## Autonomous` section untouched. Autonomous delivery settings and write grants are for the user to edit by hand, not for Configure to propose or save.
+Leave any `## Autonomous` section untouched. Autonomous delivery, progress,
+and trust/write settings are for the user to edit by hand, not for Configure
+to propose or save.
 
 Explicit-only: run only when the user asks to configure AgenticAle (e.g., `/configure`). Never start it automatically or from inside a `work` or `review` round.
 
@@ -48,7 +50,7 @@ Warn about host limitations documented in the discovery reference (e.g., Antigra
 
 ## Per-spawn preference files
 
-Target path precedence (checked once at activation, never merged): `<project-root>/.agenticale/preferences.md`, then `~/.agenticale/preferences.md`. A leading `--profile NAME` (or explicit `preferences.NAME.md`) targets that filename under the same precedence; report a missing named profile rather than falling back to `preferences.md`. Ask project vs. personal before writing and show the resolved path.
+Target path precedence (checked once at activation): `<project-root>/.agenticale/preferences.md` and `~/.agenticale/preferences.md`, resolved per concern (top-level role assignments, `## Work`, and `## Autonomous`). If the project file defines a concern, it wins for that concern; otherwise the personal file applies, and entries within a concern are never merged across files (so a project file with only `## Autonomous` does not shadow personal role lines or `## Work`). A leading `--profile NAME` (or explicit `preferences.NAME.md`) targets that filename project-first then personal; report a missing named profile rather than falling back to `preferences.md`. Ask project vs. personal before writing and show the resolved path.
 
 Format is a Markdown list of direct role lines: `- <role>: <provider/model[#variant]>` (or legacy `- <role>: <model>` / `- <role>: <model>, <effort>`). `<role>` is one of the seven worker keys (`explore`, `implement`, `implement-hard`, `review`, `review-deep`, `consult`, `consult-hard`); there is no `coordinator` key. Unlisted roles inherit the session model; `#variant` (`low`, `medium`, `high`, `xhigh`, `max`) applies only where the host supports per-child effort.
 
