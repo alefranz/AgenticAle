@@ -5,9 +5,11 @@ Copy-pasteable starter for the optional AgenticAle preference file.
 
 To use it:
 1. Copy this file to <project-root>/.agenticale/preferences.md (one
-   project) or ~/.agenticale/preferences.md (personal). For Work and
-   preference-file model routing, the project file wins; the files are
-   never merged. Autonomous reads its section only from the personal file.
+   project) or ~/.agenticale/preferences.md (personal). Precedence is
+   per concern (top-level role lines, `## Work`, and `## Autonomous`):
+   when the project file defines a concern, it wins for that concern;
+   otherwise the personal file applies. Entries within a concern are
+   never merged across files.
 2. Replace each <placeholder> with a real model name from your host's live
    model listing (or one you know your account exposes), then uncomment
    the lines you want. The `configure` skill can discover the names with
@@ -20,8 +22,9 @@ Host notes:
 On OpenCode, role lines in this file do NOT apply — models are fixed in
 the generated agent profiles at install time. Use the configure skill (or
 the installer's --models option) to change them. The ## Work section applies
-to Work on OpenCode. The ## Autonomous section is for the OpenCode Autonomous
-agent only and is edited by hand, not by Configure.
+to Work on OpenCode. The ## Autonomous section applies to the OpenCode
+Autonomous agent in both personal and project files and is edited by hand,
+not by Configure.
 On Antigravity, only the fixed enum values inherit, flash_lite, flash, and
 pro are valid model selections, and no #variant/effort is accepted.
 On hosts without per-child effort control, omit the #variant suffix.
@@ -78,24 +81,35 @@ activation.
 ## Autonomous
 
 <!--
-Optional, only in ~/.agenticale/preferences.md. The default selects a
-mode (local, trunk, pr) or strategy (ask, auto) for new goals; it does not
-authorize writes. A goal's explicit choice or project recommendation
-overrides it. With no applicable choice, use local once commits are authorized.
-The optional local commit grant must name the exact canonical absolute Git
-checkout root. It covers accepted task commits there, not other worktrees,
-branch creation or remote writes. Remote grants are separate opt-ins that
-never authorize local commits. Uncomment only the grants you intend, replacing
-the checkout path or OWNER, REPO and the example branches. No aliases or
-wildcards. A PR grant covers the exact feature head and PR base, not a direct
-push to the base. If no head was requested, a single available granted head
-can supply the new feature branch. No grant overrides restrictions.
-Autonomous and Configure never set these lines.
+Optional, for the OpenCode Autonomous agent only. Edited by hand — Configure
+never modifies this section.
+
+Personal file (~/.agenticale/preferences.md):
+- Default delivery sets the fallback mode (local, trunk, pr) or strategy
+  (ask, auto) for new goals; it does not authorize writes.
+- Trust project preferences authorizes project `- Allow writes: yes` opt-ins
+  either under canonical absolute directory path(s) (repeatable, strict
+  path-boundary match against the checkout root) or globally with `*` / `all`.
+  Absent/commented means untrusted.
 -->
 <!-- - Default delivery: auto -->
-<!-- - Allow Autonomous local commits: /absolute/path/to/checkout -->
-<!-- - Allow Autonomous direct pushes: github.com/OWNER/REPO#refs/heads/main -->
-<!-- - Allow Autonomous PR delivery: github.com/OWNER/REPO#refs/heads/feat/csv-export -> github.com/OWNER/REPO#refs/heads/main -->
+<!-- - Trust project preferences: /absolute/path/to/my-projects -->
+<!-- - Trust project preferences: * -->
+
+<!--
+Project file (<project-root>/.agenticale/preferences.md):
+- Delivery sets the concrete mode and optional destination/base for new goals
+  (local, trunk (remote/branch), pr, or pr (remote/branch)). Advisory unless
+  paired with Allow writes: yes in a trusted checkout.
+- Allow writes: yes authorizes local commits and the configured delivery's
+  remote writes only when the checkout is trusted in ~/.agenticale/preferences.md.
+  trunk without (remote/branch) never authorizes pushes.
+- Progress optionally selects a Markdown plan file or directory (never grants
+  write permissions).
+-->
+<!-- - Delivery: trunk (origin/main) -->
+<!-- - Allow writes: yes -->
+<!-- - Progress: docs/plans/ -->
 
 <!--
 Packaging: this authored root copy is the canonical starter. The build

@@ -56,13 +56,17 @@ Findings go only to the user — no fix loop, re-review, PR, or merge. Addressin
 
 ## Model configuration (this installation)
 
-At activation the workflow may read one optional preference file: first
-`<project-root>/.agenticale/preferences.md`, then
-`~/.agenticale/preferences.md`. A missing file is normal (no
-customization); the workflow never creates or modifies preference files.
-When this default lookup finds no file, the workflow adds one non-blocking note
-that every role inherits the session model, pointing at the
-user-invoked `configure` skill and its
+At activation the workflow may read optional preference files from
+`<project-root>/.agenticale/preferences.md` and
+`~/.agenticale/preferences.md`. Precedence is per concern — top-level role
+assignments and `## Work`: if the project file defines a concern, it wins for
+that concern; otherwise the personal file applies. Entries within a concern
+are never merged across files (so a project file containing only
+`## Autonomous` never shadows personal role lines or `## Work`). Missing files
+are normal (no customization); the workflow never creates or modifies
+preference files. When the default lookup finds no role assignments in either
+file, the workflow adds one non-blocking note that every role inherits the
+session model, pointing at the user-invoked `configure` skill and its
 [bundled starter](../configure/references/preferences.example.md); it
 reads nothing extra, and a missing named `--profile` file remains an error.
 
@@ -109,8 +113,9 @@ native host evidence (runtime metadata or local traces), never from a
 child's self-reported model name; keep an unknown effective setting unknown.
 
 The same file may also carry the top-level `## Work` section documented in
-the skill body (worker-round allowance); it is the only other supported
-section.
+the skill body (worker-round allowance), and project or personal files may
+carry `## Autonomous` for the OpenCode Autonomous agent (ignored by Work and
+Review).
 
 Example `preferences.md` shape (both value forms are accepted). The
 `<...>` tokens are placeholders, not usable assignments: replace every one

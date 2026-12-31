@@ -194,10 +194,13 @@ Work never selects a model at activation. Each role gets its model from the
 installation: on OpenCode the generated `agenticale/<role>` agent profiles
 carry the model (with its reasoning variant) from install time, and on other
 hosts (plugin or standalone installs) the skill's "Model configuration (this
-installation)" section documents the one optional preference file —
-`<project-root>/.agenticale/preferences.md`, else
-`~/.agenticale/preferences.md`; `--profile NAME` selects
-`preferences.NAME.md` instead. A missing preference file is normal. See
+installation)" section documents the optional preference files —
+`<project-root>/.agenticale/preferences.md` and
+`~/.agenticale/preferences.md` — resolved per concern (role lines, `## Work`,
+and `## Autonomous`; no merging within a section, so a project file with only
+`## Autonomous` does not shadow personal settings). `--profile NAME` selects
+`preferences.NAME.md` project-first instead. A missing preference file is
+normal. See
 [model configuration](../../guides/model-routing.md).
 
 The preference file's top-level `## Work` section can set Work's

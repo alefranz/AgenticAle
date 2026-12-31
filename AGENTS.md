@@ -115,24 +115,6 @@ normal integration. For a convergence or release task, use
 then run the full verification sequence in [CONTRIBUTING.md](CONTRIBUTING.md).
 Do not install into a personal client profile as part of repository validation.
 
-## Autonomous delivery
-
-- Autonomous delivery: PR (origin/main).
-
-Autonomous work in this project uses the `pr` delivery mode: work from a
-new feature branch created from the current HEAD before implementation,
-commit each accepted task locally, and push each accepted changed task to
-that feature branch before starting the next task. Open one PR against
-`main` only after the whole goal passes independent assessment, and only
-when the assessed commit is confirmed at the pushed feature-branch head.
-Never commit or push directly to `main`, never merge, and never force-push.
-
-The line above is an advisory recommendation, not authorization. It does
-not grant local commits, branch creation, pushes or PRs; Autonomous still
-needs explicit per-goal authorization or a matching personal grant in
-`~/.agenticale/preferences.md`. An explicit user choice for a goal
-overrides this recommendation.
-
 ## Plugin versioning and PR delivery
 
 When a PR changes the distributed plugin or its marketplace metadata, increase

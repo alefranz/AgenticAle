@@ -198,12 +198,16 @@ installed workflow skills carry a "Model configuration (this installation)"
 section. It documents one optional Markdown preference file:
 
 - `<project-root>/.agenticale/preferences.md` for one repository, or
-  `~/.agenticale/preferences.md` for all repositories; a project file wins
-  when both are present. A missing file is normal — it means no
-  customization. When the default lookup finds no file, the workflow adds one
-  non-blocking note that every role inherits the session model, pointing at
-  the `configure` skill and its bundled starter; a missing named `--profile`
-  file remains an error.
+  `~/.agenticale/preferences.md` for all repositories. Precedence is per
+  concern (top-level role lines, `## Work`, and `## Autonomous`): when the
+  project file defines a concern, it wins for that concern; otherwise the
+  personal file applies, and entries within a concern are never merged across
+  files (so a project file containing only `## Autonomous` never shadows
+  personal role lines or `## Work`). Missing files are normal — they mean no
+  customization. When the default lookup finds no role assignments in either
+  file, the workflow adds one non-blocking note that every role inherits the
+  session model, pointing at the `configure` skill and its bundled starter; a
+  missing named `--profile` file remains an error.
 
 The format is a list of direct role assignments, one per line. Each line is
 either one combined `provider/model[#variant]` value, or the earlier
@@ -232,7 +236,7 @@ can discover the names with you:
   error). Listed but unhonorable, the workflow surfaces the limitation — it
   never silently substitutes a weaker route.
 - Nothing else is interpreted: no tiers, no runtime sections, and no merging
-  of files.
+  within a concern across files.
 
 A leading `--profile NAME` on `/work` or `/review` selects the
 file `preferences.NAME.md` at the same locations (project first, then

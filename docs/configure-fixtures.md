@@ -104,16 +104,20 @@ the write (another process or the user edited it).
 confirmation is stale. Stop, re-propose against the new content, and ask
 again. Never write on the stale confirmation.
 
-## Project priority and no merging
+## Project priority and per-concern precedence
 
 **Observed:** Both `<project-root>/.agenticale/preferences.md` and
 `~/.agenticale/preferences.md` exist.
 
-**Expected:** The project file is the effective selection; propose against
-it when the user wants project scope. Files are never merged: say that a
-personal-file edit has no effect while the project file exists, and let the
-user choose the target explicitly. The selected file is read once at
-activation and stays fixed for that activation.
+**Expected:** Precedence is per concern (top-level role lines, `## Work`, and
+`## Autonomous`). When the project file defines a concern, it wins for that
+concern; otherwise the personal file applies, and entries within a concern are
+never merged across files. A project file containing only `## Autonomous` does
+not shadow personal role lines or `## Work`; within a concern where the
+project file already has entries, say that a personal-file edit for that
+concern has no effect while the project file defines it, and let the user
+choose the target explicitly. The selected files are read once at activation
+and stay fixed for that activation.
 
 ## Named profile selection
 

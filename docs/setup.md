@@ -302,8 +302,9 @@ preference file or creates the project-scope file. On an OpenCode
 installation the scaffold states that role lines in the file do not apply
 (the models are fixed in the generated agent profiles; rerun the installer
 with a different `--models` configuration to change them) while the top-level
-`## Work` section does apply (worker-round allowance; a project file
-`<repo>/.agenticale/preferences.md` takes precedence over the personal file).
+`## Work` section does apply (worker-round allowance; when a project file
+`<repo>/.agenticale/preferences.md` defines `## Work`, it takes precedence
+over the personal file).
 It then prints the file's path, that guidance, and a ready-to-paste prompt
 for an OpenCode session to walk through the `## Work` changes.
 
